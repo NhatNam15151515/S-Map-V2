@@ -1,4 +1,22 @@
 <resources>
     <string name="search_clear_recent_accessibility">Clear recent searches</string>
     <string name="search_failed">Search failed. Please try again.</string>
+    <string name="search_category_all">All</string>
+    <string name="search_category_food">Food</string>
+    <string name="search_category_coffee">Coffee</string>
+    <string name="search_category_gas">Gas station</string>
+    <string name="search_category_atm">ATM</string>
+    <string name="search_category_hospital">Hospital</string>
+    <string name="search_category_hotel">Hotel</string>
+    <string name="search_this_area">Search this area</string>
+    <string name="searching_this_area">Searching this area</string>
+    <string name="voice_search_title">Voice search</string>
+    <string name="voice_search_prompt">Speak a place or address</string>
+    <string name="voice_search_initializing">Preparing microphone…</string>
+    <string name="voice_search_listening">Listening in Vietnamese…</string>
+    <string name="voice_search_complete">Voice input received</string>
+    <string name="voice_search_error">Could not recognize speech. Try again.</string>
+    <string name="voice_search_permission_denied">Microphone permission is required</string>
+    <string name="voice_search_unavailable">Voice recognition is unavailable on this device</string>
+    <string name="voice_search_stop">Stop listening</string>
 </resources>

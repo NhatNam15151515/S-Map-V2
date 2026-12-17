@@ -1,4 +1,4 @@
-@file:Suppress("ktlint:standard:function-naming")
+@file:Suppress("ktlint:standard:function-naming", "TooManyFunctions")
 
 package com.smap.feature.search
 
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,6 +98,7 @@ fun SearchScreen(
             query = uiState.query,
             onQueryChanged = actions.onQueryChanged,
             onSearch = { currentSearchQuery.value(uiState.query.trim()) },
+            onVoiceSearch = actions.onStartVoiceSearch,
             onBack = actions.onBack,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -115,14 +117,24 @@ fun SearchScreen(
                 onClearRecent = actions.onClearRecent
             )
         }
+        if (uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
+            VoiceSearchDialog(
+                state = uiState.voiceSearch,
+                onStop = actions.onStopVoiceSearch,
+                onRetry = actions.onRetryVoiceSearch,
+                onDismiss = actions.onDismissVoiceSearch
+            )
+        }
     }
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun SearchInputBar(
     query: String,
     onQueryChanged: (String) -> Unit,
     onSearch: () -> Unit,
+    onVoiceSearch: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -178,7 +190,19 @@ private fun SearchInputBar(
                     )
                 }
             }
+            VoiceSearchAction(onClick = onVoiceSearch)
         }
+    }
+}
+
+@Composable
+private fun VoiceSearchAction(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Default.Mic,
+            contentDescription = stringResource(R.string.voice_search_title),
+            tint = SMapTheme.colors.primary
+        )
     }
 }
 
@@ -394,7 +418,11 @@ fun SearchScreenPreview() {
                 onResultSelected = {},
                 onRecentSelected = {},
                 onClearRecent = {},
-                onBack = {}
+                onBack = {},
+                onStartVoiceSearch = {},
+                onStopVoiceSearch = {},
+                onRetryVoiceSearch = {},
+                onDismissVoiceSearch = {}
             )
         )
     }

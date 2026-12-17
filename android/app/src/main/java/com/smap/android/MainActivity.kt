@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,8 +51,12 @@ import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.map.MapRoute
+import com.smap.feature.search.SearchCategoryChips
+import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
 import com.smap.feature.search.SearchRoute
+import com.smap.feature.search.SearchThisAreaButton
+import com.smap.feature.search.SearchViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -249,6 +255,9 @@ private fun MainTabScreen(titleResource: Int) {
 
 @Composable
 private fun MapTabScreen(onAddPlace: () -> Unit, onOpenSearch: () -> Unit) {
+    val searchViewModel: SearchViewModel = hiltViewModel()
+    val searchUiState by searchViewModel.uiState.collectAsState()
+    var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
@@ -262,15 +271,37 @@ private fun MapTabScreen(onAddPlace: () -> Unit, onOpenSearch: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize()) {
         MapRoute(
             pmtilesUri = pmtilesUri,
-            onAddPlace = onAddPlace
+            onAddPlace = onAddPlace,
+            onViewportChanged = searchViewModel::onViewportChanged,
+            viewportPois = searchUiState.viewportResults
         )
-        SearchLauncherBar(
-            onClick = onOpenSearch,
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.md)
-        )
+                .padding(top = SMapTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+        ) {
+            SearchLauncherBar(
+                onClick = onOpenSearch,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SMapTheme.spacing.md)
+            )
+            SearchCategoryChips(
+                selectedCategory = selectedCategory,
+                onCategorySelected = {
+                    selectedCategory = it
+                    searchViewModel.searchThisArea(it)
+                }
+            )
+            SearchThisAreaButton(
+                isVisible = searchUiState.shouldShowSearchThisArea,
+                isLoading = searchUiState.isViewportSearchLoading,
+                onClick = { searchViewModel.searchThisArea(selectedCategory) },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
     }
 }
 

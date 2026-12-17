@@ -14,11 +14,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.smap.core.domain.model.GeoBounds
+import com.smap.core.domain.model.PoiItem
 
 @Composable
+@Suppress("LongParameterList")
 fun MapRoute(
     pmtilesUri: String?,
     onAddPlace: () -> Unit,
+    onViewportChanged: (GeoBounds) -> Unit = {},
+    viewportPois: List<PoiItem> = emptyList(),
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel()
 ) {
@@ -55,9 +60,11 @@ fun MapRoute(
         uiState = MapUiState(
             pmtilesUri = pmtilesUri,
             location = locationState.location,
-            headingDegrees = locationState.headingDegrees
+            headingDegrees = locationState.headingDegrees,
+            viewportPois = viewportPois
         ),
         onAddPlace = onAddPlace,
+        onViewportChanged = onViewportChanged,
         modifier = modifier
     )
 }

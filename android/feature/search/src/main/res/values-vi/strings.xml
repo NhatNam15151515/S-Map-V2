@@ -1,4 +1,22 @@
 <resources>
     <string name="search_clear_recent_accessibility">Xóa lịch sử tìm kiếm</string>
     <string name="search_failed">Tìm kiếm thất bại. Hãy thử lại.</string>
+    <string name="search_category_all">Tất cả</string>
+    <string name="search_category_food">Ăn uống</string>
+    <string name="search_category_coffee">Cà phê</string>
+    <string name="search_category_gas">Cây xăng</string>
+    <string name="search_category_atm">ATM</string>
+    <string name="search_category_hospital">Bệnh viện</string>
+    <string name="search_category_hotel">Khách sạn</string>
+    <string name="search_this_area">Tìm trong khu vực này</string>
+    <string name="searching_this_area">Đang tìm trong khu vực này</string>
+    <string name="voice_search_title">Tìm kiếm bằng giọng nói</string>
+    <string name="voice_search_prompt">Nói tên địa điểm hoặc địa chỉ</string>
+    <string name="voice_search_initializing">Đang khởi tạo micrô…</string>
+    <string name="voice_search_listening">Đang nghe tiếng Việt…</string>
+    <string name="voice_search_complete">Đã nhận giọng nói</string>
+    <string name="voice_search_error">Không nhận dạng được. Hãy thử lại.</string>
+    <string name="voice_search_permission_denied">Cần quyền sử dụng micrô</string>
+    <string name="voice_search_unavailable">Thiết bị chưa hỗ trợ nhận dạng giọng nói</string>
+    <string name="voice_search_stop">Dừng nghe</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -44,17 +45,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smap.core.designsystem.component.LiquidGlassIconButton
+import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.config.NavigationConfig
+import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -69,7 +74,8 @@ data class MapUiState(
     val pmtilesUri: String?,
     val isNavigating: Boolean = false,
     val location: GeoPoint? = null,
-    val headingDegrees: Double? = null
+    val headingDegrees: Double? = null,
+    val viewportPois: List<PoiItem> = emptyList()
 )
 
 @Composable
@@ -77,6 +83,7 @@ data class MapUiState(
 fun MapLibreScreen(
     uiState: MapUiState,
     onAddPlace: () -> Unit,
+    onViewportChanged: (GeoBounds) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDarkMap by remember { mutableStateOf(false) }
@@ -106,6 +113,17 @@ fun MapLibreScreen(
         currentMapView.getMapAsync { readyMap ->
             if (map !== readyMap) {
                 readyMap.addOnCameraMoveListener { cameraBearing = readyMap.cameraPosition.bearing.toFloat() }
+                readyMap.addOnCameraIdleListener {
+                    val bounds = readyMap.projection.visibleRegion.latLngBounds
+                    onViewportChanged(
+                        GeoBounds(
+                            minLat = bounds.latitudeSouth,
+                            maxLat = bounds.latitudeNorth,
+                            minLon = bounds.longitudeWest,
+                            maxLon = bounds.longitudeEast
+                        )
+                    )
+                }
             }
             map = readyMap
             val styleJson = OfflineMapStyle.load(context, pmtilesUri, colors, isDarkMap)
@@ -217,6 +235,10 @@ fun MapLibreScreen(
             }
         }
 
+        if (styleReady && uiState.viewportPois.isNotEmpty()) {
+            ViewportPoiPins(map, uiState.viewportPois)
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -283,6 +305,26 @@ fun MapLibreScreen(
                 contentDescription = stringResource(R.string.map_add_place),
                 icon = Icons.Default.AddLocationAlt,
                 enabled = styleReady
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewportPoiPins(map: MapLibreMap?, pois: List<PoiItem>) {
+    val currentMap = map ?: return
+    pois.forEach { poi ->
+        val screenPoint = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
+        LiquidGlassPill(
+            modifier = Modifier.offset {
+                IntOffset(screenPoint.x.toInt(), screenPoint.y.toInt())
+            }
+        ) {
+            Text(
+                text = poi.name,
+                color = SMapTheme.colors.content,
+                style = SMapTheme.typography.label,
+                maxLines = 1
             )
         }
     }
