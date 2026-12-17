@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">S-Map</string>
+    <string name="onboarding_title">Navigation that works offline</string>
+    <string name="onboarding_body">Explore places, plan routes, and navigate with your maps stored on this device.</string>
+    <string name="onboarding_continue">Start exploring</string>
+    <string name="splash_continue">Continue</string>
+    <string name="tab_search_description">Search</string>
+    <string name="tab_activity_description">Activity</string>
+    <string name="tab_settings_description">Settings</string>
 </resources>

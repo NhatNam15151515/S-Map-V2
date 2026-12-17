@@ -1,25 +1,41 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.hilt)
 }
+
+fun flavorConfig(flavorName: String): Properties {
+    val flavorFile = rootProject.file("../.env.$flavorName")
+    val configFile = if (flavorFile.exists()) flavorFile else rootProject.file("../.env.example")
+    if (!configFile.exists()) {
+        throw GradleException("Missing ${configFile.name}; copy .env.example and configure the build flavor")
+    }
+    return Properties().also { properties -> configFile.inputStream().use(properties::load) }
+}
+
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "com.smap.android"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.smap.android"
+        applicationId = flavorConfig("dev").getProperty("APPLICATION_ID")
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = flavorConfig("dev").getProperty("APP_VERSION_CODE").toInt()
+        versionName = flavorConfig("dev").getProperty("APP_VERSION_NAME")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -42,15 +58,54 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        listOf("dev", "sta", "pro").forEach { flavorName ->
+            val config = flavorConfig(flavorName)
+            create(flavorName) {
+                dimension = "environment"
+                if (flavorName != "pro") applicationIdSuffix = ".$flavorName"
+                buildConfigField("String", "API_BASE_URL", buildConfigString(config.getProperty("API_BASE_URL", "")))
+                buildConfigField("String", "MAP_MANIFEST_URL", buildConfigString(config.getProperty("MAP_MANIFEST_URL", "")))
+                buildConfigField(
+                    "String",
+                    "GOOGLE_WEB_CLIENT_ID",
+                    buildConfigString(config.getProperty("GOOGLE_WEB_CLIENT_ID", ""))
+                )
+                buildConfigField(
+                    "boolean",
+                    "ENABLE_DEV_SIMULATOR",
+                    config.getProperty("ENABLE_DEV_SIMULATOR", "false").toBoolean().toString()
+                )
+            }
+        }
+    }
+}
+
+kapt {
+    correctErrorTypes = true
 }
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":feature:map"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:routing"))
+    implementation(project(":feature:navigation"))
+    implementation(project(":feature:contribution"))
+    implementation(project(":feature:activity"))
+    implementation(project(":feature:settings"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.haze)
+    implementation(libs.hilt.android)
+    kapt(libs.hilt.compiler)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
