@@ -21,6 +21,8 @@ include(":core:designsystem")
 include(":core:domain")
 include(":core:database")
 include(":core:data")
+include(":core:routing")
+include(":core:navigation")
 
 val uiFeatureModules = listOf(
     ":feature:map",
