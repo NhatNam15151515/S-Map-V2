@@ -1,7 +1,12 @@
 # S-Map V2 — Android Native (`android/`)
 
 Module Android Native (Kotlin + Jetpack Compose + Liquid Glass UI).
-Sẽ được khởi tạo chi tiết trong **Issue [F1] / [A1]**.
+
+Các lệnh kiểm tra chạy từ thư mục này:
+
+```powershell
+.\gradlew.bat ktlintCheck detekt lintDebug testDebugUnitTest
+```
 
 Tham khảo quy chuẩn bắt buộc:
 - `../.agents/AGENTS.md`
