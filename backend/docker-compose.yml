@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: smap_v2_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-smap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smap_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-smap}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - smap_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smap} -d ${POSTGRES_DB:-smap}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  smap_pgdata:
