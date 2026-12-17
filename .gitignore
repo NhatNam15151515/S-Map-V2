@@ -1,0 +1,43 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# Secrets & Env
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+local.properties
+google-services.json
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/**/build/
+android/captures/
+*.apk
+*.aab
+
+# Go Backend
+backend/bin/
+backend/tmp/
+backend/coverage.out
+*.exe
+
+# Python Data Pipeline
+data-pipeline/__pycache__/
+data-pipeline/**/__pycache__/
+data-pipeline/output/
+*.pyc
+*.pyo
+*.db
+*.db-journal
+*.db-wal
+*.pmtiles
+*.ghz
+*.zip
+*.onnx
