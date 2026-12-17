@@ -20,6 +20,8 @@ const (
 	RouteAuthRefresh     = "/auth/refresh"
 	RouteAuthLogout      = "/auth/logout"
 	RouteSyncTrips       = "/sync/trips"
+	RouteTrips           = "/trips"
+	RouteStatsDaily      = "/stats/daily"
 	RouteSyncSpeedLimits = "/sync/speed-limits"
 	RouteSyncPois        = "/sync/pois"
 	RouteMapsManifest    = "/maps/manifest"
@@ -28,8 +30,9 @@ const (
 
 // RouterDeps groups optional service dependencies injected into the HTTP router.
 type RouterDeps struct {
-	AuthService  *service.AuthService
-	TokenManager *service.TokenManager
+	AuthService     *service.AuthService
+	TokenManager    *service.TokenManager
+	TripSyncService *service.TripSyncService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -68,6 +71,19 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 			v1.Post(RouteAuthGoogle, authHandler.SignInWithGoogle)
 			v1.Post(RouteAuthRefresh, authHandler.Refresh)
 			v1.Post(RouteAuthLogout, authHandler.Logout)
+		}
+
+		if d.TokenManager != nil {
+			v1.Group(func(authed chi.Router) {
+				authed.Use(appMiddleware.RequireAuth(d.TokenManager))
+
+				if d.TripSyncService != nil {
+					tripsHandler := NewTripsHandler(d.TripSyncService)
+					authed.Post(RouteSyncTrips, tripsHandler.SyncTrips)
+					authed.Get(RouteTrips, tripsHandler.ListTrips)
+					authed.Get(RouteStatsDaily, tripsHandler.ListDailyStats)
+				}
+			})
 		}
 	})
 
