@@ -14,6 +14,7 @@ import (
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/handler"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/repo"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/service"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/storage"
 )
 
 func main() {
@@ -48,6 +49,18 @@ func main() {
 	communitySpeedService := service.NewCommunitySpeedService(store)
 	communityPoiService := service.NewCommunityPoiService(store)
 
+	var mapsManifestService *service.MapsManifestService
+	if cfg.R2.IsConfigured() {
+		r2Client, r2Err := storage.NewR2Client(cfg.R2)
+		if r2Err != nil {
+			logger.Error("r2_client_init_failed", slog.String("error", r2Err.Error()))
+			os.Exit(1)
+		}
+		mapsManifestService = service.NewMapsManifestService(r2Client, cfg.R2.ManifestKey)
+	} else {
+		logger.Warn("r2_storage_not_configured", slog.String("route", handler.RouteMapsManifest))
+	}
+
 	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
 		AuthService:           authService,
 		TokenManager:          tokenManager,
@@ -55,6 +68,7 @@ func main() {
 		UserDataService:       userDataService,
 		CommunitySpeedService: communitySpeedService,
 		CommunityPoiService:   communityPoiService,
+		MapsManifestService:   mapsManifestService,
 	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),
