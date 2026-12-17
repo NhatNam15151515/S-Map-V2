@@ -1,6 +1,7 @@
 package overlay
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -15,7 +16,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const sqliteDriverName = "sqlite"
+const (
+	sqliteDriverName = "sqlite"
+	overlayDirPerm   = 0o750
+)
 
 type TrafficHazardRecord struct {
 	OsmID        string
@@ -101,7 +105,7 @@ func BuildSQLite(
 	speeds []consensus.ConsensusSpeedSign,
 	pois []consensus.ConsensusPoi,
 ) (BuildStats, error) {
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(outputPath), overlayDirPerm); err != nil {
 		return BuildStats{}, fmt.Errorf("create output directory: %w", err)
 	}
 	tmpPath := outputPath + ".tmp"
@@ -151,18 +155,20 @@ func populateOverlayDB(
 	speeds []consensus.ConsensusSpeedSign,
 	pois []consensus.ConsensusPoi,
 ) error {
-	if _, err := db.Exec(overlaySchemaSQL); err != nil {
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, overlaySchemaSQL); err != nil {
 		return fmt.Errorf("init overlay schema: %w", err)
 	}
 
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin sqlite tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	for _, h := range hazards {
-		res, err := tx.Exec(
+		res, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO traffic_hazards (osm_id, hazard_type, lat, lon, max_speed_kmh, direction_deg, name) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			h.OsmID, h.HazardType, h.Lat, h.Lon, h.MaxSpeedKmh, h.DirectionDeg, h.Name,
 		)
@@ -170,7 +176,8 @@ func populateOverlayDB(
 			return fmt.Errorf("insert traffic hazard: %w", err)
 		}
 		id, _ := res.LastInsertId()
-		if _, err := tx.Exec(
+		if _, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO traffic_hazards_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES (?, ?, ?, ?, ?)`,
 			id, h.Lat, h.Lat, h.Lon, h.Lon,
 		); err != nil {
@@ -179,7 +186,8 @@ func populateOverlayDB(
 	}
 
 	for _, s := range speeds {
-		res, err := tx.Exec(
+		res, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO speed_limit_signs (lat, lon, maxspeed_kmh, heading_deg, source, sample_count, confidence) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			s.Lat, s.Lon, s.SpeedLimitKmh, s.HeadingDeg, "community_"+s.DominantSource, s.ReportCount, s.ConsensusRatio,
 		)
@@ -187,7 +195,8 @@ func populateOverlayDB(
 			return fmt.Errorf("insert speed limit sign: %w", err)
 		}
 		id, _ := res.LastInsertId()
-		if _, err := tx.Exec(
+		if _, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO speed_limit_signs_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES (?, ?, ?, ?, ?)`,
 			id, s.Lat, s.Lat, s.Lon, s.Lon,
 		); err != nil {
@@ -200,7 +209,8 @@ func populateOverlayDB(
 		if osmID == "" {
 			osmID = fmt.Sprintf("community:%.5f:%.5f", p.Lat, p.Lon)
 		}
-		res, err := tx.Exec(
+		res, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO overlay_pois (osm_id, name, name_ascii, category, sub_category, lat, lon, address, street, housenumber, prominence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 5)`,
 			osmID, p.Name, p.NameASCII, p.Category, p.SubCategory, p.Lat, p.Lon, p.Address, p.Street, p.HouseNumber,
 		)
@@ -208,7 +218,8 @@ func populateOverlayDB(
 			return fmt.Errorf("insert overlay poi: %w", err)
 		}
 		id, _ := res.LastInsertId()
-		if _, err := tx.Exec(
+		if _, err := tx.ExecContext(
+			ctx,
 			`INSERT INTO overlay_pois_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES (?, ?, ?, ?, ?)`,
 			id, p.Lat, p.Lat, p.Lon, p.Lon,
 		); err != nil {
@@ -224,7 +235,7 @@ func populateOverlayDB(
 		"pois_count":        strconv.Itoa(len(pois)),
 	}
 	for k, v := range meta {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO overlay_meta (key, value) VALUES (?, ?)`, k, v); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO overlay_meta (key, value) VALUES (?, ?)`, k, v); err != nil {
 			return fmt.Errorf("insert overlay meta %s: %w", k, err)
 		}
 	}
@@ -236,7 +247,7 @@ func populateOverlayDB(
 }
 
 func fileSizeAndSHA256(path string) (int64, string, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path)) //nolint:gosec // path is an internal overlay output file
 	if err != nil {
 		return 0, "", fmt.Errorf("open built overlay: %w", err)
 	}

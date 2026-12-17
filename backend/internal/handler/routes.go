@@ -60,7 +60,6 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 	limiter := appMiddleware.NewRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst)
 
 	r.Use(chiMiddleware.RequestID)
-	r.Use(chiMiddleware.RealIP)
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(appMiddleware.RequestLogger(logger))
 	r.Use(limiter.Middleware)
