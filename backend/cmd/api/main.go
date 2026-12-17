@@ -10,7 +10,10 @@ import (
 	"syscall"
 
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/config"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/database"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/handler"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/repo"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/service"
 )
 
 func main() {
@@ -24,7 +27,27 @@ func main() {
 		os.Exit(1)
 	}
 
-	router := handler.NewRouter(cfg, logger)
+	pool, err := database.NewPool(context.Background(), cfg.Database)
+	if err != nil {
+		logger.Error("database_connect_failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	store := repo.NewSQLStore(pool)
+	tokenManager := service.NewTokenManager(
+		cfg.Auth.JWTSecret,
+		cfg.AppName,
+		cfg.Auth.AccessTTL,
+		cfg.Auth.RefreshTTL,
+	)
+	googleVerifier := service.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID)
+	authService := service.NewAuthService(store, tokenManager, googleVerifier)
+
+	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
+		AuthService:  authService,
+		TokenManager: tokenManager,
+	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),
 		Handler:      router,
