@@ -46,6 +46,7 @@ func main() {
 	tripSyncService := service.NewTripSyncService(store)
 	userDataService := service.NewUserDataService(store)
 	communitySpeedService := service.NewCommunitySpeedService(store)
+	communityPoiService := service.NewCommunityPoiService(store)
 
 	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
 		AuthService:           authService,
@@ -53,6 +54,7 @@ func main() {
 		TripSyncService:       tripSyncService,
 		UserDataService:       userDataService,
 		CommunitySpeedService: communitySpeedService,
+		CommunityPoiService:   communityPoiService,
 	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),

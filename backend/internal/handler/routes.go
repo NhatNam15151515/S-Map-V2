@@ -43,6 +43,7 @@ type RouterDeps struct {
 	TripSyncService       *service.TripSyncService
 	UserDataService       *service.UserDataService
 	CommunitySpeedService *service.CommunitySpeedService
+	CommunityPoiService   *service.CommunityPoiService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -109,6 +110,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 				if d.CommunitySpeedService != nil {
 					speedHandler := NewCommunitySpeedHandler(d.CommunitySpeedService)
 					authed.Post(RouteSyncSpeedLimits, speedHandler.SyncSpeedLimits)
+				}
+
+				if d.CommunityPoiService != nil {
+					poiHandler := NewCommunityPoiHandler(d.CommunityPoiService)
+					authed.Post(RouteSyncPois, poiHandler.SyncPois)
 				}
 			})
 		}
