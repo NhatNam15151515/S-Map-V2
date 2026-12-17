@@ -12,11 +12,14 @@ import (
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/database"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/overlay"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/repo"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/service"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/storage"
 )
 
 func main() {
 	outputPath := flag.String("output", "tmp/community_overlay.db", "Output SQLite overlay file path")
 	version := flag.String("version", "overlay-"+time.Now().UTC().Format("20060102"), "Overlay pack version tag")
+	uploadR2 := flag.Bool("upload-r2", false, "Upload generated overlay and update manifest.json on Cloudflare R2")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -64,4 +67,32 @@ func main() {
 		slog.Int("speed_signs", stats.SpeedsCount),
 		slog.Int("pois", stats.PoisCount),
 	)
+
+	if *uploadR2 {
+		r2Client, r2Err := storage.NewR2Client(cfg.R2)
+		if r2Err != nil {
+			logger.Error("r2_client_init_failed", slog.String("error", r2Err.Error()))
+			os.Exit(1)
+		}
+		manifestSvc := service.NewMapsManifestService(r2Client, cfg.R2.ManifestKey)
+		manifest, pubErr := manifestSvc.PublishOverlay(ctx, service.PublishOverlayInput{
+			LocalPath:    stats.OutputPath,
+			OverlayKey:   cfg.R2.OverlayKey,
+			Version:      stats.Version,
+			SizeBytes:    stats.SizeBytes,
+			SHA256:       stats.SHA256,
+			HazardsCount: stats.HazardsCount,
+			SpeedsCount:  stats.SpeedsCount,
+			PoisCount:    stats.PoisCount,
+		})
+		if pubErr != nil {
+			logger.Error("r2_publish_overlay_failed", slog.String("error", pubErr.Error()))
+			os.Exit(1)
+		}
+		logger.Info("overlay_published_to_r2",
+			slog.String("manifest_key", cfg.R2.ManifestKey),
+			slog.String("overlay_key", cfg.R2.OverlayKey),
+			slog.String("overlay_url", manifest.OverlayPack.URL),
+		)
+	}
 }

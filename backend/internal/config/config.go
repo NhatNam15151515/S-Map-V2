@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -56,12 +57,35 @@ type RateLimitConfig struct {
 }
 
 type R2Config struct {
-	AccountID       string `env:"R2_ACCOUNT_ID"`
-	AccessKeyID     string `env:"R2_ACCESS_KEY_ID"`
-	SecretAccessKey string `env:"R2_SECRET_ACCESS_KEY"`
-	Bucket          string `env:"R2_BUCKET" envDefault:"smap-maps"`
-	PublicBaseURL   string `env:"R2_PUBLIC_BASE_URL"`
-	ProvincesPrefix string `env:"R2_PROVINCES_PREFIX" envDefault:"provinces"`
+	AccountID            string `env:"R2_ACCOUNT_ID"`
+	AccessKeyID          string `env:"R2_ACCESS_KEY_ID"`
+	SecretAccessKey      string `env:"R2_SECRET_ACCESS_KEY"`
+	Bucket               string `env:"R2_BUCKET" envDefault:"smap-maps"`
+	PublicBaseURL        string `env:"R2_PUBLIC_BASE_URL"`
+	ManifestKey          string `env:"R2_MANIFEST_KEY" envDefault:"manifest.json"`
+	OverlayKey           string `env:"R2_OVERLAY_KEY" envDefault:"community_overlay.db"`
+	ProvincesPrefix      string `env:"R2_PROVINCES_PREFIX" envDefault:"provinces"`
+	ProvincesManifestKey string `env:"R2_PROVINCES_MANIFEST_KEY" envDefault:"provinces/manifest.json"`
+}
+
+// IsConfigured returns true when all mandatory Cloudflare R2 credentials are present.
+func (c R2Config) IsConfigured() bool {
+	return c.AccountID != "" && c.AccessKeyID != "" && c.SecretAccessKey != "" && c.Bucket != ""
+}
+
+// EndpointURL builds the S3-compatible Cloudflare R2 API endpoint from AccountID.
+func (c R2Config) EndpointURL() string {
+	return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", strings.TrimSpace(c.AccountID))
+}
+
+// PublicURL builds the public CDN download URL for a given R2 object key.
+func (c R2Config) PublicURL(objectKey string) string {
+	base := strings.TrimRight(strings.TrimSpace(c.PublicBaseURL), "/")
+	key := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
+	if base == "" {
+		return key
+	}
+	return base + "/" + key
 }
 
 type ConsensusConfig struct {

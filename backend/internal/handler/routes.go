@@ -44,6 +44,7 @@ type RouterDeps struct {
 	UserDataService       *service.UserDataService
 	CommunitySpeedService *service.CommunitySpeedService
 	CommunityPoiService   *service.CommunityPoiService
+	MapsManifestService   *service.MapsManifestService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -82,6 +83,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 			v1.Post(RouteAuthGoogle, authHandler.SignInWithGoogle)
 			v1.Post(RouteAuthRefresh, authHandler.Refresh)
 			v1.Post(RouteAuthLogout, authHandler.Logout)
+		}
+
+		if d.MapsManifestService != nil {
+			mapsHandler := NewMapsHandler(d.MapsManifestService)
+			v1.Get(RouteMapsManifest, mapsHandler.GetManifest)
 		}
 
 		if d.TokenManager != nil {
