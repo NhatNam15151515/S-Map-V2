@@ -48,6 +48,7 @@ import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.map.MapRoute
+import com.smap.feature.search.SearchRoute
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -110,7 +111,12 @@ private fun SMapNavigation() {
             composable(AppRoute.HOME) {
                 MapTabScreen(onAddPlace = { navController.navigate(AppRoute.CONTRIBUTION) })
             }
-            composable(AppRoute.SEARCH) { MainTabScreen(DesignSystemR.string.search) }
+            composable(AppRoute.SEARCH) {
+                SearchRoute(
+                    onResultSelected = { navController.navigate(AppRoute.HOME) },
+                    onBack = { navController.navigate(AppRoute.HOME) }
+                )
+            }
             composable(AppRoute.ACTIVITY) { MainTabScreen(DesignSystemR.string.activity) }
             composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
             composable(AppRoute.CONTRIBUTION) { MainTabScreen(DesignSystemR.string.poi_add_title) }

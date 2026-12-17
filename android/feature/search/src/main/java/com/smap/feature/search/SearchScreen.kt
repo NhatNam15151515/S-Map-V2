@@ -218,6 +218,7 @@ private fun SearchSheetContent(
                 results = uiState.results,
                 onSelected = onResultSelected
             )
+            uiState.isError -> EmptySearchResults(message = stringResource(R.string.search_failed))
             else -> EmptySearchResults()
         }
     }
