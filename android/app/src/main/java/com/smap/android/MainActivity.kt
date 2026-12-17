@@ -2,6 +2,7 @@
 
 package com.smap.android
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,10 +24,18 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -34,9 +43,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.feature.map.MapLibreScreen
+import com.smap.feature.map.MapUiState
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -58,6 +70,7 @@ private object AppRoute {
     const val SEARCH = "search"
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
+    const val CONTRIBUTION = "contribution"
 }
 
 private data class BottomTab(
@@ -95,10 +108,13 @@ private fun SMapNavigation() {
                     }
                 )
             }
-            composable(AppRoute.HOME) { MainTabScreen(DesignSystemR.string.home) }
+            composable(AppRoute.HOME) {
+                MapTabScreen(onAddPlace = { navController.navigate(AppRoute.CONTRIBUTION) })
+            }
             composable(AppRoute.SEARCH) { MainTabScreen(DesignSystemR.string.search) }
             composable(AppRoute.ACTIVITY) { MainTabScreen(DesignSystemR.string.activity) }
             composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
+            composable(AppRoute.CONTRIBUTION) { MainTabScreen(DesignSystemR.string.poi_add_title) }
         }
     }
 }
@@ -219,4 +235,33 @@ private fun MainTabScreen(titleResource: Int) {
     ) {
         Text(text = stringResource(titleResource), style = SMapTheme.typography.title, color = SMapTheme.colors.content)
     }
+}
+
+@Composable
+private fun MapTabScreen(onAddPlace: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
+    DisposableEffect(lifecycleOwner, context.filesDir) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) pmtilesUri = findInstalledTilesUri(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    MapLibreScreen(
+        uiState = MapUiState(pmtilesUri = pmtilesUri),
+        onAddPlace = onAddPlace
+    )
+}
+
+private fun findInstalledTilesUri(context: android.content.Context): String? {
+    val layout = ProvinceStorageLayout(context.filesDir)
+    return layout.listInstalledProvinceCodes()
+        .sorted()
+        .asSequence()
+        .map(layout::tilesFile)
+        .firstOrNull { it.isFile }
+        ?.let(Uri::fromFile)
+        ?.toString()
 }

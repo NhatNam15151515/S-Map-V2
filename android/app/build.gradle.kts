@@ -89,6 +89,8 @@ kapt {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:data"))
+    implementation(project(":core:domain"))
     implementation(project(":feature:map"))
     implementation(project(":feature:search"))
     implementation(project(":feature:routing"))
@@ -103,7 +105,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.haze)
+    implementation(libs.maplibre.android)
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
 

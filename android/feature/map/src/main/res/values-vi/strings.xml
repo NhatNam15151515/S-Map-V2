@@ -1,0 +1,9 @@
+<resources>
+    <string name="map_download_required">Tải bản đồ ngoại tuyến để xem khu vực này.</string>
+    <string name="map_recenter">Về vị trí của tôi</string>
+    <string name="map_zoom_in">Phóng to bản đồ</string>
+    <string name="map_zoom_out">Thu nhỏ bản đồ</string>
+    <string name="map_toggle_style">Đổi giao diện bản đồ</string>
+    <string name="map_compass">Đổi hướng bản đồ</string>
+    <string name="map_add_place">Thêm địa điểm</string>
+</resources>
