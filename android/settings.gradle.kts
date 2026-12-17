@@ -18,3 +18,4 @@ rootProject.name = "SMap"
 include(":app")
 include(":core:designsystem")
 include(":core:domain")
+include(":core:database")

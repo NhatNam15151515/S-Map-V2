@@ -1,0 +1,155 @@
+package com.smap.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.smap.core.database.db.DatabaseSchema
+import com.smap.core.database.entity.CustomRouteEntity
+import com.smap.core.database.entity.FavoritePlaceEntity
+import com.smap.core.database.entity.PoiContributionEntity
+import com.smap.core.database.entity.RecentSearchEntity
+import com.smap.core.database.entity.SpeedLimitContributionEntity
+import com.smap.core.database.entity.TripEntity
+import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.GeoPoint
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TripDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(trip: TripEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} ORDER BY startTimeMs DESC")
+    fun observeAll(): Flow<List<TripEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} WHERE isSynced = 0 ORDER BY startTimeMs ASC")
+    suspend fun getUnsynced(): List<TripEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_TRIPS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    suspend fun markSynced(clientIds: List<String>)
+}
+
+@Dao
+interface FavoriteDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(place: FavoritePlaceEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} ORDER BY savedAtMs DESC")
+    fun observeAll(): Flow<List<FavoritePlaceEntity>>
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey")
+    suspend fun deleteByKey(poiKey: String)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<FavoritePlaceEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_FAVORITES} SET isSynced = 1 WHERE poiKey IN (:poiKeys)")
+    suspend fun markSynced(poiKeys: List<String>)
+}
+
+@Dao
+interface RecentSearchDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: RecentSearchEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_RECENT_SEARCHES} ORDER BY searchedAtMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<RecentSearchEntity>>
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_RECENT_SEARCHES}")
+    suspend fun clearAll()
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_RECENT_SEARCHES} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<RecentSearchEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_RECENT_SEARCHES} SET isSynced = 1 WHERE queryKey IN (:keys)")
+    suspend fun markSynced(keys: List<String>)
+}
+
+@Dao
+interface CustomRouteDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(route: CustomRouteEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} ORDER BY updatedAtMs DESC")
+    fun observeAll(): Flow<List<CustomRouteEntity>>
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE clientId = :clientId")
+    suspend fun deleteById(clientId: String)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<CustomRouteEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_CUSTOM_ROUTES} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    suspend fun markSynced(clientIds: List<String>)
+}
+
+@Dao
+interface SpeedLimitContributionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: SpeedLimitContributionEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} ORDER BY createdAtMs DESC")
+    fun observeAll(): Flow<List<SpeedLimitContributionEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}")
+    suspend fun getAll(): List<SpeedLimitContributionEntity>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<SpeedLimitContributionEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    suspend fun markSynced(clientIds: List<String>)
+
+    /**
+     * Inserts or replaces an existing local contribution within 25m and +/-45 deg heading
+     * to prevent duplicate local signs at the same road spot.
+     */
+    suspend fun upsertDeduplicated(item: SpeedLimitContributionEntity) {
+        val existing = getAll()
+        val candidatePoint = GeoPoint(item.lat, item.lon)
+        val duplicate = existing.firstOrNull { old ->
+            val dist = MapGeometryUtils.haversineMeters(candidatePoint, GeoPoint(old.lat, old.lon))
+            val headingClose = item.headingDeg == null ||
+                old.headingDeg == null ||
+                MapGeometryUtils.angularDiffDegrees(item.headingDeg, old.headingDeg) <=
+                DatabaseSchema.SPEED_DEDUP_HEADING_TOLERANCE_DEG
+            dist <= DatabaseSchema.SPEED_DEDUP_RADIUS_METERS && headingClose
+        }
+        val toSave = if (duplicate != null) {
+            item.copy(clientId = duplicate.clientId, isSynced = false)
+        } else {
+            item
+        }
+        upsert(toSave)
+    }
+}
+
+@Dao
+interface PoiContributionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: PoiContributionEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE targetPoiKey = :targetPoiKey LIMIT 1")
+    suspend fun findByTargetPoiKey(targetPoiKey: String): PoiContributionEntity?
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} ORDER BY updatedAtMs DESC")
+    fun observeAll(): Flow<List<PoiContributionEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<PoiContributionEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    suspend fun markSynced(clientIds: List<String>)
+
+    suspend fun upsertByTargetKey(item: PoiContributionEntity) {
+        val targetKey = item.targetPoiKey
+        val existing = if (!targetKey.isNullOrBlank()) findByTargetPoiKey(targetKey) else null
+        val toSave = if (existing != null) {
+            item.copy(clientId = existing.clientId, isSynced = false)
+        } else {
+            item
+        }
+        upsert(toSave)
+    }
+}
