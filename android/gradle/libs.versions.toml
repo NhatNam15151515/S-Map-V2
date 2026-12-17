@@ -15,6 +15,8 @@ robolectric = "4.14.1"
 androidxTestCore = "1.6.1"
 navigationCompose = "2.8.8"
 hilt = "2.55"
+requerySqlite = "3.45.0"
+xerialSqliteJdbc = "3.47.2.0"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
@@ -41,6 +43,8 @@ androidx-navigation-compose = { module = "androidx.navigation:navigation-compose
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
+requery-sqlite-android = { module = "com.github.requery:sqlite-android", version.ref = "requerySqlite" }
+xerial-sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "xerialSqliteJdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

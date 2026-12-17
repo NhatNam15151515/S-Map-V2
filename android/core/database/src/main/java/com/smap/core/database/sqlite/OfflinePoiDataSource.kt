@@ -1,0 +1,153 @@
+package com.smap.core.database.sqlite
+
+import com.smap.core.domain.model.GeoBounds
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.PoiContributionOverlayHelper
+import java.io.Closeable
+import java.io.File
+
+interface OfflinePoiDataSource : Closeable {
+    fun isAvailable(): Boolean
+    fun searchByFts(query: String, limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT): List<PoiItem>
+    fun queryInBounds(
+        bounds: GeoBounds,
+        category: String? = null,
+        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    ): List<PoiItem>
+    fun getPoiById(poiKey: String): PoiItem?
+    fun findStreets(prefix: String, limit: Int = OfflineSqliteSchema.DEFAULT_STREET_LIMIT): List<String>
+    fun findHouseNumbers(
+        street: String,
+        housePrefix: String,
+        limit: Int = OfflineSqliteSchema.DEFAULT_STREET_LIMIT
+    ): List<PoiItem>
+}
+
+class SqliteOfflinePoiDataSource(
+    private val executor: SqliteQueryExecutor
+) : OfflinePoiDataSource {
+    constructor(dbFile: File) : this(RequerySqliteQueryExecutor(dbFile))
+
+    override fun isAvailable(): Boolean = executor.isAvailable()
+
+    override fun searchByFts(query: String, limit: Int): List<PoiItem> {
+        val ftsMatch = buildFtsPrefixQuery(query)
+        if (!isAvailable() || ftsMatch.isEmpty()) return emptyList()
+
+        val sql = """
+            SELECT p.osm_id, p.name, p.name_ascii, p.category, p.lat, p.lon,
+                   p.address, p.street, p.housenumber
+            FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
+            JOIN ${OfflineSqliteSchema.TABLE_POIS} p ON p.id = f.rowid
+            WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
+            ORDER BY p.prominence DESC
+            LIMIT ?
+        """.trimIndent()
+        return executor.query(sql, arrayOf(ftsMatch, limit.toString()), ::mapPoiRow)
+    }
+
+    override fun queryInBounds(bounds: GeoBounds, category: String?, limit: Int): List<PoiItem> {
+        if (!isAvailable()) return emptyList()
+        val args = mutableListOf(
+            bounds.minLat.toString(),
+            bounds.maxLat.toString(),
+            bounds.minLon.toString(),
+            bounds.maxLon.toString()
+        )
+        val categoryClause = if (!category.isNullOrBlank()) {
+            args.add(category)
+            "AND p.category = ?"
+        } else {
+            ""
+        }
+        args.add(limit.toString())
+
+        val sql = """
+            SELECT p.osm_id, p.name, p.name_ascii, p.category, p.lat, p.lon,
+                   p.address, p.street, p.housenumber
+            FROM ${OfflineSqliteSchema.TABLE_POIS} p
+            JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
+            WHERE r.min_lat >= ? AND r.max_lat <= ?
+              AND r.min_lon >= ? AND r.max_lon <= ?
+              $categoryClause
+            ORDER BY p.prominence DESC
+            LIMIT ?
+        """.trimIndent()
+        return executor.query(sql, args.toTypedArray(), ::mapPoiRow)
+    }
+
+    override fun getPoiById(poiKey: String): PoiItem? {
+        if (!isAvailable()) return null
+        val sql = """
+            SELECT osm_id, name, name_ascii, category, lat, lon, address, street, housenumber
+            FROM ${OfflineSqliteSchema.TABLE_POIS}
+            WHERE osm_id = ?
+            LIMIT 1
+        """.trimIndent()
+        return executor.query(sql, arrayOf(poiKey), ::mapPoiRow).firstOrNull()
+    }
+
+    override fun findStreets(prefix: String, limit: Int): List<String> {
+        val clean = prefix.trim()
+        if (!isAvailable() || clean.isEmpty()) return emptyList()
+        val sql = """
+            SELECT DISTINCT street
+            FROM ${OfflineSqliteSchema.TABLE_POIS}
+            WHERE street IS NOT NULL AND street != '' AND street LIKE ?
+            ORDER BY street ASC
+            LIMIT ?
+        """.trimIndent()
+        return executor.query(sql, arrayOf("$clean%", limit.toString())) { it.getString(0).orEmpty() }
+    }
+
+    override fun findHouseNumbers(street: String, housePrefix: String, limit: Int): List<PoiItem> {
+        if (!isAvailable()) return emptyList()
+        val sql = """
+            SELECT osm_id, name, name_ascii, category, lat, lon, address, street, housenumber
+            FROM ${OfflineSqliteSchema.TABLE_POIS}
+            WHERE street = ? AND housenumber LIKE ?
+            ORDER BY housenumber ASC
+            LIMIT ?
+        """.trimIndent()
+        return executor.query(sql, arrayOf(street, "$housePrefix%", limit.toString()), ::mapPoiRow)
+    }
+
+    override fun close() {
+        executor.close()
+    }
+
+    companion object {
+        private const val COL_OSM_ID: Int = 0
+        private const val COL_NAME: Int = 1
+        private const val COL_NAME_ASCII: Int = 2
+        private const val COL_CATEGORY: Int = 3
+        private const val COL_LAT: Int = 4
+        private const val COL_LON: Int = 5
+        private const val COL_ADDRESS: Int = 6
+        private const val COL_STREET: Int = 7
+        private const val COL_HOUSE_NUMBER: Int = 8
+
+        private val TOKEN_CLEAN_REGEX = Regex("[^a-z0-9\\s]")
+
+        fun buildFtsPrefixQuery(raw: String): String {
+            val ascii = PoiContributionOverlayHelper.stripVietnameseDiacritics(raw)
+            val cleaned = TOKEN_CLEAN_REGEX.replace(ascii, " ").trim()
+            if (cleaned.isEmpty()) return ""
+            return cleaned.split(" ")
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { "$it*" }
+        }
+
+        private fun mapPoiRow(row: SqliteRow): PoiItem = PoiItem(
+            poiKey = row.getString(COL_OSM_ID).orEmpty(),
+            name = row.getString(COL_NAME).orEmpty(),
+            nameAscii = row.getString(COL_NAME_ASCII).orEmpty(),
+            category = row.getString(COL_CATEGORY).orEmpty(),
+            point = GeoPoint(lat = row.getDouble(COL_LAT), lon = row.getDouble(COL_LON)),
+            address = row.getString(COL_ADDRESS).orEmpty(),
+            street = row.getString(COL_STREET).orEmpty(),
+            houseNumber = row.getString(COL_HOUSE_NUMBER).orEmpty()
+        )
+    }
+}
