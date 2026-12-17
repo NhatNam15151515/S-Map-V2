@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "SMap"
 include(":app")
 include(":core:designsystem")
+include(":core:domain")
