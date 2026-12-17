@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/config"
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -83,7 +84,7 @@ func (r *R2Client) PutBytes(ctx context.Context, key string, contentType string,
 }
 
 func (r *R2Client) PutFile(ctx context.Context, key string, contentType string, localPath string) error {
-	f, err := os.Open(localPath)
+	f, err := os.Open(filepath.Clean(localPath)) //nolint:gosec // localPath is an internal artifact path
 	if err != nil {
 		return fmt.Errorf("open local file %q: %w", localPath, err)
 	}

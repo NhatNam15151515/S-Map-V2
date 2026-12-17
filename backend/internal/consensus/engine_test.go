@@ -129,9 +129,10 @@ func TestAggregatePois_CreateAndUpdateConsensus(t *testing.T) {
 
 	var created, updated *ConsensusPoi
 	for i := range got {
-		if got[i].ActionType == "create" {
+		switch got[i].ActionType {
+		case "create":
 			created = &got[i]
-		} else if got[i].ActionType == "update" {
+		case "update":
 			updated = &got[i]
 		}
 	}

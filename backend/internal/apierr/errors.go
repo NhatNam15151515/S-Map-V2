@@ -14,7 +14,7 @@ const (
 	CodePayloadTooLarge    Code = "ERR_PAYLOAD_TOO_LARGE"
 	CodeInvalidCoordinates Code = "ERR_INVALID_COORDINATES"
 	CodeUnauthorized       Code = "ERR_UNAUTHORIZED"
-	CodeTokenExpired       Code = "ERR_TOKEN_EXPIRED"
+	CodeTokenExpired       Code = "ERR_TOKEN_EXPIRED" //nolint:gosec // canonical API error code, not a secret
 	CodeForbidden          Code = "ERR_FORBIDDEN"
 	CodeNotFound           Code = "ERR_NOT_FOUND"
 	CodeProvinceNotFound   Code = "ERR_PROVINCE_NOT_FOUND"

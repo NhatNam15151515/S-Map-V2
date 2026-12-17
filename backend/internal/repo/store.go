@@ -33,7 +33,7 @@ func (s *SQLStore) ExecTx(ctx context.Context, fn func(q Querier) error) error {
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	q := s.Queries.WithTx(tx)
+	q := s.WithTx(tx)
 	if err := fn(q); err != nil {
 		if rbErr := tx.Rollback(ctx); rbErr != nil {
 			return fmt.Errorf("tx err: %v (rollback err: %w)", err, rbErr)
