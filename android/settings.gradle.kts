@@ -23,6 +23,9 @@ include(":core:database")
 include(":core:data")
 include(":core:routing")
 include(":core:navigation")
+include(":core:location")
+include(":core:ai")
+include(":core:sync")
 
 val uiFeatureModules = listOf(
     ":feature:map",
