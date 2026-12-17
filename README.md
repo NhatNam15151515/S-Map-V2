@@ -2,7 +2,7 @@
 
 Monorepo thế hệ mới của **S-Map**, tái kiến trúc từ bản Flutter gốc (`S-Map`) sang:
 - **Frontend Mobile (`android/`):** Android Native **Kotlin + Jetpack Compose** với phong cách **Liquid Glass UI**, MapLibre Native, GraphHopper JVM, SQLite FTS5 + R\*Tree, CameraX + ONNX Runtime NNAPI.
-- **Backend Nghiệp vụ (`backend/`):** **Go** (`chi` + `pgx/v5` + `sqlc`) + **PostgreSQL/PostGIS** + **Cloudflare R2** (phân phối gói nền `vietnam.zip` & gói bổ sung siêu nhẹ `community_overlay.db`).
+- **Backend Nghiệp vụ (`backend/`):** **Go** (`chi` + `pgx/v5` + `sqlc`) + **PostgreSQL/PostGIS** + **Cloudflare R2** (phân phối gói bản đồ theo **34 tỉnh/thành mới 2025** & gói bổ sung siêu nhẹ `community_overlay.db`).
 - **Data & AI Pipeline (`data-pipeline/`):** **Python** xử lý OSM PBF, Overture, Mapillary, trích xuất camera/đường sắt, và train/export model ONNX biển báo Việt Nam (VNTS).
 
 ## Cấu trúc Monorepo
@@ -23,6 +23,7 @@ S-Map-V2/
 
 ## Tài liệu tham khảo
 - [Kế hoạch chuyển đổi tổng thể (Migration Plan)](docs/MIGRATION_PLAN.md)
+- [Phân công Multi-Agent & Ranh giới Kỹ thuật](docs/AGENT_WORK_SPLIT.md)
 - [Đặc tả kiến trúc hệ thống](docs/ARCHITECTURE.md)
 - [Quy chuẩn Zero-Hardcode](docs/ZERO_HARDCODE_SPEC.md)
 - [Bộ quy tắc phát triển & AI Skills](.agents/AGENTS.md)
