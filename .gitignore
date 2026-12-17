@@ -41,3 +41,5 @@ data-pipeline/output/
 *.ghz
 *.zip
 *.onnx
+
+bin/
