@@ -30,7 +30,17 @@
     "error_conflict": "This information has changed. Refresh and try again.",
     "error_rate_limited": "Too many requests. Please try again later.",
     "error_server": "The service is temporarily unavailable. Please try again later.",
-    "error_unknown": "Something went wrong. Please try again."
+    "error_unknown": "Something went wrong. Please try again.",
+    "api_err_invalid_payload": "Some information is invalid. Check it and try again.",
+    "api_err_payload_too_large": "The submitted information is too large.",
+    "api_err_invalid_coordinates": "The location coordinates are invalid.",
+    "api_err_unauthorized": "Sign in to continue.",
+    "api_err_token_expired": "Your session has expired. Sign in again.",
+    "api_err_forbidden": "You do not have permission to do this.",
+    "api_err_not_found": "The requested information could not be found.",
+    "api_err_province_not_found": "The selected province could not be found.",
+    "api_err_rate_limited": "Too many requests. Please try again later.",
+    "api_err_internal": "A server error occurred. Please try again later."
   },
   "vi": {
     "speed_limit_title": "Giới hạn tốc độ",
@@ -63,6 +73,16 @@
     "error_conflict": "Thông tin đã thay đổi. Hãy tải lại rồi thử lại.",
     "error_rate_limited": "Bạn thao tác quá nhanh. Hãy thử lại sau.",
     "error_server": "Dịch vụ tạm thời không khả dụng. Hãy thử lại sau.",
-    "error_unknown": "Đã xảy ra lỗi. Vui lòng thử lại."
+    "error_unknown": "Đã xảy ra lỗi. Vui lòng thử lại.",
+    "api_err_invalid_payload": "Một số thông tin chưa hợp lệ. Hãy kiểm tra và thử lại.",
+    "api_err_payload_too_large": "Thông tin gửi lên vượt quá dung lượng cho phép.",
+    "api_err_invalid_coordinates": "Tọa độ địa điểm không hợp lệ.",
+    "api_err_unauthorized": "Hãy đăng nhập để tiếp tục.",
+    "api_err_token_expired": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+    "api_err_forbidden": "Bạn không có quyền thực hiện thao tác này.",
+    "api_err_not_found": "Không tìm thấy thông tin được yêu cầu.",
+    "api_err_province_not_found": "Không tìm thấy tỉnh/thành đã chọn.",
+    "api_err_rate_limited": "Bạn gửi quá nhiều yêu cầu. Hãy thử lại sau.",
+    "api_err_internal": "Máy chủ đang gặp lỗi. Hãy thử lại sau."
   }
 }
