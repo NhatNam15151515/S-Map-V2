@@ -32,19 +32,21 @@ const (
 	RouteRecentSearches     = "/recent-searches"
 	RouteSyncSpeedLimits    = "/sync/speed-limits"
 	RouteSyncPois        = "/sync/pois"
-	RouteMapsManifest    = "/maps/manifest"
-	RouteMapsProvinces   = "/maps/provinces"
+	RouteMapsManifest       = "/maps/manifest"
+	RouteMapsProvinces      = "/maps/provinces"
+	RouteMapsProvinceByCode = "/maps/provinces/{code}"
 )
 
 // RouterDeps groups optional service dependencies injected into the HTTP router.
 type RouterDeps struct {
-	AuthService           *service.AuthService
-	TokenManager          *service.TokenManager
-	TripSyncService       *service.TripSyncService
-	UserDataService       *service.UserDataService
-	CommunitySpeedService *service.CommunitySpeedService
-	CommunityPoiService   *service.CommunityPoiService
-	MapsManifestService   *service.MapsManifestService
+	AuthService              *service.AuthService
+	TokenManager             *service.TokenManager
+	TripSyncService          *service.TripSyncService
+	UserDataService          *service.UserDataService
+	CommunitySpeedService    *service.CommunitySpeedService
+	CommunityPoiService      *service.CommunityPoiService
+	MapsManifestService      *service.MapsManifestService
+	ProvincesManifestService *service.ProvincesManifestService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -85,9 +87,15 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 			v1.Post(RouteAuthLogout, authHandler.Logout)
 		}
 
-		if d.MapsManifestService != nil {
-			mapsHandler := NewMapsHandler(d.MapsManifestService)
-			v1.Get(RouteMapsManifest, mapsHandler.GetManifest)
+		if d.MapsManifestService != nil || d.ProvincesManifestService != nil {
+			mapsHandler := NewMapsHandler(d.MapsManifestService, d.ProvincesManifestService)
+			if d.MapsManifestService != nil {
+				v1.Get(RouteMapsManifest, mapsHandler.GetManifest)
+			}
+			if d.ProvincesManifestService != nil {
+				v1.Get(RouteMapsProvinces, mapsHandler.ListProvinces)
+				v1.Get(RouteMapsProvinceByCode, mapsHandler.GetProvinceByCode)
+			}
 		}
 
 		if d.TokenManager != nil {

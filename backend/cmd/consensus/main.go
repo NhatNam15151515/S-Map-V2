@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/config"
@@ -20,6 +23,7 @@ func main() {
 	outputPath := flag.String("output", "tmp/community_overlay.db", "Output SQLite overlay file path")
 	version := flag.String("version", "overlay-"+time.Now().UTC().Format("20060102"), "Overlay pack version tag")
 	uploadR2 := flag.Bool("upload-r2", false, "Upload generated overlay and update manifest.json on Cloudflare R2")
+	provincesOutDir := flag.String("provinces-out-dir", "", "Optional directory to also export per-province overlay_<code>.db files")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -94,5 +98,38 @@ func main() {
 			slog.String("overlay_key", cfg.R2.OverlayKey),
 			slog.String("overlay_url", manifest.OverlayPack.URL),
 		)
+
+		if *provincesOutDir != "" {
+			provSvc := service.NewProvincesManifestService(r2Client, cfg.R2.ProvincesManifestKey, cfg.R2.ProvincesPrefix)
+			provManifest, pErr := provSvc.ListProvinces(ctx)
+			if pErr != nil {
+				logger.Error("list_provinces_manifest_failed", slog.String("error", pErr.Error()))
+				os.Exit(1)
+			}
+			for _, prov := range provManifest.Provinces {
+				bbox := consensus.BBox(prov.BBox)
+				pSpeeds := consensus.FilterSpeedSignsByBBox(acceptedSpeeds, bbox)
+				pPois := consensus.FilterPoisByBBox(acceptedPois, bbox)
+				localFile := filepath.Join(*provincesOutDir, fmt.Sprintf("overlay_%s.db", strings.ToLower(prov.Code)))
+				pStats, bErr := overlay.BuildSQLite(localFile, *version, nil, pSpeeds, pPois)
+				if bErr != nil {
+					logger.Error("build_province_overlay_failed", slog.String("code", prov.Code), slog.String("error", bErr.Error()))
+					os.Exit(1)
+				}
+				if _, pubProvErr := provSvc.PublishProvinceOverlay(ctx, prov.Code, service.PublishOverlayInput{
+					LocalPath:    pStats.OutputPath,
+					Version:      pStats.Version,
+					SizeBytes:    pStats.SizeBytes,
+					SHA256:       pStats.SHA256,
+					HazardsCount: pStats.HazardsCount,
+					SpeedsCount:  pStats.SpeedsCount,
+					PoisCount:    pStats.PoisCount,
+				}); pubProvErr != nil {
+					logger.Error("publish_province_overlay_failed", slog.String("code", prov.Code), slog.String("error", pubProvErr.Error()))
+					os.Exit(1)
+				}
+			}
+			logger.Info("province_overlays_published", slog.Int("provinces", len(provManifest.Provinces)))
+		}
 	}
 }
