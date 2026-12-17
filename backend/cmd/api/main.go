@@ -45,12 +45,14 @@ func main() {
 	authService := service.NewAuthService(store, tokenManager, googleVerifier)
 	tripSyncService := service.NewTripSyncService(store)
 	userDataService := service.NewUserDataService(store)
+	communitySpeedService := service.NewCommunitySpeedService(store)
 
 	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
-		AuthService:     authService,
-		TokenManager:    tokenManager,
-		TripSyncService: tripSyncService,
-		UserDataService: userDataService,
+		AuthService:           authService,
+		TokenManager:          tokenManager,
+		TripSyncService:       tripSyncService,
+		UserDataService:       userDataService,
+		CommunitySpeedService: communitySpeedService,
 	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),

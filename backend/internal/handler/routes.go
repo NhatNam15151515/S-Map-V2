@@ -38,10 +38,11 @@ const (
 
 // RouterDeps groups optional service dependencies injected into the HTTP router.
 type RouterDeps struct {
-	AuthService     *service.AuthService
-	TokenManager    *service.TokenManager
-	TripSyncService *service.TripSyncService
-	UserDataService *service.UserDataService
+	AuthService           *service.AuthService
+	TokenManager          *service.TokenManager
+	TripSyncService       *service.TripSyncService
+	UserDataService       *service.UserDataService
+	CommunitySpeedService *service.CommunitySpeedService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -103,6 +104,11 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 					authed.Delete(RouteCustomRouteByID, udHandler.DeleteCustomRoute)
 					authed.Post(RouteSyncRecentSearches, udHandler.SyncRecentSearches)
 					authed.Get(RouteRecentSearches, udHandler.ListRecentSearches)
+				}
+
+				if d.CommunitySpeedService != nil {
+					speedHandler := NewCommunitySpeedHandler(d.CommunitySpeedService)
+					authed.Post(RouteSyncSpeedLimits, speedHandler.SyncSpeedLimits)
 				}
 			})
 		}
