@@ -3,7 +3,10 @@ package com.smap.feature.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.search.OfflineSearchService
+import com.smap.core.database.dao.RecentSearchDao
+import com.smap.core.database.entity.RecentSearchEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -14,12 +17,23 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
-    private val offlineSearchService: OfflineSearchService
+    private val offlineSearchService: OfflineSearchService,
+    private val recentSearchDao: RecentSearchDao
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(SearchUiState())
     val uiState = mutableUiState.asStateFlow()
 
     private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            recentSearchDao.observeRecent(RECENT_SEARCH_LIMIT).collect { recentSearches ->
+                mutableUiState.update { state ->
+                    state.copy(recentSearches = recentSearches.map(RecentSearchEntity::queryText))
+                }
+            }
+        }
+    }
 
     fun onQueryChanged(query: String) {
         searchJob?.cancel()
@@ -45,15 +59,24 @@ class SearchViewModel @Inject constructor(
             mutableUiState.update { it.copy(query = normalizedQuery, isLoading = true, isError = false) }
             try {
                 val results = offlineSearchService.search(normalizedQuery)
+                runCatching {
+                    recentSearchDao.upsert(
+                        RecentSearchEntity(
+                            queryKey = normalizedQuery.lowercase(Locale.ROOT),
+                            queryText = normalizedQuery,
+                            poiKey = null,
+                            lat = null,
+                            lon = null,
+                            searchedAtMs = System.currentTimeMillis()
+                        )
+                    )
+                }
                 mutableUiState.update {
                     it.copy(
                         query = normalizedQuery,
                         isLoading = false,
                         isError = false,
-                        results = results,
-                        recentSearches = (listOf(normalizedQuery) + it.recentSearches)
-                            .distinct()
-                            .take(RECENT_SEARCH_LIMIT)
+                        results = results
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -70,7 +93,10 @@ class SearchViewModel @Inject constructor(
     }
 
     fun clearRecentSearches() {
-        mutableUiState.update { it.copy(recentSearches = emptyList()) }
+        viewModelScope.launch {
+            runCatching { recentSearchDao.clearAll() }
+            mutableUiState.update { it.copy(recentSearches = emptyList()) }
+        }
     }
 
     companion object {

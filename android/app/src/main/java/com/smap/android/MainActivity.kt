@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.map.MapRoute
+import com.smap.feature.search.SearchLauncherBar
 import com.smap.feature.search.SearchRoute
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -109,7 +111,10 @@ private fun SMapNavigation() {
                 )
             }
             composable(AppRoute.HOME) {
-                MapTabScreen(onAddPlace = { navController.navigate(AppRoute.CONTRIBUTION) })
+                MapTabScreen(
+                    onAddPlace = { navController.navigate(AppRoute.CONTRIBUTION) },
+                    onOpenSearch = { navController.navigate(AppRoute.SEARCH) }
+                )
             }
             composable(AppRoute.SEARCH) {
                 SearchRoute(
@@ -243,7 +248,7 @@ private fun MainTabScreen(titleResource: Int) {
 }
 
 @Composable
-private fun MapTabScreen(onAddPlace: () -> Unit) {
+private fun MapTabScreen(onAddPlace: () -> Unit, onOpenSearch: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
@@ -254,10 +259,19 @@ private fun MapTabScreen(onAddPlace: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    MapRoute(
-        pmtilesUri = pmtilesUri,
-        onAddPlace = onAddPlace
-    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        MapRoute(
+            pmtilesUri = pmtilesUri,
+            onAddPlace = onAddPlace
+        )
+        SearchLauncherBar(
+            onClick = onOpenSearch,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.md)
+        )
+    }
 }
 
 private fun findInstalledTilesUri(context: android.content.Context): String? {
