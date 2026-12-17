@@ -66,3 +66,11 @@ handler (HTTP/JSON) → service (Business Logic) → repo (sqlc generated) → P
      - **Go Backend:** `sqlc generate; golangci-lint run; go test -race ./...` (0 issues, 100% pass).
      - **Python Pipeline:** `python -m unittest discover -s data-pipeline -p "test_*.py" -v` (100% pass).
   5. `git push -u origin feat/issue-<N>-<short-desc>` → `gh pr create --base main --body "Closes #<N>..."` → squash merge.
+
+---
+
+## 5. Phân công Multi-Agent & Ranh giới Thư mục (BẮT BUỘC)
+Dự án chạy song song 2 Agent theo [docs/AGENT_WORK_SPLIT.md](../docs/AGENT_WORK_SPLIT.md):
+- **Agent 1 (Backend, Data Pipeline & Android Core Engines):** sở hữu `backend/`, `data-pipeline/`, và `android/core/{domain,database,data,routing,navigation,location,ai,sync}/` (`#4`, `#6`, `#7`, `#8`, `#13` engine, `#15`, `#16` engine, `#19`, `#22`, `#33`, `#34`, `#36`).
+- **Agent 2 (Android UI — Jetpack Compose Liquid Glass):** sở hữu `android/app/`, `android/core/designsystem/`, và `android/feature/*` (`#5`, `#9`, `#10` UI, `#11`, `#12`, `#14`, `#17`, `#18`, `#20`, `#21`, `#35`).
+- **Tránh xung đột:** Luôn `git pull origin main` trước khi tạo nhánh; chỉ append tối thiểu vào `android/settings.gradle.kts` & `android/gradle/libs.versions.toml`; áp dụng **Contract-First** (UI không tự viết lại thuật toán lõi).

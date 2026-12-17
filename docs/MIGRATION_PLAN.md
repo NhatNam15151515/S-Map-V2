@@ -24,7 +24,9 @@
 
 ---
 
-## 3. Lộ trình 32 Micro-Issues
+## 3. Lộ trình 36 Micro-Issues
+
+> Xem bảng phân công chi tiết giữa **Agent 1 (Backend + Data Pipeline + Android Core Engines)** và **Agent 2 (Android UI Liquid Glass)** tại [AGENT_WORK_SPLIT.md](AGENT_WORK_SPLIT.md).
 
 ### Track 0 — Foundation & Tooling (`F1`–`F4`)
 1. **[F1]** Gradle/Go Tooling, CI Linters (`ktlint`, `detekt`, Android Lint `HardcodedText=ERROR`, `golangci-lint`)
@@ -63,3 +65,9 @@
 30. **[B8]** Sync API Đóng góp/Chỉnh sửa địa điểm (`POST /v1/sync/pois`, Zero Media)
 31. **[B9]** PostGIS Consensus Job (`ST_DWithin` 30m/35m, ±45°, `user_manual > ai_offline`) & Xuất `community_overlay.db`
 32. **[B10]** Cloudflare R2 Client & `GET /v1/maps/manifest` (Version, SHA-256, Delta URL)
+33. **[B11]** (`#34`) API Manifest & Phân phối gói bản đồ theo **34 tỉnh/thành mới (sau sáp nhập 2025)** trên Cloudflare R2 (`GET /v1/maps/provinces`, `/{code}`)
+
+### Track P & A-Province — Bản đồ 34 Tỉnh/Thành mới (2025) (`P1`, `A19`–`A20`)
+34. **[P1]** (`#33`) Data Pipeline: Bộ ranh giới hành chính 34 tỉnh/thành mới 2025 + Hoàng Sa/Trường Sa (`vietnam_provinces_2025.geojson`, `color_slot` 0..5) & `build_province_packs.py`
+35. **[A19]** (`#35`) Android UI: Bản đồ Việt Nam tương tác chọn tải theo 34 tỉnh/thành mới 2025 (vùng màu nhạt + viền đậm, Liquid Glass)
+36. **[A20]** (`#36`) Android Core: Quản lý đa gói dữ liệu theo tỉnh (Multi-Province SQLite, PMTiles, GraphHopper & Overlay)
