@@ -35,6 +35,8 @@ jobs:
         with:
           python-version: '3.12'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
       - name: Run Android verification gate
         run: ./gradlew ktlintCheck detekt lintDebug testDebugUnitTest
       - name: Test Android translation converter
