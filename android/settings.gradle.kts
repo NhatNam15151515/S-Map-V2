@@ -20,3 +20,23 @@ include(":app")
 include(":core:designsystem")
 include(":core:domain")
 include(":core:database")
+
+val uiFeatureModules = listOf(
+    ":feature:map",
+    ":feature:search",
+    ":feature:routing",
+    ":feature:navigation",
+    ":feature:contribution",
+    ":feature:activity",
+    ":feature:settings",
+)
+uiFeatureModules.forEach { module -> include(module) }
+
+val delegatedCoreModules = listOf(":core:common", ":core:network", ":core:data")
+delegatedCoreModules.forEach { module ->
+    val modulePath = module.removePrefix(":").replace(":", "/")
+    val moduleDirectory = file(modulePath)
+    if (moduleDirectory.resolve("build.gradle.kts").exists() || moduleDirectory.resolve("build.gradle").exists()) {
+        include(module)
+    }
+}

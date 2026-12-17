@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">S-Map</string>
+    <string name="onboarding_title">Dẫn đường ngoại tuyến</string>
+    <string name="onboarding_body">Khám phá địa điểm, tạo lộ trình và dẫn đường với bản đồ lưu trên thiết bị.</string>
+    <string name="onboarding_continue">Bắt đầu khám phá</string>
+    <string name="splash_continue">Tiếp tục</string>
+    <string name="tab_search_description">Tìm kiếm</string>
+    <string name="tab_activity_description">Hoạt động</string>
+    <string name="tab_settings_description">Cài đặt</string>
+</resources>
