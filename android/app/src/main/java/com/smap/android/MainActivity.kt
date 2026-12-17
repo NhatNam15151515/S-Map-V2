@@ -290,7 +290,10 @@ private fun MapTabScreen(onAddPlace: () -> Unit, onOpenSearch: () -> Unit) {
             )
             SearchCategoryChips(
                 selectedCategory = selectedCategory,
-                onCategorySelected = { selectedCategory = it }
+                onCategorySelected = {
+                    selectedCategory = it
+                    searchViewModel.searchThisArea(it)
+                }
             )
             SearchThisAreaButton(
                 isVisible = searchUiState.shouldShowSearchThisArea,
