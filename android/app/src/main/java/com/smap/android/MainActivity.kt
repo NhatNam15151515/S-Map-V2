@@ -47,8 +47,7 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
-import com.smap.feature.map.MapLibreScreen
-import com.smap.feature.map.MapUiState
+import com.smap.feature.map.MapRoute
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -249,8 +248,8 @@ private fun MapTabScreen(onAddPlace: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    MapLibreScreen(
-        uiState = MapUiState(pmtilesUri = pmtilesUri),
+    MapRoute(
+        pmtilesUri = pmtilesUri,
         onAddPlace = onAddPlace
     )
 }
