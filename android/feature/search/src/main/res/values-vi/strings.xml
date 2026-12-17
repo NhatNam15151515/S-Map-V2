@@ -1,0 +1,4 @@
+<resources>
+    <string name="search_clear_recent_accessibility">Xóa lịch sử tìm kiếm</string>
+    <string name="search_failed">Tìm kiếm thất bại. Hãy thử lại.</string>
+</resources>
