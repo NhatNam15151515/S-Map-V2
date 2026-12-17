@@ -7,6 +7,7 @@ import (
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/apierr"
 	"github.com/NhatNam15151515/S-Map-V2/backend/internal/config"
 	appMiddleware "github.com/NhatNam15151515/S-Map-V2/backend/internal/middleware"
+	"github.com/NhatNam15151515/S-Map-V2/backend/internal/service"
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 )
@@ -25,8 +26,19 @@ const (
 	RouteMapsProvinces   = "/maps/provinces"
 )
 
+// RouterDeps groups optional service dependencies injected into the HTTP router.
+type RouterDeps struct {
+	AuthService  *service.AuthService
+	TokenManager *service.TokenManager
+}
+
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
-func NewRouter(cfg config.Config, logger *slog.Logger) http.Handler {
+func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.Handler {
+	var d RouterDeps
+	if len(deps) > 0 {
+		d = deps[0]
+	}
+
 	r := chi.NewRouter()
 	limiter := appMiddleware.NewRateLimiter(cfg.RateLimit.RequestsPerSecond, cfg.RateLimit.Burst)
 
@@ -49,6 +61,15 @@ func NewRouter(cfg config.Config, logger *slog.Logger) http.Handler {
 
 	healthHandler := NewHealthHandler(cfg.AppName, cfg.AppEnv)
 	r.Get(RouteHealthz, healthHandler.GetHealth)
+
+	r.Route(RouteAPIV1Prefix, func(v1 chi.Router) {
+		if d.AuthService != nil {
+			authHandler := NewAuthHandler(d.AuthService)
+			v1.Post(RouteAuthGoogle, authHandler.SignInWithGoogle)
+			v1.Post(RouteAuthRefresh, authHandler.Refresh)
+			v1.Post(RouteAuthLogout, authHandler.Logout)
+		}
+	})
 
 	return r
 }
