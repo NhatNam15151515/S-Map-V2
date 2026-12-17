@@ -1,0 +1,106 @@
+package com.smap.core.designsystem.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.smap.core.designsystem.tokens.ColorTokens
+import com.smap.core.designsystem.tokens.GlassTokenValues
+import com.smap.core.designsystem.tokens.GlassTokens
+import com.smap.core.designsystem.tokens.MotionTokens
+import com.smap.core.designsystem.tokens.RadiusTokens
+import com.smap.core.designsystem.tokens.SMapColors
+import com.smap.core.designsystem.tokens.SMapMotion
+import com.smap.core.designsystem.tokens.SMapRadius
+import com.smap.core.designsystem.tokens.SMapSpacing
+import com.smap.core.designsystem.tokens.SMapTypography
+import com.smap.core.designsystem.tokens.SMapTypographyTokens
+import com.smap.core.designsystem.tokens.SpacingTokens
+
+private val LocalSMapColors = staticCompositionLocalOf { ColorTokens.light }
+private val LocalSMapGlass = staticCompositionLocalOf { GlassTokenValues.light }
+private val LocalSMapSpacing = staticCompositionLocalOf { SMapSpacing }
+private val LocalSMapRadius = staticCompositionLocalOf { SMapRadius }
+private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyTokens }
+private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
+
+object SMapTheme {
+    val colors: SMapColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapColors.current
+
+    val glass: GlassTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapGlass.current
+
+    val spacing: SpacingTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapSpacing.current
+
+    val radius: RadiusTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapRadius.current
+
+    val typography: SMapTypography
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapTypography.current
+
+    val motion: MotionTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapMotion.current
+}
+
+@Composable
+@Suppress("ktlint:standard:function-naming")
+fun SMapTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    mapOverlay: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val colors = when {
+        darkTheme && mapOverlay -> ColorTokens.mapOverlayDark
+        !darkTheme && mapOverlay -> ColorTokens.mapOverlayLight
+        darkTheme -> ColorTokens.dark
+        else -> ColorTokens.light
+    }
+    val glass = if (darkTheme) GlassTokenValues.dark else GlassTokenValues.light
+
+    CompositionLocalProvider(
+        LocalSMapColors provides colors,
+        LocalSMapGlass provides glass,
+        LocalSMapSpacing provides SMapSpacing,
+        LocalSMapRadius provides SMapRadius,
+        LocalSMapTypography provides SMapTypographyTokens,
+        LocalSMapMotion provides SMapMotion
+    ) {
+        MaterialTheme(
+            typography = Typography().copy(
+                displayLarge = SMapTypographyTokens.display,
+                displayMedium = SMapTypographyTokens.display,
+                displaySmall = SMapTypographyTokens.title,
+                headlineLarge = SMapTypographyTokens.title,
+                headlineMedium = SMapTypographyTokens.title,
+                headlineSmall = SMapTypographyTokens.title,
+                titleLarge = SMapTypographyTokens.title,
+                titleMedium = SMapTypographyTokens.title,
+                titleSmall = SMapTypographyTokens.label,
+                bodyLarge = SMapTypographyTokens.body,
+                bodyMedium = SMapTypographyTokens.body,
+                bodySmall = SMapTypographyTokens.label,
+                labelLarge = SMapTypographyTokens.label,
+                labelMedium = SMapTypographyTokens.label,
+                labelSmall = SMapTypographyTokens.label
+            ),
+            content = content
+        )
+    }
+}
