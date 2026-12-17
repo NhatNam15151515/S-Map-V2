@@ -19,10 +19,18 @@ const (
 	RouteAuthGoogle      = "/auth/google"
 	RouteAuthRefresh     = "/auth/refresh"
 	RouteAuthLogout      = "/auth/logout"
-	RouteSyncTrips       = "/sync/trips"
-	RouteTrips           = "/trips"
-	RouteStatsDaily      = "/stats/daily"
-	RouteSyncSpeedLimits = "/sync/speed-limits"
+	RouteSyncTrips          = "/sync/trips"
+	RouteTrips              = "/trips"
+	RouteStatsDaily         = "/stats/daily"
+	RouteSyncFavorites      = "/sync/favorites"
+	RouteFavorites          = "/favorites"
+	RouteFavoriteByKey      = "/favorites/{poiKey}"
+	RouteSyncCustomRoutes   = "/sync/custom-routes"
+	RouteCustomRoutes       = "/custom-routes"
+	RouteCustomRouteByID    = "/custom-routes/{id}"
+	RouteSyncRecentSearches = "/sync/recent-searches"
+	RouteRecentSearches     = "/recent-searches"
+	RouteSyncSpeedLimits    = "/sync/speed-limits"
 	RouteSyncPois        = "/sync/pois"
 	RouteMapsManifest    = "/maps/manifest"
 	RouteMapsProvinces   = "/maps/provinces"
@@ -33,6 +41,7 @@ type RouterDeps struct {
 	AuthService     *service.AuthService
 	TokenManager    *service.TokenManager
 	TripSyncService *service.TripSyncService
+	UserDataService *service.UserDataService
 }
 
 // NewRouter constructs the root HTTP router with standard security, logging, and error handling.
@@ -82,6 +91,18 @@ func NewRouter(cfg config.Config, logger *slog.Logger, deps ...RouterDeps) http.
 					authed.Post(RouteSyncTrips, tripsHandler.SyncTrips)
 					authed.Get(RouteTrips, tripsHandler.ListTrips)
 					authed.Get(RouteStatsDaily, tripsHandler.ListDailyStats)
+				}
+
+				if d.UserDataService != nil {
+					udHandler := NewUserDataHandler(d.UserDataService)
+					authed.Post(RouteSyncFavorites, udHandler.SyncFavorites)
+					authed.Get(RouteFavorites, udHandler.ListFavorites)
+					authed.Delete(RouteFavoriteByKey, udHandler.DeleteFavorite)
+					authed.Post(RouteSyncCustomRoutes, udHandler.SyncCustomRoutes)
+					authed.Get(RouteCustomRoutes, udHandler.ListCustomRoutes)
+					authed.Delete(RouteCustomRouteByID, udHandler.DeleteCustomRoute)
+					authed.Post(RouteSyncRecentSearches, udHandler.SyncRecentSearches)
+					authed.Get(RouteRecentSearches, udHandler.ListRecentSearches)
 				}
 			})
 		}

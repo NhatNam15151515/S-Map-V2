@@ -44,11 +44,13 @@ func main() {
 	googleVerifier := service.NewGoogleIDTokenVerifier(cfg.Auth.GoogleClientID)
 	authService := service.NewAuthService(store, tokenManager, googleVerifier)
 	tripSyncService := service.NewTripSyncService(store)
+	userDataService := service.NewUserDataService(store)
 
 	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
 		AuthService:     authService,
 		TokenManager:    tokenManager,
 		TripSyncService: tripSyncService,
+		UserDataService: userDataService,
 	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),
