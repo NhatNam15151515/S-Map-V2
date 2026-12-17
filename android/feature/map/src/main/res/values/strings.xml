@@ -1,0 +1,9 @@
+<resources>
+    <string name="map_download_required">Download an offline map to view this area.</string>
+    <string name="map_recenter">Center on my location</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_toggle_style">Toggle map appearance</string>
+    <string name="map_compass">Change map orientation</string>
+    <string name="map_add_place">Add a place</string>
+</resources>
