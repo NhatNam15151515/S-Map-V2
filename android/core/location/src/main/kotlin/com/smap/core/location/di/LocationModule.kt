@@ -3,11 +3,13 @@ package com.smap.core.location.di
 import android.content.Context
 import com.google.android.gms.location.LocationServices
 import com.smap.core.location.AndroidFusedLocationSource
+import com.smap.core.location.AndroidSpeechRecognizerService
 import com.smap.core.location.AndroidVietnameseTtsSpeaker
 import com.smap.core.location.DevGpsSimulatorController
 import com.smap.core.location.GpsNoiseFilter
 import com.smap.core.location.LocationSource
 import com.smap.core.location.VoiceAlertSpeaker
+import com.smap.core.location.VoiceSearchRecognizer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,4 +43,10 @@ object LocationModule {
     fun provideVoiceAlertSpeaker(
         @ApplicationContext context: Context
     ): VoiceAlertSpeaker = AndroidVietnameseTtsSpeaker(context)
+
+    @Provides
+    @Singleton
+    fun provideVoiceSearchRecognizer(
+        @ApplicationContext context: Context
+    ): VoiceSearchRecognizer = AndroidSpeechRecognizerService(context)
 }
