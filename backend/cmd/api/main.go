@@ -50,6 +50,7 @@ func main() {
 	communityPoiService := service.NewCommunityPoiService(store)
 
 	var mapsManifestService *service.MapsManifestService
+	var provincesManifestService *service.ProvincesManifestService
 	if cfg.R2.IsConfigured() {
 		r2Client, r2Err := storage.NewR2Client(cfg.R2)
 		if r2Err != nil {
@@ -57,18 +58,24 @@ func main() {
 			os.Exit(1)
 		}
 		mapsManifestService = service.NewMapsManifestService(r2Client, cfg.R2.ManifestKey)
+		provincesManifestService = service.NewProvincesManifestService(
+			r2Client,
+			cfg.R2.ProvincesManifestKey,
+			cfg.R2.ProvincesPrefix,
+		)
 	} else {
 		logger.Warn("r2_storage_not_configured", slog.String("route", handler.RouteMapsManifest))
 	}
 
 	router := handler.NewRouter(cfg, logger, handler.RouterDeps{
-		AuthService:           authService,
-		TokenManager:          tokenManager,
-		TripSyncService:       tripSyncService,
-		UserDataService:       userDataService,
-		CommunitySpeedService: communitySpeedService,
-		CommunityPoiService:   communityPoiService,
-		MapsManifestService:   mapsManifestService,
+		AuthService:              authService,
+		TokenManager:             tokenManager,
+		TripSyncService:          tripSyncService,
+		UserDataService:          userDataService,
+		CommunitySpeedService:    communitySpeedService,
+		CommunityPoiService:      communityPoiService,
+		MapsManifestService:      mapsManifestService,
+		ProvincesManifestService: provincesManifestService,
 	})
 	server := &http.Server{
 		Addr:         cfg.HTTP.Address(),
