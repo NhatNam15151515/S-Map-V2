@@ -8,5 +8,9 @@ data class SearchScreenActions(
     val onResultSelected: (PoiItem) -> Unit,
     val onRecentSelected: (String) -> Unit,
     val onClearRecent: () -> Unit,
-    val onBack: () -> Unit
+    val onBack: () -> Unit,
+    val onStartVoiceSearch: () -> Unit,
+    val onStopVoiceSearch: () -> Unit,
+    val onRetryVoiceSearch: () -> Unit,
+    val onDismissVoiceSearch: () -> Unit
 )

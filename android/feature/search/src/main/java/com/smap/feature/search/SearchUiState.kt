@@ -1,5 +1,6 @@
 package com.smap.feature.search
 
+import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.poi.RankedPoiResult
 
 data class SearchUiState(
@@ -8,5 +9,9 @@ data class SearchUiState(
     val isError: Boolean = false,
     val suggestions: List<String> = emptyList(),
     val results: List<RankedPoiResult> = emptyList(),
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    val voiceSearch: VoiceSearchUiState = VoiceSearchUiState(),
+    val viewportResults: List<PoiItem> = emptyList(),
+    val isViewportSearchLoading: Boolean = false,
+    val shouldShowSearchThisArea: Boolean = false
 )
