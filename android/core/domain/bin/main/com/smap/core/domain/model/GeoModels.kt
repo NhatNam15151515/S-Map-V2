@@ -1,0 +1,101 @@
+package com.smap.core.domain.model
+
+data class GeoPoint(
+    val lat: Double,
+    val lon: Double
+)
+
+data class GeoBounds(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLon: Double,
+    val maxLon: Double
+) {
+    fun contains(point: GeoPoint): Boolean = point.lat in minLat..maxLat && point.lon in minLon..maxLon
+}
+
+data class PolylineProjection(
+    val snappedPoint: GeoPoint,
+    val segmentIndex: Int,
+    val crossTrackMeters: Double,
+    val alongTrackMeters: Double
+)
+
+data class RouteStep(
+    val streetName: String,
+    val distanceMeters: Double,
+    val durationSeconds: Double,
+    val startIndex: Int,
+    val endIndex: Int,
+    val maxSpeedKmh: Int? = null
+)
+
+enum class SpeedSource(val priority: Int) {
+    USER_MANUAL(priority = 3),
+    OSM(priority = 2),
+    AI_OFFLINE(priority = 1)
+}
+
+data class SpeedLimitContribution(
+    val id: String,
+    val point: GeoPoint,
+    val speedLimitKmh: Int,
+    val headingDeg: Double?,
+    val source: SpeedSource,
+    val confidence: Double = 1.0
+)
+
+enum class HazardType {
+    SPEED_CAMERA,
+    RAILWAY_CROSSING
+}
+
+data class TrafficHazard(
+    val id: String,
+    val type: HazardType,
+    val point: GeoPoint,
+    val maxSpeedKmh: Int? = null,
+    val directionDeg: Double? = null,
+    val name: String = ""
+)
+
+data class PoiItem(
+    val poiKey: String,
+    val name: String,
+    val nameAscii: String,
+    val point: GeoPoint,
+    val category: String = "",
+    val address: String = "",
+    val street: String = "",
+    val houseNumber: String = "",
+    val phone: String = "",
+    val openingHours: String = "",
+    val isCommunityOverlay: Boolean = false
+)
+
+enum class PoiActionType {
+    CREATE,
+    UPDATE
+}
+
+data class PoiContribution(
+    val clientId: String,
+    val actionType: PoiActionType,
+    val targetPoiKey: String? = null,
+    val name: String,
+    val point: GeoPoint,
+    val category: String = "",
+    val address: String = "",
+    val street: String = "",
+    val houseNumber: String = "",
+    val phone: String = "",
+    val openingHours: String = ""
+)
+
+data class TripLeg(
+    val streetName: String,
+    val distanceMeters: Double,
+    val durationSeconds: Double,
+    val averageSpeedKmh: Double,
+    val maxSpeedKmh: Double
+)
