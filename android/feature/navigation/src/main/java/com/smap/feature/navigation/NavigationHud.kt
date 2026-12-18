@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import java.time.LocalTime
@@ -27,13 +28,11 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-fun BoxScope.NavigationHud(
-    state: NavigationState,
-    onStop: () -> Unit,
-    onRecenter: () -> Unit
-) {
+fun BoxScope.NavigationHud(state: NavigationState, actions: NavigationHudActions = NavigationHudActions()) {
     if (state.status == NavigationStatus.IDLE || state.status == NavigationStatus.ARRIVED) return
     if (state.activeRoute == null) return
+    NavigationTurnVoiceEffect(state, actions.speakTurnInstruction)
+    SpeedAlertHapticEffect(state)
     TurnBanner(
         state,
         Modifier.align(Alignment.TopCenter)
@@ -42,11 +41,25 @@ fun BoxScope.NavigationHud(
     )
     BottomEtaPill(
         state,
-        onStop,
-        onRecenter,
+        actions.onStop,
+        actions.onRecenter,
         Modifier.align(Alignment.BottomCenter).padding(bottom = SMapTheme.spacing.md)
     )
+    NavigationSpeedometer(
+        state = state,
+        uiState = actions.speedometerState,
+        onLimitSelected = actions.onSpeedLimitSelected,
+        modifier = Modifier.align(Alignment.CenterEnd).padding(end = SMapTheme.spacing.md)
+    )
 }
+
+data class NavigationHudActions(
+    val onStop: () -> Unit = {},
+    val onRecenter: () -> Unit = {},
+    val speedometerState: SpeedometerUiState = SpeedometerUiState(),
+    val onSpeedLimitSelected: (Int, GeoPoint, Double) -> Unit = { _, _, _ -> },
+    val speakTurnInstruction: (String) -> Unit = {}
+)
 
 @Composable
 private fun TurnBanner(state: NavigationState, modifier: Modifier) {

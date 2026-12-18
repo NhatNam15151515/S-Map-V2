@@ -15,7 +15,9 @@ import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
 import com.smap.feature.navigation.NavigationHud
+import com.smap.feature.navigation.NavigationHudActions
 import com.smap.feature.navigation.R as NavigationR
+import com.smap.feature.navigation.SpeedometerUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -54,8 +56,10 @@ class NavigationHudTest {
                                 nextManeuver = TurnManeuver.STRAIGHT,
                                 nextStreetName = "Tran Hung Dao"
                             ),
-                            onStop = { stopped = true },
-                            onRecenter = { recentered = true }
+                            actions = NavigationHudActions(
+                                onStop = { stopped = true },
+                                onRecenter = { recentered = true }
+                            )
                         )
                     }
                 }
@@ -80,6 +84,61 @@ class NavigationHudTest {
         compose.runOnIdle {
             assertEquals(true, recentered)
             assertEquals(true, stopped)
+        }
+    }
+
+    @Test
+    fun speedometerOpensQuickPickerAndSendsSelectedLimitWithCurrentDirection() {
+        var selectedLimit = 0
+        var selectedPoint: GeoPoint? = null
+        var selectedHeading = 0.0
+        val position = GeoPoint(10.78, 106.65)
+        val route = CalculatedRoute(
+            polyline = listOf(position, GeoPoint(10.79, 106.66)),
+            steps = listOf(RouteStep("Le Loi", 500.0, 60.0, 0, 1)),
+            distanceMeters = 1_000.0,
+            durationSeconds = 300.0
+        )
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    Box {
+                        NavigationHud(
+                            state = NavigationState(
+                                status = NavigationStatus.NAVIGATING,
+                                activeRoute = route,
+                                snappedPosition = position,
+                                cameraBearingDeg = 90.0,
+                                currentSpeedKmh = 42.0,
+                                activeSpeedLimitKmh = 50
+                            ),
+                            actions = NavigationHudActions(
+                                speedometerState = SpeedometerUiState(),
+                                onSpeedLimitSelected = { limit, point, heading ->
+                                    selectedLimit = limit
+                                    selectedPoint = point
+                                    selectedHeading = heading
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_speed_value, 42))
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription(activity.getString(NavigationR.string.navigation_speed_picker_open))
+            .performClick()
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_speed_picker_title))
+            .assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_speed_option, 60))
+            .performClick()
+        compose.runOnIdle {
+            assertEquals(60, selectedLimit)
+            assertEquals(position, selectedPoint)
+            assertEquals(90.0, selectedHeading, 0.0)
         }
     }
 }
