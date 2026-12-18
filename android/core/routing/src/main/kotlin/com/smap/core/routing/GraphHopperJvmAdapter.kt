@@ -18,10 +18,12 @@ import com.graphhopper.routing.weighting.TurnCostProvider
 import com.graphhopper.storage.CHConfig
 import com.graphhopper.storage.RoutingCHGraph
 import com.graphhopper.util.CustomModel
+import com.graphhopper.util.Instruction
 import com.graphhopper.util.Parameters
 import com.graphhopper.util.shapes.GHPoint
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
+import com.smap.core.domain.model.TurnManeuver
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -255,7 +257,8 @@ private object GraphHopperPathMapper {
                     durationSeconds = ins.time / MS_PER_SECOND,
                     startIndex = cursor,
                     endIndex = endIndex,
-                    maxSpeedKmh = meta?.first
+                    maxSpeedKmh = meta?.first,
+                    maneuver = mapGraphHopperSign(ins.sign)
                 )
             )
             speeds.add(meta?.first)
@@ -318,4 +321,20 @@ private object GraphHopperPathMapper {
         GhRoadEnvironment.FERRY -> RoadEnvironment.FERRY
         else -> RoadEnvironment.ROAD
     }
+}
+
+internal fun mapGraphHopperSign(sign: Int): TurnManeuver = when (sign) {
+    Instruction.TURN_SHARP_LEFT -> TurnManeuver.SHARP_LEFT
+    Instruction.TURN_LEFT -> TurnManeuver.TURN_LEFT
+    Instruction.TURN_SLIGHT_LEFT -> TurnManeuver.SLIGHT_LEFT
+    Instruction.TURN_SLIGHT_RIGHT -> TurnManeuver.SLIGHT_RIGHT
+    Instruction.TURN_RIGHT -> TurnManeuver.TURN_RIGHT
+    Instruction.TURN_SHARP_RIGHT -> TurnManeuver.SHARP_RIGHT
+    Instruction.U_TURN_LEFT -> TurnManeuver.U_TURN_LEFT
+    Instruction.U_TURN_RIGHT, Instruction.U_TURN_UNKNOWN -> TurnManeuver.U_TURN_RIGHT
+    Instruction.USE_ROUNDABOUT, Instruction.LEAVE_ROUNDABOUT -> TurnManeuver.ROUNDABOUT
+    Instruction.KEEP_LEFT -> TurnManeuver.KEEP_LEFT
+    Instruction.KEEP_RIGHT -> TurnManeuver.KEEP_RIGHT
+    Instruction.FINISH, Instruction.REACHED_VIA -> TurnManeuver.ARRIVE
+    else -> TurnManeuver.STRAIGHT
 }

@@ -21,13 +21,30 @@ data class PolylineProjection(
     val alongTrackMeters: Double
 )
 
+enum class TurnManeuver {
+    STRAIGHT,
+    SLIGHT_LEFT,
+    TURN_LEFT,
+    SHARP_LEFT,
+    SLIGHT_RIGHT,
+    TURN_RIGHT,
+    SHARP_RIGHT,
+    U_TURN_LEFT,
+    U_TURN_RIGHT,
+    ROUNDABOUT,
+    KEEP_LEFT,
+    KEEP_RIGHT,
+    ARRIVE
+}
+
 data class RouteStep(
     val streetName: String,
     val distanceMeters: Double,
     val durationSeconds: Double,
     val startIndex: Int,
     val endIndex: Int,
-    val maxSpeedKmh: Int? = null
+    val maxSpeedKmh: Int? = null,
+    val maneuver: TurnManeuver = TurnManeuver.STRAIGHT
 )
 
 enum class SpeedSource(val priority: Int) {
