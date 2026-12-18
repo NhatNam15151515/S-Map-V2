@@ -23,6 +23,12 @@ interface TripDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} ORDER BY startTimeMs DESC")
     fun observeAll(): Flow<List<TripEntity>>
 
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} WHERE clientId = :clientId LIMIT 1")
+    suspend fun findById(clientId: String): TripEntity?
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} WHERE clientId = :clientId LIMIT 1")
+    fun observeById(clientId: String): Flow<TripEntity?>
+
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_TRIPS} WHERE isSynced = 0 ORDER BY startTimeMs ASC")
     suspend fun getUnsynced(): List<TripEntity>
 

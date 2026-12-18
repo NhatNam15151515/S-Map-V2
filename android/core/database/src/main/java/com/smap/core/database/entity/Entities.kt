@@ -17,7 +17,8 @@ data class TripEntity(
     val originName: String,
     val destinationName: String,
     val legsJson: String,
-    val isSynced: Boolean = false
+    val isSynced: Boolean = false,
+    val polylineJson: String = "[]"
 )
 
 @Entity(tableName = DatabaseSchema.TABLE_FAVORITES)

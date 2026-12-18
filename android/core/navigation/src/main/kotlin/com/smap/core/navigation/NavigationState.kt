@@ -1,6 +1,7 @@
 package com.smap.core.navigation
 
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.TripLeg
 import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.domain.safety.MatchedHazard
 import com.smap.core.domain.safety.SpeedAlertDecision
@@ -41,6 +42,16 @@ data class ActiveTripSnapshot(
     val lastPosition: GeoPoint,
     val metrics: TripMetrics,
     val remainingDistanceMeters: Double
+)
+
+data class CompletedTripRecord(
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val metrics: TripMetrics,
+    val originName: String,
+    val destinationName: String,
+    val recordedPolyline: List<GeoPoint>,
+    val legs: List<TripLeg>
 )
 
 data class NavigationState(
