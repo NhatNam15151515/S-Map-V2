@@ -9,12 +9,16 @@ data class RadiusTokens(
     val pill: Shape,
     val card: Shape,
     val sheet: Shape,
-    val cardSize: Dp
+    val cardSize: Dp,
+    val speedometerDialSize: Dp,
+    val speedLimitSignSize: Dp
 )
 
 val SMapRadius = RadiusTokens(
     pill = RoundedCornerShape(999.dp),
     card = RoundedCornerShape(24.dp),
     sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-    cardSize = 24.dp
+    cardSize = 24.dp,
+    speedometerDialSize = 72.dp,
+    speedLimitSignSize = 48.dp
 )

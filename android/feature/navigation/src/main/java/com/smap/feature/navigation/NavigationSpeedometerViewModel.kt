@@ -1,0 +1,70 @@
+package com.smap.feature.navigation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smap.core.database.dao.SpeedLimitContributionDao
+import com.smap.core.database.entity.SpeedLimitContributionEntity
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.SpeedSource
+import com.smap.core.location.VoiceAlertPriority
+import com.smap.core.location.VoiceAlertSpeaker
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SpeedometerUiState(
+    val isSaving: Boolean = false,
+    val lastSavedLimitKmh: Int? = null,
+    val saveFailed: Boolean = false
+)
+
+@HiltViewModel
+class NavigationSpeedometerViewModel @Inject constructor(
+    private val speedLimitDao: SpeedLimitContributionDao,
+    private val voiceAlertSpeaker: VoiceAlertSpeaker
+) : ViewModel() {
+    private val state = MutableStateFlow(SpeedometerUiState())
+    val uiState = state.asStateFlow()
+
+    fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?) {
+        if (limitKmh !in SUPPORTED_SPEED_LIMITS || point == null || headingDeg == null) {
+            state.update { it.copy(saveFailed = true) }
+            return
+        }
+        state.update { it.copy(isSaving = true, saveFailed = false) }
+        viewModelScope.launch {
+            runCatching {
+                speedLimitDao.upsertDeduplicated(
+                    SpeedLimitContributionEntity(
+                        clientId = UUID.randomUUID().toString(),
+                        lat = point.lat,
+                        lon = point.lon,
+                        speedLimitKmh = limitKmh,
+                        headingDeg = headingDeg,
+                        source = SpeedSource.USER_MANUAL.name.lowercase(Locale.ROOT),
+                        confidence = CONFIDENCE_CERTAIN,
+                        createdAtMs = System.currentTimeMillis()
+                    )
+                )
+            }.onSuccess {
+                state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
+            }.onFailure {
+                state.update { it.copy(isSaving = false, saveFailed = true) }
+            }
+        }
+    }
+
+    fun speakTurnInstruction(message: String) {
+        voiceAlertSpeaker.speak(message, VoiceAlertPriority.NORMAL)
+    }
+
+    companion object {
+        val SUPPORTED_SPEED_LIMITS = listOf(30, 40, 50, 60, 70, 80)
+        private const val CONFIDENCE_CERTAIN = 1.0
+    }
+}

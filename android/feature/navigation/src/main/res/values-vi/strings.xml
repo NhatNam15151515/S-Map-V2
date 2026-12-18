@@ -24,4 +24,27 @@
     <string name="navigation_meters">%1$d m</string>
     <string name="navigation_hours_minutes">%1$d giờ %2$d phút</string>
     <string name="navigation_minutes">%1$d phút</string>
+    <string name="navigation_speed_sign_label">P.127</string>
+    <string name="navigation_speed_limit_unknown">+</string>
+    <string name="navigation_speed_picker_open">Chọn tốc độ giới hạn</string>
+    <string name="navigation_speed_picker_title">Đặt tốc độ giới hạn</string>
+    <string name="navigation_speed_picker_hint">Lưu giới hạn này ngoại tuyến theo chiều đường đang đi.</string>
+    <string name="navigation_speed_waiting_for_gps">Chờ vị trí và hướng di chuyển ổn định để lưu.</string>
+    <string name="navigation_speed_saving">Đang lưu tốc độ giới hạn…</string>
+    <string name="navigation_speed_save_failed">Không thể lưu tốc độ giới hạn này.</string>
+    <string name="navigation_speed_saved">Đã lưu ngoại tuyến %1$d km/h</string>
+    <string name="navigation_speed_picker_close">Xong</string>
+    <string name="navigation_speed_value">%1$d</string>
+    <string name="navigation_speed_unit">km/h</string>
+    <string name="navigation_speed_option">%1$d km/h</string>
+    <string name="navigation_speed_limit_content_description">Biển tốc độ %1$s</string>
+    <string name="navigation_hazard_camera">Camera tốc độ</string>
+    <string name="navigation_hazard_railway">Đường sắt</string>
+    <string name="navigation_hazard_sharp_curve">Cua gấp</string>
+    <string name="navigation_hazard_roundabout">Vòng xuyến</string>
+    <string name="navigation_hazard_tunnel">Hầm</string>
+    <string name="navigation_hazard_ferry">Phà</string>
+    <string name="navigation_hazard_u_turn">Quay đầu</string>
+    <string name="navigation_hazard_badge">%1$s · %2$d m</string>
+    <string name="navigation_voice_instruction">Trong %1$s, %2$s.</string>
 </resources>
