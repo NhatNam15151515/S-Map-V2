@@ -91,6 +91,8 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
     implementation(project(":core:domain"))
+    add("devImplementation", project(":core:location"))
+    add("devImplementation", project(":core:navigation"))
     implementation(project(":feature:map"))
     implementation(project(":feature:search"))
     implementation(project(":feature:routing"))

@@ -80,6 +80,7 @@ data class MapUiState(
     val headingDegrees: Double? = null,
     val viewportPois: List<PoiItem> = emptyList(),
     val focus: GeoPoint? = null,
+    val puck: GeoPoint? = null,
     val line: List<GeoPoint> = emptyList(),
     val drawing: Boolean = false,
     val sketch: List<GeoPoint> = emptyList()
@@ -303,6 +304,18 @@ fun MapLibreScreen(
             }
         } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
             ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }
+        }
+
+        if (styleReady) {
+            uiState.puck?.let { point ->
+                Canvas(Modifier.fillMaxSize()) {
+                    cameraFrame
+                    val pixel = map?.projection?.toScreenLocation(LatLng(point.lat, point.lon)) ?: return@Canvas
+                    val center = Offset(pixel.x, pixel.y)
+                    drawCircle(colors.surface, spacing.sm.toPx(), center)
+                    drawCircle(colors.primary, spacing.xs.toPx(), center)
+                }
+            }
         }
 
         Column(

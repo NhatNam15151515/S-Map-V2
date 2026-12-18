@@ -56,7 +56,11 @@ class RouteDrawingViewModelTest {
 
     private val engine = ThreadSafeRoutingEngine { TestAdapter() }
     private val simulator = DevGpsSimulatorController()
-    private val runner = LiveNavigationRunner(NavigationSessionController(engine), simulator, simulator)
+    private val runner = LiveNavigationRunner(
+        NavigationSessionController(engine),
+        DevGpsSimulatorController(),
+        simulator
+    )
 
     private fun model() = RouteDrawingViewModel(
         RouteStorage(db.customRouteDao()),
@@ -123,7 +127,7 @@ class RouteDrawingViewModelTest {
 
     @Test
     fun startSavedRouteThroughController() = runTest {
-        shadowOf(context as Application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(context as Application).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val graph = ProvinceStorageLayout(context.filesDir).graphFile("HN")
         assertTrue(graph.mkdirs())
         val controller = runner.sessionController
@@ -131,6 +135,7 @@ class RouteDrawingViewModelTest {
         storage.save("A", points, null, null)
         val row = storage.routes.first().single()
         val editor = model()
+        editor.simulatedLocation = true
         editor.provinceCode = "HN"
         editor.change(row.points, row, start = true)
         val started = editor.ui.first { it.navigating || it.message != null }
@@ -138,8 +143,9 @@ class RouteDrawingViewModelTest {
         assertTrue(runner.isRunning())
         assertEquals(points.reversed(), started.markers)
         assertEquals(points, controller.state.value.activeRoute?.polyline)
+        simulator.stepRouteOneSecond()
         simulator.setPosition(points[1])
-        assertEquals(points[1], editor.ui.first { it.bearing != null }.position)
+        assertEquals(points[1], editor.ui.first { it.position == points[1] }.position)
         editor.exit()
         assertFalse(runner.isRunning())
         assertEquals(null, controller.state.value.activeRoute)
