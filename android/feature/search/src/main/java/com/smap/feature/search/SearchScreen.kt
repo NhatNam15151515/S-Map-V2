@@ -94,22 +94,21 @@ fun SearchScreen(
             .fillMaxSize()
             .padding(horizontal = SMapTheme.spacing.md)
     ) {
-        SearchInputBar(
-            query = uiState.query,
-            onQueryChanged = actions.onQueryChanged,
-            onSearch = { currentSearchQuery.value(uiState.query.trim()) },
-            onVoiceSearch = actions.onStartVoiceSearch,
-            onBack = actions.onBack,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(top = SMapTheme.spacing.md)
-        )
-
         LiquidGlassBottomSheet(
             onDismissRequest = actions.onBack,
             modifier = Modifier.fillMaxHeight(SEARCH_SHEET_HEIGHT_FRACTION)
         ) {
+            SearchInputBar(
+                query = uiState.query,
+                onQueryChanged = actions.onQueryChanged,
+                onSearch = { currentSearchQuery.value(uiState.query.trim()) },
+                onVoiceSearch = actions.onStartVoiceSearch,
+                onBack = actions.onBack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = SMapTheme.spacing.md)
+            )
+
             SearchSheetContent(
                 uiState = uiState,
                 onResultSelected = actions.onResultSelected,

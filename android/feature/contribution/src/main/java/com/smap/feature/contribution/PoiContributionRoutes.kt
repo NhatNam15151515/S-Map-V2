@@ -1,0 +1,66 @@
+@file:Suppress("ktlint:standard:function-naming")
+
+package com.smap.feature.contribution
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
+
+@Composable
+fun PoiContributionRoute(
+    viewModel: PoiContributionViewModel,
+    location: GeoPoint?,
+    onDirections: (PoiItem) -> Unit,
+    onDrawRoute: (PoiItem) -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
+    val poi = state.selected
+    val draft = state.draft
+    if (draft != null) {
+        PoiContributionSheet(
+            action = if (poi == null) PoiContributionAction.CREATE else PoiContributionAction.EDIT,
+            initialDraft = draft,
+            onDismiss = { viewModel.select(poi) },
+            onSubmit = viewModel::save,
+            isSaving = state.isSaving,
+            errorMessage = state.error?.let { stringResource(it) }
+        )
+    } else if (poi != null) {
+        val context = LocalContext.current
+        val favorite = remember(poi.poiKey) { viewModel.observeIsFavorite(poi.poiKey) }
+        val isFavorite by favorite.collectAsState(initial = false)
+        val distance = location?.let { MapGeometryUtils.haversineMeters(it, poi.point) }
+        PoiQuickCard(
+            state = PoiQuickCardState(
+                poi = poi,
+                isFavorite = isFavorite,
+                isLocalUpdate = poi.isCommunityOverlay,
+                distanceAndEta = distance?.let { stringResource(R.string.poi_distance, it) },
+                note = poi.note,
+                error = state.error
+            ),
+            actions = PoiQuickCardActions(
+                onClose = { viewModel.select(null) },
+                onToggleFavorite = { viewModel.toggleFavorite(poi) },
+                onCopyCoordinates = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText(null, it))
+                    Toast.makeText(context, R.string.poi_coordinates_copied, Toast.LENGTH_SHORT).show()
+                },
+                onEdit = { viewModel.edit(poi) },
+                onDirections = { onDirections(poi) },
+                onDrawRoute = { onDrawRoute(poi) }
+            )
+        )
+    }
+}

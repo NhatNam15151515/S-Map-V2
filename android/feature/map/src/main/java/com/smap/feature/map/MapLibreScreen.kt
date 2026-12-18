@@ -5,9 +5,9 @@ package com.smap.feature.map
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,14 +76,18 @@ data class MapUiState(
     val isNavigating: Boolean = false,
     val location: GeoPoint? = null,
     val headingDegrees: Double? = null,
-    val viewportPois: List<PoiItem> = emptyList()
+    val viewportPois: List<PoiItem> = emptyList(),
+    val focus: GeoPoint? = null,
+    val sketch: List<GeoPoint> = emptyList()
 )
 
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 fun MapLibreScreen(
     uiState: MapUiState,
-    onAddPlace: () -> Unit,
+    onAddPlace: (GeoPoint) -> Unit,
+    onPoiSelected: (PoiItem) -> Unit = {},
+    onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -104,6 +109,21 @@ fun MapLibreScreen(
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
     val panThresholdPx = with(density) { spacing.md.toPx() }
 
+    val drawing by rememberUpdatedState(uiState.sketch.isNotEmpty())
+    val append by rememberUpdatedState(onSketchPoint)
+    val addPlace by rememberUpdatedState(onAddPlace)
+    var cameraFrame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(styleReady, uiState.focus) {
+        val point = uiState.focus ?: return@LaunchedEffect
+        if (styleReady) {
+            isFollowingUser = false
+            map?.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), MapCameraDefaults.NAVIGATION_ZOOM),
+                motion.mapCameraMillis
+            )
+        }
+    }
+
     LaunchedEffect(mapView, pmtilesUri, isDarkMap, colors) {
         val currentMapView = mapView ?: return@LaunchedEffect
         if (pmtilesUri == null) {
@@ -112,7 +132,10 @@ fun MapLibreScreen(
         }
         currentMapView.getMapAsync { readyMap ->
             if (map !== readyMap) {
-                readyMap.addOnCameraMoveListener { cameraBearing = readyMap.cameraPosition.bearing.toFloat() }
+                readyMap.addOnCameraMoveListener {
+                    cameraBearing = readyMap.cameraPosition.bearing.toFloat()
+                    cameraFrame++
+                }
                 readyMap.addOnCameraIdleListener {
                     val bounds = readyMap.projection.visibleRegion.latLngBounds
                     onViewportChanged(
@@ -123,6 +146,14 @@ fun MapLibreScreen(
                             maxLon = bounds.longitudeEast
                         )
                     )
+                }
+                readyMap.addOnMapClickListener { point ->
+                    if (drawing) append(GeoPoint(point.latitude, point.longitude))
+                    drawing
+                }
+                readyMap.addOnMapLongClickListener { point ->
+                    if (!drawing) addPlace(GeoPoint(point.latitude, point.longitude))
+                    true
                 }
             }
             map = readyMap
@@ -153,6 +184,7 @@ fun MapLibreScreen(
     ) {
         val currentMap = map ?: return@LaunchedEffect
         val location = uiState.location ?: return@LaunchedEffect
+        if (drawing || uiState.focus != null) return@LaunchedEffect
         if (styleReady && isFollowingUser) {
             MapCameraController(currentMap, motion.mapCameraMillis).recenter(
                 location,
@@ -204,8 +236,8 @@ fun MapLibreScreen(
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!hasMoved && (change.position - down.position).getDistance() >= panThresholdPx) {
                             hasMoved = true
+                            isFollowingUser = false
                             if (uiState.isNavigating) {
-                                isFollowingUser = false
                                 manualPanSequence += 1
                             }
                         }
@@ -213,9 +245,10 @@ fun MapLibreScreen(
                 }
             }
     ) {
-        if (pmtilesUri != null) {
+        val nativeView = mapView
+        if (pmtilesUri != null && nativeView != null) {
             AndroidView(
-                factory = { mapView ?: View(context) },
+                factory = { nativeView },
                 modifier = Modifier.fillMaxSize(),
                 update = { }
             )
@@ -235,8 +268,20 @@ fun MapLibreScreen(
             }
         }
 
-        if (styleReady && uiState.viewportPois.isNotEmpty()) {
-            ViewportPoiPins(map, uiState.viewportPois)
+        if (styleReady && drawing) {
+            val drawFrame = { cameraFrame }
+            Canvas(Modifier.fillMaxSize()) {
+                val projection = map?.projection ?: return@Canvas
+                drawFrame()
+                val points = uiState.sketch.map {
+                    val pixel = projection.toScreenLocation(LatLng(it.lat, it.lon))
+                    Offset(pixel.x, pixel.y)
+                }
+                points.zipWithNext { a, b -> drawLine(colors.primary, a, b, spacing.xs.toPx()) }
+                points.forEach { drawCircle(colors.primary, spacing.sm.toPx(), it) }
+            }
+        } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
+            ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }
         }
 
         Column(
@@ -301,24 +346,37 @@ fun MapLibreScreen(
                 enabled = styleReady
             )
             LiquidGlassIconButton(
-                onClick = onAddPlace,
+                onClick = {
+                    val target = map?.cameraPosition?.target
+                    val point = target?.let { GeoPoint(it.latitude, it.longitude) } ?: uiState.location
+                    point?.let(onAddPlace)
+                },
                 contentDescription = stringResource(R.string.map_add_place),
                 icon = Icons.Default.AddLocationAlt,
-                enabled = styleReady
+                enabled = (styleReady || uiState.location != null) && !drawing
             )
         }
     }
 }
 
 @Composable
-private fun ViewportPoiPins(map: MapLibreMap?, pois: List<PoiItem>) {
+private fun ViewportPoiPins(
+    map: MapLibreMap?,
+    pois: List<PoiItem>,
+    onPoiSelected: (PoiItem) -> Unit,
+    frame: () -> Int
+) {
     val currentMap = map ?: return
     pois.forEach { poi ->
-        val screenPoint = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
+
         LiquidGlassPill(
-            modifier = Modifier.offset {
-                IntOffset(screenPoint.x.toInt(), screenPoint.y.toInt())
-            }
+            modifier = Modifier
+                .offset {
+                    frame()
+                    val pixel = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
+                    IntOffset(pixel.x.toInt(), pixel.y.toInt())
+                }
+                .clickable { onPoiSelected(poi) }
         ) {
             Text(
                 text = poi.name,
