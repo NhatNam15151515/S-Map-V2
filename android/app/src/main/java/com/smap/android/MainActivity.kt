@@ -56,10 +56,14 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.feature.activity.ActivityScreen
+import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.R as PoiR
+import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
+import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.RouteDrawingViewModel
@@ -107,6 +111,7 @@ private fun SMapNavigation() {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.ACTIVITY, AppRoute.SETTINGS)
 
+    CompletedTripSheet(hiltViewModel())
     Scaffold(
         containerColor = SMapTheme.colors.surface,
         bottomBar = { if (showBottomBar) SMapBottomBar(navController) }
@@ -143,7 +148,16 @@ private fun SMapNavigation() {
                     onBack = { navController.popBackStack(AppRoute.HOME, inclusive = false) }
                 )
             }
-            composable(AppRoute.ACTIVITY) { MainTabScreen(DesignSystemR.string.activity) }
+            composable(AppRoute.ACTIVITY) {
+                ActivityScreen(hiltViewModel()) { points ->
+                    val context = LocalContext.current
+                    val tiles = remember(context) { findInstalledTiles(context)?.uri }
+                    MapLibreScreen(
+                        uiState = MapUiState(tiles, line = points, replay = true),
+                        onAddPlace = {}
+                    )
+                }
+            }
             composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
         }
     }

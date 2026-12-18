@@ -101,6 +101,7 @@ dependencies {
     implementation(project(":feature:navigation"))
     implementation(project(":feature:contribution"))
     implementation(project(":feature:activity"))
+    androidTestImplementation(project(":core:database"))
     implementation(project(":feature:settings"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
