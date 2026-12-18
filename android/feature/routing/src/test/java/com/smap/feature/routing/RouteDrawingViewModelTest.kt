@@ -8,8 +8,10 @@ import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.domain.model.GeoPoint
-import com.smap.core.location.DevGpsSimulatorController
 import com.smap.core.location.LiveNavigationRunner
+import com.smap.core.location.SimulatedLocationSource
+import com.smap.core.location.LocationSource
+import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.GraphHopperAdapter
@@ -20,6 +22,8 @@ import com.smap.core.routing.VehicleProfile
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -55,12 +59,15 @@ class RouteDrawingViewModelTest {
     }
 
     private val engine = ThreadSafeRoutingEngine { TestAdapter() }
-    private val simulator = DevGpsSimulatorController()
-    private val runner = LiveNavigationRunner(
-        NavigationSessionController(engine),
-        DevGpsSimulatorController(),
-        simulator
-    )
+    private val gpsTicks = MutableSharedFlow<GpsTick>(replay = 1, extraBufferCapacity = 4)
+    private val locationSource = object : LocationSource {
+        override val ticks: Flow<GpsTick> = kotlinx.coroutines.flow.emptyFlow()
+    }
+    private val simulatedSource = object : SimulatedLocationSource {
+        override val ticks: Flow<GpsTick> = gpsTicks
+        override fun attachRoute(polyline: List<GeoPoint>) = Unit
+    }
+    private val runner = LiveNavigationRunner(NavigationSessionController(engine), locationSource, simulatedSource)
 
     private fun model() = RouteDrawingViewModel(
         RouteStorage(db.customRouteDao()),
@@ -143,9 +150,8 @@ class RouteDrawingViewModelTest {
         assertTrue(runner.isRunning())
         assertEquals(points.reversed(), started.markers)
         assertEquals(points, controller.state.value.activeRoute?.polyline)
-        simulator.stepRouteOneSecond()
-        simulator.setPosition(points[1])
-        assertEquals(points[1], editor.ui.first { it.position == points[1] }.position)
+        gpsTicks.tryEmit(GpsTick(points[1], TEST_SPEED_MPS, 0.0, TEST_ACCURACY_METERS, TEST_TIMESTAMP_MS))
+        assertEquals(points[1], editor.ui.first { it.bearing != null }.position)
         editor.exit()
         assertFalse(runner.isRunning())
         assertEquals(null, controller.state.value.activeRoute)
@@ -169,5 +175,8 @@ class RouteDrawingViewModelTest {
 
     private companion object {
         const val MAX_TEST_POINTS = 9
+        const val TEST_SPEED_MPS = 10.0
+        const val TEST_ACCURACY_METERS = 5.0
+        const val TEST_TIMESTAMP_MS = 1_000L
     }
 }

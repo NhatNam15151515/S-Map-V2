@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * Zero-invasion Dev GPS Simulator (enabled only in `dev` flavor):
- * replaces [LocationSource] without touching any navigation or routing logic.
- * Supports 1Hz route stepping, speed slider, D-pad movement, 0 km/h drop, and 50m lateral offset injection.
+ * Zero-invasion Dev GPS Simulator isolated in `:core:location-dev` (included ONLY via
+ * `devImplementation(project(":core:location-dev"))` in `:app`).
+ * Guarantees `sta` and `pro` APKs contain zero simulator bytecode.
  */
 class DevGpsSimulatorController(
     initialPosition: GeoPoint = GeoPoint(DEFAULT_LAT, DEFAULT_LON)
-) : LocationSource {
+) : SimulatedLocationSource {
     private val _ticks = MutableSharedFlow<GpsTick>(replay = 1, extraBufferCapacity = 16)
     override val ticks: Flow<GpsTick> = _ticks.asSharedFlow()
 
@@ -38,7 +38,7 @@ class DevGpsSimulatorController(
         emitTick(speedMps = speedKmh / GpsTick.MPS_TO_KMH)
     }
 
-    fun attachRoute(polyline: List<GeoPoint>) {
+    override fun attachRoute(polyline: List<GeoPoint>) {
         routePolyline = polyline
         alongTrackMeters = 0.0
         if (polyline.isNotEmpty()) {

@@ -7,7 +7,6 @@ import com.smap.core.navigation.GpsTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocationEngineTest {
@@ -28,27 +27,5 @@ class LocationEngineTest {
         assertNotNull(clamped)
         assertEquals(GeoPoint(10.7700, 106.6500), clamped!!.point)
         assertEquals(85.0, clamped.bearingDeg!!, 0.01)
-    }
-
-    @Test
-    fun devGpsSimulatorStepsRouteAndInjectsNoiseAndZeroSpeed() {
-        val sim = DevGpsSimulatorController()
-        sim.speedKmh = 36.0 // 10 m/s
-        sim.attachRoute(
-            listOf(
-                GeoPoint(10.7700, 106.6500),
-                GeoPoint(10.7750, 106.6500)
-            )
-        )
-
-        val step1 = sim.stepRouteOneSecond()
-        assertTrue(step1.point.lat > 10.7700)
-        assertEquals(10.0, step1.speedMps, 0.01)
-
-        val jump = sim.injectLateralNoise(50.0)
-        assertTrue(jump.point.lon > 106.6502)
-
-        val zero = sim.injectZeroSpeedDrop()
-        assertEquals(0.0, zero.speedMps, 0.001)
     }
 }

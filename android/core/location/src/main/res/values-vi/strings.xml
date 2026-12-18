@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="smap_nav_service_channel_name">Dẫn đường</string>
+    <string name="smap_nav_service_title">Đang dẫn đường S-Map</string>
+    <string name="smap_nav_service_content">Đang theo dõi vị trí GPS từng chặng</string>
+</resources>

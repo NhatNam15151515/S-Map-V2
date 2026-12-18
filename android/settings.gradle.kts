@@ -24,6 +24,7 @@ include(":core:data")
 include(":core:routing")
 include(":core:navigation")
 include(":core:location")
+include(":core:location-dev")
 include(":core:ai")
 include(":core:sync")
 
