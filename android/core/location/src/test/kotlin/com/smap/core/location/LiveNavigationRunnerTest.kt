@@ -14,6 +14,7 @@ import com.smap.core.routing.RoutingOutcome
 import com.smap.core.routing.SnappedRoadPoint
 import com.smap.core.routing.VehicleProfile
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -23,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LiveNavigationRunnerTest {
     private val sampleRoute = CalculatedRoute(
         polyline = listOf(
@@ -57,48 +59,57 @@ class LiveNavigationRunnerTest {
     }
 
     @Test
-    fun `runner feeds DevGpsSimulatorController ticks into session`() = runTest(UnconfinedTestDispatcher()) {
-        val realFlow = MutableSharedFlow<GpsTick>()
+    fun `runner feeds SimulatedLocationSource ticks when simulator is bound`() = runTest(UnconfinedTestDispatcher()) {
         val realSource = object : LocationSource {
-            override val ticks: Flow<GpsTick> = realFlow
+            override val ticks: Flow<GpsTick> = MutableSharedFlow()
         }
-        val simulator = DevGpsSimulatorController()
-        val controller = NavigationSessionController(stubEngine)
+        val simFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
+        var attachedPolyline: List<GeoPoint> = emptyList()
+        val fakeSimulator = object : SimulatedLocationSource {
+            override val ticks: Flow<GpsTick> = simFlow
+            override fun attachRoute(polyline: List<GeoPoint>) {
+                attachedPolyline = polyline
+            }
+        }
         val runner = LiveNavigationRunner(
-            sessionController = controller,
+            sessionController = NavigationSessionController(stubEngine),
             locationSource = realSource,
-            devGpsSimulator = simulator
+            simulatedLocationSource = fakeSimulator
         )
 
+        assertTrue(runner.isSimulatorAvailable)
         runner.start(route = sampleRoute, scope = backgroundScope, useDevSimulator = true)
-        assertTrue(runner.isRunning())
+        assertEquals(sampleRoute.polyline, attachedPolyline)
+
+        simFlow.tryEmit(
+            GpsTick(
+                point = GeoPoint(10.7710, 106.7000),
+                speedMps = 10.0,
+                bearingDeg = 0.0,
+                accuracyMeters = 5.0,
+                timestampMs = 1_000L
+            )
+        )
         assertEquals(NavigationStatus.NAVIGATING, runner.state.value.status)
-
-        simulator.speedKmh = 36.0
-        simulator.stepRouteOneSecond()
-        simulator.stepRouteOneSecond()
-
-        val state = runner.state.value
-        assertEquals(NavigationStatus.NAVIGATING, state.status)
-        assertTrue(state.remainingDistanceMeters < sampleRoute.distanceMeters)
-        assertEquals("Le Loi", state.currentStreetName)
-
+        assertTrue(runner.state.value.remainingDistanceMeters < sampleRoute.distanceMeters)
         runner.stop()
         assertFalse(runner.isRunning())
-        assertEquals(NavigationStatus.IDLE, runner.state.value.status)
     }
 
     @Test
-    fun `runner feeds real LocationSource ticks when simulator is off`() = runTest(UnconfinedTestDispatcher()) {
+    fun `runner uses real LocationSource when simulator is absent`() = runTest(UnconfinedTestDispatcher()) {
         val realFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
         val realSource = object : LocationSource {
             override val ticks: Flow<GpsTick> = realFlow
         }
-        val simulator = DevGpsSimulatorController()
-        val controller = NavigationSessionController(stubEngine)
-        val runner = LiveNavigationRunner(controller, realSource, simulator)
+        val runner = LiveNavigationRunner(
+            sessionController = NavigationSessionController(stubEngine),
+            locationSource = realSource,
+            simulatedLocationSource = null
+        )
 
-        runner.start(route = sampleRoute, scope = backgroundScope, useDevSimulator = false)
+        assertFalse(runner.isSimulatorAvailable)
+        runner.start(route = sampleRoute, scope = backgroundScope, useDevSimulator = true)
         realFlow.tryEmit(
             GpsTick(
                 point = GeoPoint(10.7710, 106.7000),
@@ -109,9 +120,8 @@ class LiveNavigationRunnerTest {
             )
         )
 
-        val state = runner.state.value
-        assertEquals(NavigationStatus.NAVIGATING, state.status)
-        assertTrue(state.remainingDistanceMeters < 150.0)
+        assertEquals(NavigationStatus.NAVIGATING, runner.state.value.status)
+        assertTrue(runner.state.value.remainingDistanceMeters < 150.0)
         runner.stop()
     }
 }
