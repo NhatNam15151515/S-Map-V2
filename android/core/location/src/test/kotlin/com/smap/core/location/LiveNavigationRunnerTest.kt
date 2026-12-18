@@ -2,6 +2,10 @@
 
 package com.smap.core.location
 
+import com.smap.core.database.codec.recordedLegs
+import com.smap.core.database.codec.recordedPolyline
+import com.smap.core.database.dao.TripDao
+import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.HazardType
 import com.smap.core.domain.model.RouteStep
@@ -23,13 +27,20 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveNavigationRunnerTest {
     private val sampleRoute = CalculatedRoute(
@@ -203,5 +214,59 @@ class LiveNavigationRunnerTest {
         assertTrue(spoken.any { it.first == "speed:OVERSPEED:40" && it.second == VoiceAlertPriority.URGENT })
         assertEquals(1, spoken.count { it.first == "hazard:SPEED_CAMERA" })
         runner.stop()
+    }
+
+    @Test
+    fun `runner saves completed trip with polyline and legs`() = runTest(UnconfinedTestDispatcher()) {
+        val realFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
+        val realSource = object : LocationSource {
+            override val ticks: Flow<GpsTick> = realFlow
+        }
+        val savedTrips = MutableStateFlow<List<TripEntity>>(emptyList())
+        val fakeTripDao = object : TripDao {
+            override suspend fun upsert(trip: TripEntity) {
+                savedTrips.value = savedTrips.value.filterNot { it.clientId == trip.clientId } + trip
+            }
+
+            override fun observeAll(): Flow<List<TripEntity>> = savedTrips
+            override suspend fun findById(clientId: String): TripEntity? {
+                val all = savedTrips.value
+                return all.firstOrNull { it.clientId == clientId }
+            }
+
+            override fun observeById(clientId: String): Flow<TripEntity?> {
+                val flow = savedTrips
+                return flow.map { list -> list.firstOrNull { it.clientId == clientId } }
+            }
+            override suspend fun getUnsynced(): List<TripEntity> = savedTrips.value.filter { !it.isSynced }
+            override suspend fun markSynced(clientIds: List<String>) = Unit
+        }
+        val runner = LiveNavigationRunner(
+            sessionController = NavigationSessionController(stubEngine),
+            locationSource = realSource,
+            tripDao = fakeTripDao
+        )
+
+        runner.start(
+            route = sampleRoute,
+            scope = backgroundScope,
+            originName = "Start Le Loi",
+            destinationName = "End Le Loi"
+        )
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7700, 106.7000), 10.0, 0.0, 5.0, 1_000L))
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7710, 106.7000), 10.0, 0.0, 5.0, 12_000L))
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7720, 106.7000), 10.0, 0.0, 5.0, 23_000L))
+
+        val completedId = runner.lastCompletedTripId.value
+        assertNotNull(completedId)
+        val entity = fakeTripDao.findById(completedId!!)
+        assertNotNull(entity)
+        assertEquals("Start Le Loi", entity!!.originName)
+        assertEquals("End Le Loi", entity.destinationName)
+        assertEquals(3, entity.recordedPolyline().size)
+        assertEquals("Le Loi", entity.recordedLegs().first().streetName)
+
+        runner.clearLastCompletedTripId()
+        assertNull(runner.lastCompletedTripId.value)
     }
 }

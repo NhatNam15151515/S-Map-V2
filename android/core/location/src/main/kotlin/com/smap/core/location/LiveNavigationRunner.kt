@@ -1,28 +1,36 @@
 package com.smap.core.location
 
+import com.smap.core.database.codec.TripPayloadCodec
+import com.smap.core.database.dao.TripDao
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
 import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.navigation.ActiveTripSnapshot
+import com.smap.core.navigation.CompletedTripRecord
 import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
  * Shared singleton runner wiring live GPS ticks from [LocationSource] (or an optional dev-only
  * [SimulatedLocationSource] when available in `dev` flavor) into [NavigationSessionController],
  * auto-loading overlay/Room hazards and speed limits, dispatching localized TTS voice alerts,
- * starting/stopping [NavigationForegroundService] for real GPS sessions, and persisting periodic
- * [ActiveTripSnapshot] checkpoints to [UserPreferencesDataStore].
+ * starting/stopping [NavigationForegroundService] for real GPS sessions, persisting periodic
+ * [ActiveTripSnapshot] checkpoints, and saving completed [TripEntity] records to Room.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 class LiveNavigationRunner(
     val sessionController: NavigationSessionController,
     private val locationSource: LocationSource,
@@ -31,9 +39,13 @@ class LiveNavigationRunner(
     private val serviceLauncher: NavigationServiceLauncher? = null,
     private val voiceAlertSpeaker: VoiceAlertSpeaker? = null,
     private val voiceFormatter: NavigationVoiceAlertFormatter? = null,
-    private val safetyDataProvider: NavigationSafetyDataProvider? = null
+    private val safetyDataProvider: NavigationSafetyDataProvider? = null,
+    private val tripDao: TripDao? = null
 ) {
     val state: StateFlow<NavigationState> = sessionController.state
+
+    private val _lastCompletedTripId = MutableStateFlow<String?>(null)
+    val lastCompletedTripId: StateFlow<String?> = _lastCompletedTripId.asStateFlow()
 
     val isSimulatorAvailable: Boolean
         get() = simulatedLocationSource != null
@@ -46,6 +58,10 @@ class LiveNavigationRunner(
 
     fun isRunning(): Boolean = collectionJob?.isActive == true
 
+    fun clearLastCompletedTripId() {
+        _lastCompletedTripId.value = null
+    }
+
     @Suppress("LongParameterList")
     fun start(
         route: CalculatedRoute,
@@ -53,12 +69,20 @@ class LiveNavigationRunner(
         hazards: List<TrafficHazard> = emptyList(),
         useDevSimulator: Boolean = false,
         speedAlertsEnabled: Boolean = true,
-        notificationConfig: NavigationNotificationConfig? = null
+        notificationConfig: NavigationNotificationConfig? = null,
+        originName: String = "",
+        destinationName: String = ""
     ) {
         cancelJobs()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
         spokenHazardIds.clear()
-        sessionController.startNavigation(route, hazards)
+        _lastCompletedTripId.value = null
+        sessionController.startNavigation(
+            route = route,
+            hazards = hazards,
+            originName = originName,
+            destinationName = destinationName
+        )
         startSafetyDataSync(route, hazards, scope)
 
         val simulator = if (useDevSimulator) simulatedLocationSource else null
@@ -78,6 +102,7 @@ class LiveNavigationRunner(
                     dispatchVoiceAlerts(next)
                 }
                 if (next.status == NavigationStatus.ARRIVED) {
+                    persistCompletedTripRecord(sessionController.buildCompletedTripRecord(tick.timestampMs))
                     preferencesDataStore?.setActiveTripSnapshot(null)
                     stopForegroundServiceIfActive()
                     cancelJobs()
@@ -86,18 +111,48 @@ class LiveNavigationRunner(
         }
     }
 
-    fun stop(scope: CoroutineScope? = null) {
+    fun stop(scope: CoroutineScope? = null, saveTrip: Boolean = true) {
+        val completedRecord = if (saveTrip) sessionController.buildCompletedTripRecord() else null
         cancelJobs()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
         spokenHazardIds.clear()
         voiceAlertSpeaker?.stop()
         stopForegroundServiceIfActive()
         sessionController.stopNavigation()
+
+        val persistScope = scope ?: CoroutineScope(Dispatchers.IO)
+        if (completedRecord != null && tripDao != null) {
+            persistScope.launch {
+                persistCompletedTripRecord(completedRecord)
+            }
+        }
         if (scope != null && preferencesDataStore != null) {
             scope.launch {
                 preferencesDataStore.setActiveTripSnapshot(null)
             }
         }
+    }
+
+    private suspend fun persistCompletedTripRecord(record: CompletedTripRecord?) {
+        val dao = tripDao ?: return
+        if (record == null) return
+        val clientId = UUID.randomUUID().toString()
+        val entity = TripEntity(
+            clientId = clientId,
+            startTimeMs = record.startTimeMs,
+            endTimeMs = record.endTimeMs,
+            distanceMeters = record.metrics.distanceMeters,
+            durationSeconds = record.metrics.elapsedSeconds,
+            averageSpeedKmh = record.metrics.averageSpeedKmh,
+            maxSpeedKmh = record.metrics.maxSpeedKmh,
+            originName = record.originName,
+            destinationName = record.destinationName,
+            legsJson = TripPayloadCodec.encodeLegs(record.legs),
+            isSynced = false,
+            polylineJson = TripPayloadCodec.encodePolyline(record.recordedPolyline)
+        )
+        dao.upsert(entity)
+        _lastCompletedTripId.value = clientId
     }
 
     private fun startSafetyDataSync(

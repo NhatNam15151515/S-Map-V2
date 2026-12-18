@@ -13,6 +13,7 @@ import com.smap.core.domain.safety.SpeedAlertInput
 import com.smap.core.domain.safety.SpeedLimitAlertEvaluator
 import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 import com.smap.core.domain.safety.TrafficHazardRouteMatcher
+import com.smap.core.domain.trip.TripLegExtractor
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingOutcome
@@ -39,11 +40,15 @@ class NavigationSessionController(
     private var externalHazards: List<TrafficHazard> = emptyList()
     private var activeHazards: List<TrafficHazard> = emptyList()
     private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
+    private var originLabel: String = ""
+    private var destinationLabel: String = ""
 
     fun startNavigation(
         route: CalculatedRoute,
         hazards: List<TrafficHazard> = emptyList(),
-        speedLimitContributions: List<SpeedLimitContribution> = emptyList()
+        speedLimitContributions: List<SpeedLimitContribution> = emptyList(),
+        originName: String = "",
+        destinationName: String = ""
     ) {
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
@@ -51,6 +56,8 @@ class NavigationSessionController(
         externalHazards = hazards
         activeHazards = mergeHazards(RouteHazardExtractor.extract(route), hazards)
         this.speedLimitContributions = speedLimitContributions
+        originLabel = originName
+        destinationLabel = destinationName
 
         val firstStep = route.steps.firstOrNull()
         val secondStep = route.steps.getOrNull(1)
@@ -83,6 +90,38 @@ class NavigationSessionController(
         speedLimitContributions = contributions
     }
 
+    fun buildCompletedTripRecord(nowMs: Long = System.currentTimeMillis()): CompletedTripRecord? {
+        val route = _state.value.activeRoute ?: return null
+        val points = metricsTracker.snapshotRecordedPoints()
+        val metrics = metricsTracker.currentMetrics()
+        if (points.size < 2 && metrics.distanceMeters <= 0.0) {
+            return null
+        }
+        val recordedLegs = TripLegExtractor.extractLegs(metricsTracker.snapshotRecordedSteps())
+        val legs = recordedLegs.ifEmpty { TripLegExtractor.extractLegs(route.steps) }
+        val resolvedOrigin = originLabel.ifBlank {
+            legs.firstOrNull()?.streetName.orEmpty().ifBlank {
+                route.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
+            }
+        }
+        val resolvedDestination = destinationLabel.ifBlank {
+            legs.lastOrNull()?.streetName.orEmpty().ifBlank {
+                route.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
+            }
+        }
+        val startMs = metricsTracker.startedAtMs() ?: nowMs
+        val endMs = (metricsTracker.lastTimestampMs() ?: nowMs).coerceAtLeast(startMs)
+        return CompletedTripRecord(
+            startTimeMs = startMs,
+            endTimeMs = endMs,
+            metrics = metrics,
+            originName = resolvedOrigin,
+            destinationName = resolvedDestination,
+            recordedPolyline = points,
+            legs = legs
+        )
+    }
+
     fun stopNavigation() {
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
@@ -90,6 +129,8 @@ class NavigationSessionController(
         externalHazards = emptyList()
         activeHazards = emptyList()
         speedLimitContributions = emptyList()
+        originLabel = ""
+        destinationLabel = ""
         _state.value = NavigationState(status = NavigationStatus.IDLE)
     }
 
@@ -159,7 +200,7 @@ class NavigationSessionController(
             userHeadingDeg = headingDeg,
             hazards = activeHazards
         )
-        val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters)
+        val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters, turn.currentStreetName)
         val arrived = remainingMeters <= ARRIVAL_THRESHOLD_METERS
         val status = if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
         val next = current.copy(

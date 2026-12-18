@@ -5,7 +5,7 @@ package com.smap.core.database.db
  */
 object DatabaseSchema {
     const val DATABASE_NAME: String = "smap_local.db"
-    const val DATABASE_VERSION: Int = 1
+    const val DATABASE_VERSION: Int = 2
 
     const val TABLE_TRIPS: String = "trips"
     const val TABLE_FAVORITES: String = "favorite_places"

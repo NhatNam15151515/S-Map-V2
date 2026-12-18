@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.smap.core.database.dao.CustomRouteDao
 import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.database.dao.PoiContributionDao
@@ -38,11 +40,20 @@ abstract class SMapDatabase : RoomDatabase() {
     abstract fun poiContributionDao(): PoiContributionDao
 
     companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE ${DatabaseSchema.TABLE_TRIPS} " +
+                        "ADD COLUMN polylineJson TEXT NOT NULL DEFAULT '[]'"
+                )
+            }
+        }
+
         fun create(context: Context): SMapDatabase = Room.databaseBuilder(
             context.applicationContext,
             SMapDatabase::class.java,
             DatabaseSchema.DATABASE_NAME
-        ).build()
+        ).addMigrations(MIGRATION_1_2).build()
 
         fun createInMemory(context: Context): SMapDatabase = Room.inMemoryDatabaseBuilder(
             context.applicationContext,

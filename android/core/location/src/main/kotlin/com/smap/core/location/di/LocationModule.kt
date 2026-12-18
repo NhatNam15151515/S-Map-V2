@@ -2,6 +2,7 @@ package com.smap.core.location.di
 
 import android.content.Context
 import com.google.android.gms.location.LocationServices
+import com.smap.core.database.dao.TripDao
 import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.location.AndroidFusedLocationSource
 import com.smap.core.location.AndroidNavigationServiceLauncher
@@ -96,7 +97,8 @@ object LocationModule {
         serviceLauncher: NavigationServiceLauncher,
         voiceAlertSpeaker: VoiceAlertSpeaker,
         voiceFormatter: NavigationVoiceAlertFormatter,
-        safetyDataProvider: Optional<NavigationSafetyDataProvider>
+        safetyDataProvider: Optional<NavigationSafetyDataProvider>,
+        tripDao: TripDao
     ): LiveNavigationRunner = LiveNavigationRunner(
         sessionController = sessionController,
         locationSource = locationSource,
@@ -105,6 +107,7 @@ object LocationModule {
         serviceLauncher = serviceLauncher,
         voiceAlertSpeaker = voiceAlertSpeaker,
         voiceFormatter = voiceFormatter,
-        safetyDataProvider = safetyDataProvider.orElse(null)
+        safetyDataProvider = safetyDataProvider.orElse(null),
+        tripDao = tripDao
     )
 }
