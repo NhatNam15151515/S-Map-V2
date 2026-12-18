@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.location.LiveNavigationRunner
+import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.RoutingOutcome
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 enum class RoutePanel { MAP, POINTS, LIBRARY, SAVE, EXIT }
 
 data class DrawingState(
+    val navigation: NavigationState = NavigationState(),
     val active: Boolean = false,
     val points: List<GeoPoint> = emptyList(),
     val line: List<GeoPoint> = emptyList(),
@@ -68,14 +70,16 @@ class RouteDrawingViewModel @Inject constructor(
                 state.update { current ->
                     if (!current.navigating) return@update current
                     when (session.status) {
-                        NavigationStatus.IDLE -> DrawingState()
+                        NavigationStatus.IDLE -> DrawingState(navigation = session)
                         NavigationStatus.ARRIVED -> current.copy(
+                            navigation = session,
                             navigating = false,
                             position = null,
                             bearing = null,
                             message = R.string.route_arrived
                         )
                         else -> current.copy(
+                            navigation = session,
                             position = session.snappedPosition,
                             bearing = session.cameraBearingDeg,
                             line = session.activeRoute?.polyline ?: current.line

@@ -325,6 +325,7 @@ private fun MapTabScreen(
             }
         )
         DrawingControls(routes, center, pmtilesUri != null)
+        NavigationOverlay(routes, mapModel, drawing.navigation)
         if (!drawing.active) {
             MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
         }

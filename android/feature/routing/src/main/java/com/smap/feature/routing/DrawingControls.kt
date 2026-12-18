@@ -51,27 +51,28 @@ fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, ha
         )
         RouteToolbar(model, state, center, leave)
     }
-    Column(
-        Modifier.align(Alignment.BottomCenter).padding(SMapTheme.spacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-    ) {
-        if (state.panel == RoutePanel.MAP) state.message?.let { Message(it) }
-        if (state.calculating) Message(R.string.route_calculating)
-        if (state.isDraft) Message(R.string.route_draft)
-        LiquidGlassPill {
-            when {
-                state.navigating -> Action(R.string.route_stop) { model.exit() }
-                !state.active -> {
-                    Action(R.string.route_draw, hasMap && center != null) {
-                        center?.let { model.change(listOf(it), null) }
+    if (!state.navigating) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(SMapTheme.spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+        ) {
+            if (state.panel == RoutePanel.MAP) state.message?.let { Message(it) }
+            if (state.calculating) Message(R.string.route_calculating)
+            if (state.isDraft) Message(R.string.route_draft)
+            LiquidGlassPill {
+                when {
+                    !state.active -> {
+                        Action(R.string.route_draw, hasMap && center != null) {
+                            center?.let { model.change(listOf(it), null) }
+                        }
+                        Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
                     }
-                    Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
-                }
-                else -> {
-                    Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
-                    Action(R.string.route_start, state.routable) { model.startNavigation() }
-                    if (!hasMap) Action(R.string.route_exit) { leave() }
+                    else -> {
+                        Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
+                        Action(R.string.route_start, state.routable) { model.startNavigation() }
+                        if (!hasMap) Action(R.string.route_exit) { leave() }
+                    }
                 }
             }
         }

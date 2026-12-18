@@ -1,0 +1,14 @@
+<resources>
+    <string name="navigation_continue">Tiếp tục theo tuyến</string>
+    <string name="navigation_turn_distance">Sau %1$s</string>
+    <string name="navigation_after">Tiếp theo %1$s</string>
+    <string name="navigation_eta">Còn %1$s</string>
+    <string name="navigation_distance">%1$s</string>
+    <string name="navigation_arrival">Đến nơi lúc %1$s</string>
+    <string name="navigation_stop">Dừng dẫn đường</string>
+    <string name="navigation_recenter">Căn giữa 3D</string>
+    <string name="navigation_kilometers">%.1f km</string>
+    <string name="navigation_meters">%1$d m</string>
+    <string name="navigation_hours_minutes">%1$d giờ %2$d phút</string>
+    <string name="navigation_minutes">%1$d phút</string>
+</resources>

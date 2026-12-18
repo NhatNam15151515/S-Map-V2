@@ -83,7 +83,8 @@ fun MapRoute(
             sketch = sketch,
             line = line,
             drawing = drawing,
-            isNavigating = navigating
+            isNavigating = navigating,
+            recenterRequest = locationState.recenterRequest
         ),
         onAddPlace = onAddPlace,
         onPoiSelected = onPoiSelected,

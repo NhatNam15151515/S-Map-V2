@@ -1,0 +1,14 @@
+<resources>
+    <string name="navigation_continue">Continue on route</string>
+    <string name="navigation_turn_distance">In %1$s</string>
+    <string name="navigation_after">Then %1$s</string>
+    <string name="navigation_eta">%1$s left</string>
+    <string name="navigation_distance">%1$s</string>
+    <string name="navigation_arrival">Arrive %1$s</string>
+    <string name="navigation_stop">Stop navigation</string>
+    <string name="navigation_recenter">Recenter in 3D</string>
+    <string name="navigation_kilometers">%.1f km</string>
+    <string name="navigation_meters">%1$d m</string>
+    <string name="navigation_hours_minutes">%1$d h %2$d min</string>
+    <string name="navigation_minutes">%1$d min</string>
+</resources>
