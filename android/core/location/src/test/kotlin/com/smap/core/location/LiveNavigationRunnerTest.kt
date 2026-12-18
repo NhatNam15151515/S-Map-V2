@@ -3,10 +3,16 @@
 package com.smap.core.location
 
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.HazardType
 import com.smap.core.domain.model.RouteStep
+import com.smap.core.domain.model.TrafficHazard
+import com.smap.core.domain.safety.MatchedHazard
+import com.smap.core.domain.safety.SpeedAlertDecision
 import com.smap.core.navigation.GpsTick
+import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.navigation.NavigationStatus
+import com.smap.core.navigation.RouteSafetyData
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingErrorCode
@@ -145,5 +151,57 @@ class LiveNavigationRunnerTest {
         assertTrue(runner.state.value.remainingDistanceMeters < 150.0)
         runner.stop()
         assertEquals(1, stopCalls)
+    }
+
+    @Test
+    fun `runner speaks overspeed and deduplicates hazard TTS alerts`() = runTest(UnconfinedTestDispatcher()) {
+        val realFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
+        val realSource = object : LocationSource {
+            override val ticks: Flow<GpsTick> = realFlow
+        }
+        val spoken = mutableListOf<Pair<String, VoiceAlertPriority>>()
+        val fakeSpeaker = object : VoiceAlertSpeaker {
+            override fun speak(message: String, priority: VoiceAlertPriority) {
+                spoken.add(message to priority)
+            }
+
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val fakeFormatter = object : NavigationVoiceAlertFormatter {
+            override fun formatSpeedAlert(decision: SpeedAlertDecision): String {
+                val limit = decision.limitKmh
+                return "speed:${decision.kind}:$limit"
+            }
+
+            override fun formatHazardAlert(matched: MatchedHazard): String = "hazard:${matched.hazard.type}"
+        }
+        val provider = object : NavigationSafetyDataProvider {
+            override suspend fun loadForRoute(polyline: List<GeoPoint>): RouteSafetyData = RouteSafetyData(
+                hazards = listOf(
+                    TrafficHazard(
+                        id = "cam-1",
+                        type = HazardType.SPEED_CAMERA,
+                        point = GeoPoint(10.7707, 106.7000),
+                        directionDeg = 0.0
+                    )
+                )
+            )
+        }
+        val runner = LiveNavigationRunner(
+            sessionController = NavigationSessionController(stubEngine),
+            locationSource = realSource,
+            voiceAlertSpeaker = fakeSpeaker,
+            voiceFormatter = fakeFormatter,
+            safetyDataProvider = provider
+        )
+
+        runner.start(route = sampleRoute, scope = backgroundScope, speedAlertsEnabled = true)
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7700, 106.7000), 14.0, 0.0, 5.0, 1_000L))
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7701, 106.7000), 14.0, 0.0, 5.0, 2_000L))
+
+        assertTrue(spoken.any { it.first == "speed:OVERSPEED:40" && it.second == VoiceAlertPriority.URGENT })
+        assertEquals(1, spoken.count { it.first == "hazard:SPEED_CAMERA" })
+        runner.stop()
     }
 }

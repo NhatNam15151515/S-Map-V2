@@ -3,4 +3,13 @@
     <string name="smap_nav_service_channel_name">Navigation</string>
     <string name="smap_nav_service_title">S-Map Navigation</string>
     <string name="smap_nav_service_content">Turn-by-turn GPS navigation is active</string>
+    <string name="smap_tts_overspeed">Exceeding speed limit %1$d kilometers per hour</string>
+    <string name="smap_tts_upcoming_speed">In %1$d meters, speed limit %2$d kilometers per hour</string>
+    <string name="smap_tts_hazard_speed_camera">Speed camera ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_railway">Railway crossing ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_sharp_curve">Sharp curve ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_roundabout">Roundabout ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_tunnel">Tunnel ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_ferry">Ferry crossing ahead in %1$d meters</string>
+    <string name="smap_tts_hazard_u_turn">U-turn ahead in %1$d meters</string>
 </resources>

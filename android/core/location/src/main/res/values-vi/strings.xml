@@ -3,4 +3,13 @@
     <string name="smap_nav_service_channel_name">Dẫn đường</string>
     <string name="smap_nav_service_title">Đang dẫn đường S-Map</string>
     <string name="smap_nav_service_content">Đang theo dõi vị trí GPS từng chặng</string>
+    <string name="smap_tts_overspeed">Vượt quá tốc độ giới hạn %1$d ki lô mét trên giờ</string>
+    <string name="smap_tts_upcoming_speed">Phía trước %1$d mét, giới hạn tốc độ %2$d ki lô mét trên giờ</string>
+    <string name="smap_tts_hazard_speed_camera">Phía trước %1$d mét có camera phạt nguội</string>
+    <string name="smap_tts_hazard_railway">Phía trước %1$d mét có đường sắt cắt ngang</string>
+    <string name="smap_tts_hazard_sharp_curve">Phía trước %1$d mét có khúc cua gấp</string>
+    <string name="smap_tts_hazard_roundabout">Phía trước %1$d mét vào vòng xuyến</string>
+    <string name="smap_tts_hazard_tunnel">Phía trước %1$d mét có hầm đường bộ</string>
+    <string name="smap_tts_hazard_ferry">Phía trước %1$d mét có bến phà</string>
+    <string name="smap_tts_hazard_u_turn">Phía trước %1$d mét có điểm quay đầu</string>
 </resources>

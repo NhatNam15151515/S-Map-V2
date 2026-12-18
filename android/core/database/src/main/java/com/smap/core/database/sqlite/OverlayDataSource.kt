@@ -47,8 +47,13 @@ class SqliteOverlayDataSource(
               AND r.min_lon >= ? AND r.max_lon <= ?
         """.trimIndent()
         return executor.query(sql, boundsArgs(bounds)) { row ->
-            val hazardType = when (row.getString(H_COL_TYPE).orEmpty()) {
+            val hazardType = when (row.getString(H_COL_TYPE).orEmpty().lowercase()) {
                 "railway_crossing" -> HazardType.RAILWAY_CROSSING
+                "sharp_curve" -> HazardType.SHARP_CURVE
+                "roundabout" -> HazardType.ROUNDABOUT
+                "tunnel" -> HazardType.TUNNEL
+                "ferry" -> HazardType.FERRY
+                "u_turn" -> HazardType.U_TURN
                 else -> HazardType.SPEED_CAMERA
             }
             TrafficHazard(
