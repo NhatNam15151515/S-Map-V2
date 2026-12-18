@@ -13,43 +13,57 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Shared singleton runner wiring live GPS ticks from [LocationSource] (or [DevGpsSimulatorController]
- * in `dev` flavor) into [NavigationSessionController] and persisting periodic [ActiveTripSnapshot]
- * checkpoints to [UserPreferencesDataStore] for process-death recovery.
+ * Shared singleton runner wiring live GPS ticks from [LocationSource] (or an optional dev-only
+ * [SimulatedLocationSource] when available in `dev` flavor) into [NavigationSessionController],
+ * starting/stopping [NavigationForegroundService] for real GPS sessions, and persisting periodic
+ * [ActiveTripSnapshot] checkpoints to [UserPreferencesDataStore].
  */
 class LiveNavigationRunner(
     val sessionController: NavigationSessionController,
     private val locationSource: LocationSource,
-    private val devGpsSimulator: DevGpsSimulatorController,
-    private val preferencesDataStore: UserPreferencesDataStore? = null
+    private val simulatedLocationSource: SimulatedLocationSource? = null,
+    private val preferencesDataStore: UserPreferencesDataStore? = null,
+    private val serviceLauncher: NavigationServiceLauncher? = null
 ) {
     val state: StateFlow<NavigationState> = sessionController.state
 
+    val isSimulatorAvailable: Boolean
+        get() = simulatedLocationSource != null
+
     private var collectionJob: Job? = null
     private var lastPersistedSnapshotMs: Long = NO_SNAPSHOT_MS
+    private var foregroundServiceActive: Boolean = false
 
     fun isRunning(): Boolean = collectionJob?.isActive == true
 
+    @Suppress("LongParameterList")
     fun start(
         route: CalculatedRoute,
         scope: CoroutineScope,
         hazards: List<TrafficHazard> = emptyList(),
         useDevSimulator: Boolean = false,
-        speedAlertsEnabled: Boolean = true
+        speedAlertsEnabled: Boolean = true,
+        notificationConfig: NavigationNotificationConfig? = null
     ) {
         collectionJob?.cancel()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
         sessionController.startNavigation(route, hazards)
-        if (useDevSimulator) {
-            devGpsSimulator.attachRoute(route.polyline)
+        val simulator = if (useDevSimulator) simulatedLocationSource else null
+        if (simulator != null) {
+            stopForegroundServiceIfActive()
+            simulator.attachRoute(route.polyline)
+        } else {
+            serviceLauncher?.startForegroundNavigation(notificationConfig)
+            foregroundServiceActive = serviceLauncher != null
         }
-        val activeSource: LocationSource = if (useDevSimulator) devGpsSimulator else locationSource
+        val activeSource: LocationSource = simulator ?: locationSource
         collectionJob = scope.launch {
             activeSource.ticks.collect { tick ->
                 val next = sessionController.onGpsTick(tick, speedAlertsEnabled = speedAlertsEnabled)
                 persistSnapshotIfUpdated(next.latestSnapshot)
                 if (next.status == NavigationStatus.ARRIVED) {
                     preferencesDataStore?.setActiveTripSnapshot(null)
+                    stopForegroundServiceIfActive()
                     collectionJob?.cancel()
                 }
             }
@@ -60,11 +74,19 @@ class LiveNavigationRunner(
         collectionJob?.cancel()
         collectionJob = null
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
+        stopForegroundServiceIfActive()
         sessionController.stopNavigation()
         if (scope != null && preferencesDataStore != null) {
             scope.launch {
                 preferencesDataStore.setActiveTripSnapshot(null)
             }
+        }
+    }
+
+    private fun stopForegroundServiceIfActive() {
+        if (foregroundServiceActive) {
+            serviceLauncher?.stopForegroundNavigation()
+            foregroundServiceActive = false
         }
     }
 

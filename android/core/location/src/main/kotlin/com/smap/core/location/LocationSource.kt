@@ -11,6 +11,15 @@ interface LocationSource {
 }
 
 /**
+ * Optional dev-only simulated [LocationSource] hook.
+ * Bound via Hilt `@BindsOptionalOf` in `:core:location` and implemented ONLY in `:core:location-dev`
+ * (linked via `devImplementation`), ensuring `sta` and `pro` APKs contain zero simulator bytecode.
+ */
+interface SimulatedLocationSource : LocationSource {
+    fun attachRoute(polyline: List<GeoPoint>)
+}
+
+/**
  * Field-hardened 3-rule GPS noise filter (no lagging Kalman filter):
  * 1. Reject ticks with accuracy > 35m.
  * 2. Zero-velocity clamp: when speed < 1.5 m/s and displacement < 4m, keep last stable point.
