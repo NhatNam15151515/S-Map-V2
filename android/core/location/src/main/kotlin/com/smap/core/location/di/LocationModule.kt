@@ -2,14 +2,18 @@ package com.smap.core.location.di
 
 import android.content.Context
 import com.google.android.gms.location.LocationServices
+import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.location.AndroidFusedLocationSource
 import com.smap.core.location.AndroidSpeechRecognizerService
 import com.smap.core.location.AndroidVietnameseTtsSpeaker
 import com.smap.core.location.DevGpsSimulatorController
 import com.smap.core.location.GpsNoiseFilter
+import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.location.LocationSource
 import com.smap.core.location.VoiceAlertSpeaker
 import com.smap.core.location.VoiceSearchRecognizer
+import com.smap.core.navigation.NavigationSessionController
+import com.smap.core.routing.OfflineRoutingEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,4 +53,24 @@ object LocationModule {
     fun provideVoiceSearchRecognizer(
         @ApplicationContext context: Context
     ): VoiceSearchRecognizer = AndroidSpeechRecognizerService(context)
+
+    @Provides
+    @Singleton
+    fun provideNavigationSessionController(
+        routingEngine: OfflineRoutingEngine
+    ): NavigationSessionController = NavigationSessionController(routingEngine)
+
+    @Provides
+    @Singleton
+    fun provideLiveNavigationRunner(
+        sessionController: NavigationSessionController,
+        locationSource: LocationSource,
+        devGpsSimulator: DevGpsSimulatorController,
+        preferencesDataStore: UserPreferencesDataStore
+    ): LiveNavigationRunner = LiveNavigationRunner(
+        sessionController = sessionController,
+        locationSource = locationSource,
+        devGpsSimulator = devGpsSimulator,
+        preferencesDataStore = preferencesDataStore
+    )
 }

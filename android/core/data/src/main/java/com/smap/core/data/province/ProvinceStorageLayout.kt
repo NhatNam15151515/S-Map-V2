@@ -24,10 +24,12 @@ class ProvinceStorageLayout(
 
     fun nationalPoiDbFile(): File = File(nationalRootDir, FILE_NATIONAL_POI_DB)
     fun nationalOverlayDbFile(): File = File(nationalRootDir, FILE_OVERLAY_DB)
+    fun nationalGraphFile(): File = File(nationalRootDir, FILE_NATIONAL_GRAPH)
 
     fun isProvinceInstalled(provinceCode: String): Boolean {
         val dir = provinceDir(provinceCode)
-        return dir.isDirectory && (poiDbFile(provinceCode).exists() || tilesFile(provinceCode).exists())
+        return dir.isDirectory &&
+            (poiDbFile(provinceCode).exists() || tilesFile(provinceCode).exists() || graphFile(provinceCode).exists())
     }
 
     fun listInstalledProvinceCodes(): Set<String> {
@@ -50,5 +52,6 @@ class ProvinceStorageLayout(
         const val FILE_POI_DB: String = "poi.db"
         const val FILE_OVERLAY_DB: String = "overlay.db"
         const val FILE_NATIONAL_POI_DB: String = "vietnam_poi.db"
+        const val FILE_NATIONAL_GRAPH: String = "vietnam.ghz"
     }
 }
