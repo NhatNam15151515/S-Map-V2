@@ -37,9 +37,9 @@ class RouteUiTest {
                 }
             }
         }
-        compose.runOnIdle { model.begin(first) }
+        compose.runOnIdle { model.change(listOf(first)) }
         compose.onNodeWithContentDescription(activity.getString(RouteR.string.route_add)).performClick()
-        compose.onNodeWithText(activity.getString(RouteR.string.route_draft)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(activity.getString(RouteR.string.route_target)).assertIsDisplayed()
         compose.onNodeWithText(activity.getString(RouteR.string.route_points, 2)).performClick()
         compose.onNodeWithText(activity.getString(RouteR.string.route_reverse)).performClick()
         compose.runOnIdle { assertEquals(listOf(second, first), model.ui.value.points) }

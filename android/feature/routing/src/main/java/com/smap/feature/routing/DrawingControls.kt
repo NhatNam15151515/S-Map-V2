@@ -57,17 +57,20 @@ fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, ha
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
         if (state.panel == RoutePanel.MAP) state.message?.let { Message(it) }
+        if (state.calculating) Message(R.string.route_calculating)
         if (state.isDraft) Message(R.string.route_draft)
         LiquidGlassPill {
             when {
                 state.navigating -> Action(R.string.route_stop) { model.exit() }
                 !state.active -> {
-                    Action(R.string.route_draw, hasMap && center != null) { center?.let(model::begin) }
+                    Action(R.string.route_draw, hasMap && center != null) {
+                        center?.let { model.change(listOf(it), null) }
+                    }
                     Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
                 }
                 else -> {
-                    Action(R.string.route_save, state.points.size >= 2) { model.panel(RoutePanel.SAVE) }
-                    Action(R.string.route_start, state.routable && model.canNavigate) { model.startNavigation() }
+                    Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
+                    Action(R.string.route_start, state.routable) { model.startNavigation() }
                     if (!hasMap) Action(R.string.route_exit) { leave() }
                 }
             }
@@ -144,7 +147,6 @@ private fun Library(model: RouteDrawingViewModel, state: DrawingState) {
     val rows by model.saved.collectAsState(initial = emptyList())
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     Text(stringResource(R.string.route_library), style = SMapTheme.typography.title, color = SMapTheme.colors.content)
-    if (!model.canNavigate) Message(R.string.route_unavailable)
     if (rows.isEmpty()) Message(R.string.route_empty)
     LazyColumn {
         items(rows, key = SavedRoute::id) { row ->
@@ -164,7 +166,7 @@ private fun Library(model: RouteDrawingViewModel, state: DrawingState) {
                 }
                 if (!valid) Message(R.string.route_invalid)
                 Row {
-                    Action(R.string.route_start, valid && model.canNavigate && !state.busy) {
+                    Action(R.string.route_start, valid && !state.busy) {
                         model.change(row.points, row, true)
                     }
                     Action(R.string.route_delete, !state.busy) { deleteId = row.id }

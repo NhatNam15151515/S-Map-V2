@@ -24,6 +24,8 @@
     <string name="route_up">Move up</string>
     <string name="route_down">Move down</string>
     <string name="route_invalid">Invalid route</string>
-    <string name="route_index">%1$d</string>
+    <string name="route_permission">Allow precise location to start navigation</string>
+    <string name="route_arrived">Destination reached</string>
+    <string name="route_calculating">Calculating route…</string>
     <string name="route_target">Map center</string>
 </resources>

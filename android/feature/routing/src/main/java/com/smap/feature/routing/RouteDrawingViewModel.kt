@@ -1,36 +1,28 @@
 package com.smap.feature.routing
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.domain.model.GeoPoint
-import com.smap.core.navigation.NavigationSessionController
+import com.smap.core.location.LiveNavigationRunner
+import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
-import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingOutcome
-import dagger.BindsOptionalOf
-import dagger.Module
-import dagger.hilt.InstallIn
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.components.SingletonComponent
-import java.util.Optional
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-@Module
-@InstallIn(SingletonComponent::class)
-interface RouteBindings {
-    @BindsOptionalOf
-    fun engine(): OfflineRoutingEngine
-
-    @BindsOptionalOf
-    fun navigation(): NavigationSessionController
-}
+import kotlinx.coroutines.withContext
 
 enum class RoutePanel { MAP, POINTS, LIBRARY, SAVE, EXIT }
 
@@ -38,6 +30,10 @@ data class DrawingState(
     val active: Boolean = false,
     val points: List<GeoPoint> = emptyList(),
     val line: List<GeoPoint> = emptyList(),
+    val markers: List<GeoPoint> = points,
+    val calculating: Boolean = false,
+    val position: GeoPoint? = null,
+    val bearing: Double? = null,
     val current: SavedRoute? = null,
     val panel: RoutePanel = RoutePanel.MAP,
     val busy: Boolean = false,
@@ -45,15 +41,17 @@ data class DrawingState(
     val routable: Boolean = false,
     val message: Int? = null
 ) {
-    val isDraft get() = active && !routable && points.size >= 2
+    val isDraft get() = active && !calculating && !routable && points.size >= 2
+    val canSave get() = points.size >= 2 && !calculating
     val dirty get() = points != current?.points.orEmpty()
 }
 
 @HiltViewModel
 class RouteDrawingViewModel @Inject constructor(
     private val storage: RouteStorage,
-    private val engine: Optional<OfflineRoutingEngine>,
-    private val navigation: Optional<NavigationSessionController>
+    private val manager: MultiProvinceRoutingManager,
+    private val runner: LiveNavigationRunner,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val state = MutableStateFlow(DrawingState())
     val ui = state.asStateFlow()
@@ -61,7 +59,31 @@ class RouteDrawingViewModel @Inject constructor(
     private var job: Job? = null
     private var calculated: CalculatedRoute? = null
 
-    val canNavigate get() = engine.orElse(null)?.isInitialized() == true && navigation.isPresent
+    var provinceCode: String? = null
+
+    init {
+        viewModelScope.launch {
+            runner.state.collect { session ->
+                state.update { current ->
+                    if (!current.navigating) return@update current
+                    when (session.status) {
+                        NavigationStatus.IDLE -> DrawingState()
+                        NavigationStatus.ARRIVED -> current.copy(
+                            navigating = false,
+                            position = null,
+                            bearing = null,
+                            message = R.string.route_arrived
+                        )
+                        else -> current.copy(
+                            position = session.snappedPosition,
+                            bearing = session.cameraBearingDeg,
+                            line = session.activeRoute?.polyline ?: current.line
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun requestExit() {
         val current = state.value
@@ -72,8 +94,6 @@ class RouteDrawingViewModel @Inject constructor(
         if (!state.value.busy) state.update { it.copy(panel = value, message = null) }
     }
 
-    fun begin(point: GeoPoint) = change(listOf(point), null)
-
     fun append(point: GeoPoint) {
         val points = state.value.points
         if (points.lastOrNull() != point) change(points + point)
@@ -83,39 +103,82 @@ class RouteDrawingViewModel @Inject constructor(
         if (state.value.navigating || state.value.busy) return
         job?.cancel()
         calculated = null
-        state.value = DrawingState(active = true, points = points, current = current, line = points)
+        state.value = DrawingState(
+            active = true,
+            points = points,
+            current = current,
+            line = points,
+            calculating = points.size >= 2
+        )
         if (points.size < 2) return
+        val province = provinceCode
         job = viewModelScope.launch {
             try {
-                val router = engine.orElse(null)
-                val result = router?.takeIf { it.isInitialized() }
-                    ?.calculateRoute(points, includeAlternatives = false)
+                val (route, markers) = withContext(Dispatchers.IO) {
+                    val result = manager.calculateRoute(
+                        points,
+                        includeAlternatives = false,
+                        preferredProvinceCode = province
+                    )
+                    val primary = (result as? RoutingOutcome.Success)?.primary
+                    val snapped = if (primary == null) {
+                        points
+                    } else {
+                        points.map {
+                            manager.snapToRoad(it)?.snappedPoint ?: it
+                        }
+                    }
+                    primary to snapped
+                }
                 ensureActive()
-                val route = (result as? RoutingOutcome.Success)?.primary
                 calculated = route
-                state.update { it.copy(line = route?.polyline ?: points, routable = route != null) }
+                state.update {
+                    it.copy(
+                        line = route?.polyline ?: points,
+                        markers = markers,
+                        calculating = false,
+                        routable = route != null
+                    )
+                }
                 if (start) startNavigation()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                state.update { it.copy(message = R.string.route_unavailable) }
+                ensureActive()
+                state.update { it.copy(calculating = false, message = R.string.route_unavailable) }
             }
         }
     }
 
     fun startNavigation() {
         val route = calculated
-        if (route == null || !navigation.isPresent) {
-            state.update { it.copy(message = R.string.route_unavailable) }
-            return
+        val permission = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        when {
+            route == null -> state.update { it.copy(message = R.string.route_unavailable) }
+            permission != PackageManager.PERMISSION_GRANTED -> state.update {
+                it.copy(message = R.string.route_permission)
+            }
+            else -> {
+                runner.start(route, viewModelScope)
+                state.update {
+                    it.copy(
+                        navigating = true,
+                        panel = RoutePanel.MAP,
+                        position = runner.state.value.snappedPosition,
+                        message = null
+                    )
+                }
+            }
         }
-        navigation.get().startNavigation(route)
-        state.update { it.copy(navigating = true, panel = RoutePanel.MAP) }
+    }
+
+    override fun onCleared() {
+        if (state.value.navigating) runner.stop()
     }
 
     fun exit() {
         if (state.value.busy) return
-        if (state.value.navigating) navigation.get().stopNavigation()
+        if (state.value.navigating) runner.stop(viewModelScope)
         job?.cancel()
         calculated = null
         state.value = DrawingState()
@@ -123,7 +186,7 @@ class RouteDrawingViewModel @Inject constructor(
 
     fun save(name: String) {
         val snapshot = state.value
-        if (name.isBlank() || snapshot.points.size < 2) return
+        if (!snapshot.canSave || name.isBlank()) return
         write {
             val row = storage.save(name.trim(), snapshot.points, calculated, snapshot.current)
             state.update { it.copy(current = row, panel = RoutePanel.MAP, message = R.string.route_saved) }

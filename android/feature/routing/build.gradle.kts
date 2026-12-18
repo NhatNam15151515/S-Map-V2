@@ -35,6 +35,8 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:database"))
     implementation(project(":core:routing"))
+    implementation(project(":core:data"))
+    implementation(project(":core:location"))
     implementation(project(":core:navigation"))
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

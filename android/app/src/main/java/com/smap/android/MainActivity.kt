@@ -279,7 +279,7 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
         if (placeState.saved != null) searchViewModel.searchThisArea(selectedCategory)
     }
     val context = LocalContext.current
-    val pmtilesUri = rememberInstalledTiles(context)
+    val pmtilesUri = rememberInstalledTiles(context, routes)
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected ?: placeState.saved
         MapRoute(
@@ -289,7 +289,9 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
             onViewportChanged = searchViewModel::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
             focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
-            sketch = drawing.points,
+            sketch = drawing.markers,
+            navigationPosition = drawing.position,
+            navigationBearing = drawing.bearing,
             line = drawing.line,
             drawing = drawing.active,
             navigating = drawing.navigating,
@@ -309,7 +311,7 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    routes.begin(it.point)
+                    routes.change(listOf(it.point), null)
                     places.select(null)
                 }
             }
@@ -367,27 +369,27 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     }
 }
 
-private fun findInstalledTilesUri(context: android.content.Context): String? {
+private data class InstalledTiles(val province: String, val uri: String)
+
+private fun findInstalledTiles(context: android.content.Context): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
     return layout.listInstalledProvinceCodes()
         .sorted()
-        .asSequence()
-        .map(layout::tilesFile)
-        .firstOrNull { it.isFile }
-        ?.let(Uri::fromFile)
-        ?.toString()
+        .firstOrNull { layout.tilesFile(it).isFile }
+        ?.let { InstalledTiles(it, Uri.fromFile(layout.tilesFile(it)).toString()) }
 }
 
 @Composable
-private fun rememberInstalledTiles(context: android.content.Context): String? {
+private fun rememberInstalledTiles(context: android.content.Context, routes: RouteDrawingViewModel): String? {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
+    var tiles by remember(context.filesDir) { mutableStateOf(findInstalledTiles(context)) }
+    LaunchedEffect(tiles, routes) { routes.provinceCode = tiles?.province }
     DisposableEffect(lifecycleOwner, context.filesDir) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) pmtilesUri = findInstalledTilesUri(context)
+            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return pmtilesUri
+    return tiles?.uri
 }

@@ -27,6 +27,11 @@ class MapViewModel @Inject constructor(
 
     private var locationJob: Job? = null
 
+    fun stopLocationUpdates() {
+        locationJob?.cancel()
+        locationJob = null
+    }
+
     fun startLocationUpdates() {
         if (locationJob?.isActive == true) return
         locationJob = viewModelScope.launch {

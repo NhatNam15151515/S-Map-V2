@@ -24,6 +24,8 @@
     <string name="route_up">Đưa lên</string>
     <string name="route_down">Đưa xuống</string>
     <string name="route_invalid">Tuyến không hợp lệ</string>
-    <string name="route_index">%1$d</string>
+    <string name="route_permission">Cần quyền vị trí chính xác để dẫn đường</string>
+    <string name="route_arrived">Đã đến nơi</string>
+    <string name="route_calculating">Đang tính lộ trình…</string>
     <string name="route_target">Tâm bản đồ</string>
 </resources>
