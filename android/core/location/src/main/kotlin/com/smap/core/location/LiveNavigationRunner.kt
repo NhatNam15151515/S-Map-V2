@@ -1,8 +1,11 @@
 package com.smap.core.location
 
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
+import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.navigation.ActiveTripSnapshot
+import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
@@ -15,15 +18,20 @@ import kotlinx.coroutines.launch
 /**
  * Shared singleton runner wiring live GPS ticks from [LocationSource] (or an optional dev-only
  * [SimulatedLocationSource] when available in `dev` flavor) into [NavigationSessionController],
+ * auto-loading overlay/Room hazards and speed limits, dispatching localized TTS voice alerts,
  * starting/stopping [NavigationForegroundService] for real GPS sessions, and persisting periodic
  * [ActiveTripSnapshot] checkpoints to [UserPreferencesDataStore].
  */
+@Suppress("LongParameterList")
 class LiveNavigationRunner(
     val sessionController: NavigationSessionController,
     private val locationSource: LocationSource,
     private val simulatedLocationSource: SimulatedLocationSource? = null,
     private val preferencesDataStore: UserPreferencesDataStore? = null,
-    private val serviceLauncher: NavigationServiceLauncher? = null
+    private val serviceLauncher: NavigationServiceLauncher? = null,
+    private val voiceAlertSpeaker: VoiceAlertSpeaker? = null,
+    private val voiceFormatter: NavigationVoiceAlertFormatter? = null,
+    private val safetyDataProvider: NavigationSafetyDataProvider? = null
 ) {
     val state: StateFlow<NavigationState> = sessionController.state
 
@@ -31,8 +39,10 @@ class LiveNavigationRunner(
         get() = simulatedLocationSource != null
 
     private var collectionJob: Job? = null
+    private var safetySyncJob: Job? = null
     private var lastPersistedSnapshotMs: Long = NO_SNAPSHOT_MS
     private var foregroundServiceActive: Boolean = false
+    private val spokenHazardIds = HashSet<String>()
 
     fun isRunning(): Boolean = collectionJob?.isActive == true
 
@@ -45,9 +55,12 @@ class LiveNavigationRunner(
         speedAlertsEnabled: Boolean = true,
         notificationConfig: NavigationNotificationConfig? = null
     ) {
-        collectionJob?.cancel()
+        cancelJobs()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
+        spokenHazardIds.clear()
         sessionController.startNavigation(route, hazards)
+        startSafetyDataSync(route, hazards, scope)
+
         val simulator = if (useDevSimulator) simulatedLocationSource else null
         if (simulator != null) {
             stopForegroundServiceIfActive()
@@ -61,19 +74,23 @@ class LiveNavigationRunner(
             activeSource.ticks.collect { tick ->
                 val next = sessionController.onGpsTick(tick, speedAlertsEnabled = speedAlertsEnabled)
                 persistSnapshotIfUpdated(next.latestSnapshot)
+                if (speedAlertsEnabled) {
+                    dispatchVoiceAlerts(next)
+                }
                 if (next.status == NavigationStatus.ARRIVED) {
                     preferencesDataStore?.setActiveTripSnapshot(null)
                     stopForegroundServiceIfActive()
-                    collectionJob?.cancel()
+                    cancelJobs()
                 }
             }
         }
     }
 
     fun stop(scope: CoroutineScope? = null) {
-        collectionJob?.cancel()
-        collectionJob = null
+        cancelJobs()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
+        spokenHazardIds.clear()
+        voiceAlertSpeaker?.stop()
         stopForegroundServiceIfActive()
         sessionController.stopNavigation()
         if (scope != null && preferencesDataStore != null) {
@@ -81,6 +98,57 @@ class LiveNavigationRunner(
                 preferencesDataStore.setActiveTripSnapshot(null)
             }
         }
+    }
+
+    private fun startSafetyDataSync(
+        route: CalculatedRoute,
+        callerHazards: List<TrafficHazard>,
+        scope: CoroutineScope
+    ) {
+        val provider = safetyDataProvider ?: return
+        safetySyncJob = scope.launch {
+            val loaded = runCatching { provider.loadForRoute(route.polyline) }.getOrNull()
+            val overlaySpeeds: List<SpeedLimitContribution> = loaded?.speedLimitContributions.orEmpty()
+            if (loaded != null) {
+                sessionController.updateHazards(callerHazards + loaded.hazards)
+                sessionController.updateSpeedLimitContributions(overlaySpeeds)
+            }
+            provider.observeLocalSpeedLimitContributions().collect { localSpeeds ->
+                sessionController.updateSpeedLimitContributions(localSpeeds + overlaySpeeds)
+            }
+        }
+    }
+
+    private fun dispatchVoiceAlerts(state: NavigationState) {
+        val speaker = voiceAlertSpeaker ?: return
+        val formatter = voiceFormatter ?: return
+        val speedDecision = state.speedAlert
+        if (speedDecision.shouldSpeak) {
+            val prompt = formatter.formatSpeedAlert(speedDecision)
+            if (!prompt.isNullOrBlank()) {
+                val priority = if (speedDecision.kind == SpeedAlertKind.OVERSPEED) {
+                    VoiceAlertPriority.URGENT
+                } else {
+                    VoiceAlertPriority.NORMAL
+                }
+                speaker.speak(prompt, priority)
+            }
+        }
+        for (matched in state.matchedHazards) {
+            if (spokenHazardIds.add(matched.hazard.id)) {
+                val prompt = formatter.formatHazardAlert(matched)
+                if (!prompt.isNullOrBlank()) {
+                    speaker.speak(prompt, VoiceAlertPriority.NORMAL)
+                }
+            }
+        }
+    }
+
+    private fun cancelJobs() {
+        collectionJob?.cancel()
+        collectionJob = null
+        safetySyncJob?.cancel()
+        safetySyncJob = null
     }
 
     private fun stopForegroundServiceIfActive() {

@@ -2,11 +2,16 @@ package com.smap.core.navigation
 
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PolylineProjection
+import com.smap.core.domain.model.SpeedLimitContribution
+import com.smap.core.domain.model.SpeedSource
 import com.smap.core.domain.model.TrafficHazard
 import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.domain.navigation.IncrementalRerouteHelper
 import com.smap.core.domain.safety.SpeedAlertInput
 import com.smap.core.domain.safety.SpeedLimitAlertEvaluator
+import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 import com.smap.core.domain.safety.TrafficHazardRouteMatcher
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.OfflineRoutingEngine
@@ -18,7 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Core Navigation State Machine coordinating GPS ticks, polyline snapping, turn-by-turn progression,
- * off-route detection, unified incremental rerouting, speed alerts, hazards, and trip metrics.
+ * off-route detection, unified incremental rerouting, speed-limit contribution matching, route +
+ * community hazards, and trip metrics.
  */
 class NavigationSessionController(
     private val routingEngine: OfflineRoutingEngine,
@@ -30,13 +36,21 @@ class NavigationSessionController(
     private val _state = MutableStateFlow(NavigationState())
     val state: StateFlow<NavigationState> = _state.asStateFlow()
 
+    private var externalHazards: List<TrafficHazard> = emptyList()
     private var activeHazards: List<TrafficHazard> = emptyList()
+    private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
 
-    fun startNavigation(route: CalculatedRoute, hazards: List<TrafficHazard> = emptyList()) {
+    fun startNavigation(
+        route: CalculatedRoute,
+        hazards: List<TrafficHazard> = emptyList(),
+        speedLimitContributions: List<SpeedLimitContribution> = emptyList()
+    ) {
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
         metricsTracker.reset()
-        activeHazards = hazards
+        externalHazards = hazards
+        activeHazards = mergeHazards(RouteHazardExtractor.extract(route), hazards)
+        this.speedLimitContributions = speedLimitContributions
 
         val firstStep = route.steps.firstOrNull()
         val secondStep = route.steps.getOrNull(1)
@@ -55,11 +69,27 @@ class NavigationSessionController(
         )
     }
 
+    fun updateHazards(hazards: List<TrafficHazard>) {
+        externalHazards = hazards
+        val route = _state.value.activeRoute
+        activeHazards = if (route != null) {
+            mergeHazards(RouteHazardExtractor.extract(route), hazards)
+        } else {
+            hazards
+        }
+    }
+
+    fun updateSpeedLimitContributions(contributions: List<SpeedLimitContribution>) {
+        speedLimitContributions = contributions
+    }
+
     fun stopNavigation() {
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
         metricsTracker.reset()
+        externalHazards = emptyList()
         activeHazards = emptyList()
+        speedLimitContributions = emptyList()
         _state.value = NavigationState(status = NavigationStatus.IDLE)
     }
 
@@ -93,7 +123,7 @@ class NavigationSessionController(
         tick: GpsTick,
         current: NavigationState,
         route: CalculatedRoute,
-        projection: com.smap.core.domain.model.PolylineProjection,
+        projection: PolylineProjection,
         routeBearing: Double?,
         speedAlertsEnabled: Boolean
     ): NavigationState {
@@ -106,7 +136,13 @@ class NavigationSessionController(
             alongTrackMeters = projection.alongTrackMeters,
             previousStepIndex = current.currentStepIndex
         )
-        val activeLimit = route.steps.getOrNull(turn.stepIndex)?.maxSpeedKmh
+        val headingDeg = tick.bearingDeg ?: routeBearing
+        val activeLimit = resolveEffectiveSpeedLimit(
+            route = route,
+            stepIndex = turn.stepIndex,
+            snappedPoint = projection.snappedPoint,
+            headingDeg = headingDeg
+        )
         val speedAlert = speedAlertEvaluator.evaluate(
             SpeedAlertInput(
                 currentSpeedKmh = tick.speedKmh,
@@ -120,15 +156,12 @@ class NavigationSessionController(
         val hazards = TrafficHazardRouteMatcher.matchAhead(
             routePolyline = route.polyline,
             userAlongTrackMeters = projection.alongTrackMeters,
-            userHeadingDeg = tick.bearingDeg ?: routeBearing,
+            userHeadingDeg = headingDeg,
             hazards = activeHazards
         )
         val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters)
-        val status = if (remainingMeters <= ARRIVAL_THRESHOLD_METERS) {
-            NavigationStatus.ARRIVED
-        } else {
-            NavigationStatus.NAVIGATING
-        }
+        val arrived = remainingMeters <= ARRIVAL_THRESHOLD_METERS
+        val status = if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
         val next = current.copy(
             status = status,
             snappedPosition = projection.snappedPoint,
@@ -150,6 +183,31 @@ class NavigationSessionController(
         )
         _state.value = next
         return next
+    }
+
+    private fun resolveEffectiveSpeedLimit(
+        route: CalculatedRoute,
+        stepIndex: Int,
+        snappedPoint: GeoPoint,
+        headingDeg: Double?
+    ): Int? {
+        val osmLimit = route.steps.getOrNull(stepIndex)?.maxSpeedKmh
+        val candidates = if (osmLimit != null) {
+            speedLimitContributions + SpeedLimitContribution(
+                id = "osm:step:$stepIndex",
+                point = snappedPoint,
+                speedLimitKmh = osmLimit,
+                headingDeg = headingDeg,
+                source = SpeedSource.OSM
+            )
+        } else {
+            speedLimitContributions
+        }
+        return SpeedLimitContributionMatcher.resolveBestMatch(
+            userPosition = snappedPoint,
+            userHeadingDeg = headingDeg,
+            candidates = candidates
+        )?.speedLimitKmh ?: osmLimit
     }
 
     private suspend fun performUnifiedIncrementalReroute(
@@ -183,6 +241,7 @@ class NavigationSessionController(
         } else {
             existingRoute
         }
+        activeHazards = mergeHazards(RouteHazardExtractor.extract(updatedRoute), externalHazards)
 
         val next = current.copy(
             status = NavigationStatus.NAVIGATING,
@@ -193,6 +252,16 @@ class NavigationSessionController(
         )
         _state.value = next
         return next
+    }
+
+    private fun mergeHazards(
+        routeHazards: List<TrafficHazard>,
+        overlayHazards: List<TrafficHazard>
+    ): List<TrafficHazard> {
+        val dedup = LinkedHashMap<String, TrafficHazard>(routeHazards.size + overlayHazards.size)
+        for (h in routeHazards) dedup.putIfAbsent(h.id, h)
+        for (h in overlayHazards) dedup.putIfAbsent(h.id, h)
+        return dedup.values.toList()
     }
 
     companion object {

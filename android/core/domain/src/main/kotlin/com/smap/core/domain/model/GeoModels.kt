@@ -64,7 +64,12 @@ data class SpeedLimitContribution(
 
 enum class HazardType {
     SPEED_CAMERA,
-    RAILWAY_CROSSING
+    RAILWAY_CROSSING,
+    SHARP_CURVE,
+    ROUNDABOUT,
+    TUNNEL,
+    FERRY,
+    U_TURN
 }
 
 data class TrafficHazard(

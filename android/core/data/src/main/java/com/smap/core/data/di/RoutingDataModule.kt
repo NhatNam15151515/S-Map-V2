@@ -1,7 +1,11 @@
 package com.smap.core.data.di
 
+import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.province.MultiProvinceRoutingManager
+import com.smap.core.data.province.MultiProvinceSafetyDataProvider
 import com.smap.core.data.province.ProvinceStorageLayout
+import com.smap.core.database.dao.SpeedLimitContributionDao
+import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.routing.GraphHopperJvmAdapter
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.ThreadSafeRoutingEngine
@@ -26,4 +30,11 @@ object RoutingDataModule {
         layout: ProvinceStorageLayout,
         routingEngine: OfflineRoutingEngine
     ): MultiProvinceRoutingManager = MultiProvinceRoutingManager(layout, routingEngine)
+
+    @Provides
+    @Singleton
+    fun provideNavigationSafetyDataProvider(
+        poiRepository: MultiProvincePoiRepository,
+        speedLimitDao: SpeedLimitContributionDao
+    ): NavigationSafetyDataProvider = MultiProvinceSafetyDataProvider(poiRepository, speedLimitDao)
 }
