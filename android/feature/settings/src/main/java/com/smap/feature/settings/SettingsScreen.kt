@@ -1,0 +1,97 @@
+@file:Suppress("ktlint:standard:function-naming")
+
+package com.smap.feature.settings
+
+import android.app.Activity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.smap.core.database.datastore.AppThemeMode
+import com.smap.core.database.datastore.UserPreferences
+import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.theme.SMapTheme
+
+@Composable
+fun SettingsScreen(model: SettingsViewModel, activity: Activity, url: String, clientId: String) {
+    val prefs by model.preferences.collectAsState(UserPreferences())
+    val packs by model.packs.collectAsState()
+    LaunchedEffect(model) { model.refreshPacks() }
+    LazyColumn(
+        modifier = Modifier.padding(SMapTheme.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
+    ) {
+        item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }
+        item { AccountCard(model, activity, url, clientId) }
+        item {
+            SettingsCard {
+                Text(stringResource(R.string.offline))
+                Text(stringResource(R.string.packs, packs.base, packs.overlay))
+            }
+        }
+        item {
+            SettingsCard {
+                Text(stringResource(R.string.theme))
+                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        Option(prefs.themeMode == mode, themeLabel(mode)) { model.theme(mode) }
+                    }
+                }
+                Text(stringResource(R.string.language))
+                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+                    Option(prefs.locale == VI, R.string.vietnamese) { model.language(VI) }
+                    Option(prefs.locale == EN, R.string.english) { model.language(EN) }
+                }
+            }
+        }
+        item {
+            SettingsCard {
+                Toggle(R.string.alerts, prefs.speedAlertVoiceEnabled, model::alerts)
+                Toggle(R.string.camera, prefs.aiSpeedSignCameraEnabled, model::camera)
+            }
+        }
+    }
+}
+
+private const val VI = "vi"
+private const val EN = "en"
+
+private fun themeLabel(mode: AppThemeMode): Int = when (mode) {
+    AppThemeMode.SYSTEM -> R.string.system_theme
+    AppThemeMode.LIGHT -> R.string.light
+    AppThemeMode.DARK -> R.string.dark
+}
+
+@Composable
+private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
+    FilterChip(selected = selected, onClick = click, label = { Text(stringResource(label)) })
+}
+
+@Composable
+private fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(stringResource(label), modifier = Modifier.weight(1f))
+        Switch(checked = value, onCheckedChange = change)
+    }
+}
+
+@Composable
+internal fun SettingsCard(content: @Composable () -> Unit) {
+    LiquidGlassSurface(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(SMapTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+        ) { content() }
+    }
+}

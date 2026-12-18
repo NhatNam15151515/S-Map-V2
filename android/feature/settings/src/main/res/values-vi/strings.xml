@@ -1,0 +1,18 @@
+<resources>
+    <string name="settings_title">Cài đặt</string>
+    <string name="guest">Khách</string>
+    <string name="login">Đăng nhập bằng Google</string>
+    <string name="logout">Đăng xuất</string>
+    <string name="account_error">Thao tác tài khoản chưa hoàn tất. Vui lòng thử lại.</string>
+    <string name="offline">Bản đồ ngoại tuyến</string>
+    <string name="packs">Gói nền: %1$d · Lớp phủ: %2$d</string>
+    <string name="theme">Giao diện</string>
+    <string name="language">Ngôn ngữ</string>
+    <string name="vietnamese">Tiếng Việt</string>
+    <string name="english">English</string>
+    <string name="alerts">Cảnh báo tốc độ và biển báo</string>
+    <string name="camera">AI nhận diện biển tốc độ ngoại tuyến</string>
+    <string name="light">Sáng</string>
+    <string name="dark">Tối</string>
+    <string name="system_theme">Hệ thống</string>
+</resources>
