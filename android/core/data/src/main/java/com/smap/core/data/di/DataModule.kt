@@ -5,10 +5,14 @@ import com.smap.core.data.download.FileDownloader
 import com.smap.core.data.download.OkHttpResumableDownloader
 import com.smap.core.data.manifest.MapsManifestApiClient
 import com.smap.core.data.manifest.OkHttpMapsManifestApiClient
+import com.smap.core.data.poi.PoiContributionRepository
+import com.smap.core.data.poi.RoomPoiContributionRepository
 import com.smap.core.data.province.MultiProvinceMapManager
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.search.OfflineSearchService
+import com.smap.core.database.dao.FavoriteDao
+import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.sqlite.OfflinePoiDataSource
 import com.smap.core.database.sqlite.OverlayDataSource
 import com.smap.core.database.sqlite.SqliteOfflinePoiDataSource
@@ -73,9 +77,17 @@ object DataModule {
 
     @Provides
     @Singleton
+    fun providePoiContributionRepository(
+        poiContributionDao: PoiContributionDao,
+        favoriteDao: FavoriteDao
+    ): PoiContributionRepository = RoomPoiContributionRepository(poiContributionDao, favoriteDao)
+
+    @Provides
+    @Singleton
     fun provideOfflineSearchService(
-        poiRepository: MultiProvincePoiRepository
-    ): OfflineSearchService = OfflineSearchService(poiRepository)
+        poiRepository: MultiProvincePoiRepository,
+        contributionRepository: PoiContributionRepository
+    ): OfflineSearchService = OfflineSearchService(poiRepository, contributionRepository)
 
     private fun buildInstalledPoiSources(layout: ProvinceStorageLayout): List<OfflinePoiDataSource> {
         val sources = mutableListOf<OfflinePoiDataSource>()

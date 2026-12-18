@@ -87,5 +87,6 @@ data class PoiContributionEntity(
     val phone: String,
     val openingHours: String,
     val updatedAtMs: Long,
-    val isSynced: Boolean = false
+    val isSynced: Boolean = false,
+    val note: String = ""
 )

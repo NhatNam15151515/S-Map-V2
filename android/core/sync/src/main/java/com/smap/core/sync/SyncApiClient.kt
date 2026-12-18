@@ -110,6 +110,7 @@ class OkHttpSyncApiClient(
                 .put("house_number", p.houseNumber)
                 .put("phone", p.phone)
                 .put("opening_hours", p.openingHours)
+                .put("note", p.note)
             if (!p.targetPoiKey.isNullOrBlank()) obj.put("target_poi_key", p.targetPoiKey)
             arr.put(obj)
         }
