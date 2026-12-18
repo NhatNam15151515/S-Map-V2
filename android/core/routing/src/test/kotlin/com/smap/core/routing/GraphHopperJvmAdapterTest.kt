@@ -2,7 +2,9 @@
 
 package com.smap.core.routing
 
+import com.graphhopper.util.Instruction
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.TurnManeuver
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -130,5 +132,22 @@ class GraphHopperJvmAdapterTest {
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `mapGraphHopperSign maps all GraphHopper turn signs accurately`() {
+        assertEquals(TurnManeuver.SHARP_LEFT, mapGraphHopperSign(Instruction.TURN_SHARP_LEFT))
+        assertEquals(TurnManeuver.TURN_LEFT, mapGraphHopperSign(Instruction.TURN_LEFT))
+        assertEquals(TurnManeuver.SLIGHT_LEFT, mapGraphHopperSign(Instruction.TURN_SLIGHT_LEFT))
+        assertEquals(TurnManeuver.STRAIGHT, mapGraphHopperSign(Instruction.CONTINUE_ON_STREET))
+        assertEquals(TurnManeuver.SLIGHT_RIGHT, mapGraphHopperSign(Instruction.TURN_SLIGHT_RIGHT))
+        assertEquals(TurnManeuver.TURN_RIGHT, mapGraphHopperSign(Instruction.TURN_RIGHT))
+        assertEquals(TurnManeuver.SHARP_RIGHT, mapGraphHopperSign(Instruction.TURN_SHARP_RIGHT))
+        assertEquals(TurnManeuver.U_TURN_LEFT, mapGraphHopperSign(Instruction.U_TURN_LEFT))
+        assertEquals(TurnManeuver.U_TURN_RIGHT, mapGraphHopperSign(Instruction.U_TURN_RIGHT))
+        assertEquals(TurnManeuver.ROUNDABOUT, mapGraphHopperSign(Instruction.USE_ROUNDABOUT))
+        assertEquals(TurnManeuver.KEEP_LEFT, mapGraphHopperSign(Instruction.KEEP_LEFT))
+        assertEquals(TurnManeuver.KEEP_RIGHT, mapGraphHopperSign(Instruction.KEEP_RIGHT))
+        assertEquals(TurnManeuver.ARRIVE, mapGraphHopperSign(Instruction.FINISH))
     }
 }

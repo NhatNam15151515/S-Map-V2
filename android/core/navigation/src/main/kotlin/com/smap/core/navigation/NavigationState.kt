@@ -1,6 +1,7 @@
 package com.smap.core.navigation
 
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.domain.safety.MatchedHazard
 import com.smap.core.domain.safety.SpeedAlertDecision
 import com.smap.core.domain.safety.SpeedAlertKind
@@ -58,5 +59,8 @@ data class NavigationState(
     val matchedHazards: List<MatchedHazard> = emptyList(),
     val tripMetrics: TripMetrics = TripMetrics(),
     val rerouteCount: Int = 0,
-    val latestSnapshot: ActiveTripSnapshot? = null
+    val latestSnapshot: ActiveTripSnapshot? = null,
+    val currentManeuver: TurnManeuver = TurnManeuver.STRAIGHT,
+    val nextManeuver: TurnManeuver? = null,
+    val nextStreetName: String = ""
 )
