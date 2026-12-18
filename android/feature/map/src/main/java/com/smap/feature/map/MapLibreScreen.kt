@@ -78,6 +78,7 @@ data class MapUiState(
     val isNavigating: Boolean = false,
     val location: GeoPoint? = null,
     val headingDegrees: Double? = null,
+    val recenterRequest: Int = 0,
     val viewportPois: List<PoiItem> = emptyList(),
     val focus: GeoPoint? = null,
     val puck: GeoPoint? = null,
@@ -182,6 +183,17 @@ fun MapLibreScreen(
     LaunchedEffect(uiState.isNavigating) {
         isHeadingUp = uiState.isNavigating
         if (uiState.isNavigating) isFollowingUser = true
+    }
+
+    LaunchedEffect(uiState.recenterRequest) {
+        if (uiState.recenterRequest > 0 && uiState.isNavigating) {
+            isFollowingUser = true
+            isHeadingUp = true
+            val location = uiState.location ?: return@LaunchedEffect
+            map?.let { currentMap ->
+                MapCameraController(currentMap, motion.mapCameraMillis).recenter(location, uiState.headingDegrees, true)
+            }
+        }
     }
 
     LaunchedEffect(

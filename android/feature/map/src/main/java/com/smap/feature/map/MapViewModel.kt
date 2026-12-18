@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 
 data class MapLocationUiState(
     val location: GeoPoint? = null,
-    val headingDegrees: Double? = null
+    val headingDegrees: Double? = null,
+    val recenterRequest: Int = 0
 )
 
 @HiltViewModel
@@ -26,6 +27,10 @@ class MapViewModel @Inject constructor(
     val uiState = mutableUiState.asStateFlow()
 
     private var locationJob: Job? = null
+
+    fun requestNavigationRecenter() {
+        mutableUiState.update { it.copy(recenterRequest = it.recenterRequest + 1) }
+    }
 
     fun stopLocationUpdates() {
         locationJob?.cancel()

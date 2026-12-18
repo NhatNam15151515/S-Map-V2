@@ -90,6 +90,7 @@ kapt {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:navigation"))
     implementation(project(":core:domain"))
     add("devImplementation", project(":core:location-dev"))
     add("devImplementation", project(":core:location"))
@@ -120,5 +121,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(project(":core:routing"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
