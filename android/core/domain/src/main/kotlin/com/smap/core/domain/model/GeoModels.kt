@@ -70,6 +70,7 @@ data class PoiItem(
     val houseNumber: String = "",
     val phone: String = "",
     val openingHours: String = "",
+    val note: String = "",
     val isCommunityOverlay: Boolean = false
 )
 
@@ -89,7 +90,8 @@ data class PoiContribution(
     val street: String = "",
     val houseNumber: String = "",
     val phone: String = "",
-    val openingHours: String = ""
+    val openingHours: String = "",
+    val note: String = ""
 )
 
 data class TripLeg(

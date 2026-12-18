@@ -38,6 +38,12 @@ interface FavoriteDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} ORDER BY savedAtMs DESC")
     fun observeAll(): Flow<List<FavoritePlaceEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey)")
+    fun observeIsFavorite(poiKey: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey)")
+    suspend fun existsByKey(poiKey: String): Boolean
+
     @Query("DELETE FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey")
     suspend fun deleteByKey(poiKey: String)
 
@@ -135,6 +141,9 @@ interface PoiContributionDao {
 
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} ORDER BY updatedAtMs DESC")
     fun observeAll(): Flow<List<PoiContributionEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} ORDER BY updatedAtMs ASC")
+    suspend fun getAll(): List<PoiContributionEntity>
 
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<PoiContributionEntity>

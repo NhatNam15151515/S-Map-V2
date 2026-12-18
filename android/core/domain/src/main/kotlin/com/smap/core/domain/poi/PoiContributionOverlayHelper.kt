@@ -47,6 +47,7 @@ object PoiContributionOverlayHelper {
                         houseNumber = c.houseNumber.ifBlank { existing?.houseNumber.orEmpty() },
                         phone = c.phone.ifBlank { existing?.phone.orEmpty() },
                         openingHours = c.openingHours.ifBlank { existing?.openingHours.orEmpty() },
+                        note = c.note.ifBlank { existing?.note.orEmpty() },
                         isCommunityOverlay = true
                     )
                 }
@@ -64,6 +65,7 @@ object PoiContributionOverlayHelper {
                         houseNumber = c.houseNumber,
                         phone = c.phone,
                         openingHours = c.openingHours,
+                        note = c.note,
                         isCommunityOverlay = true
                     )
                 }
