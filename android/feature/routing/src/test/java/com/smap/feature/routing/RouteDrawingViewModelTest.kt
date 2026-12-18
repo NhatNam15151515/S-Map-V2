@@ -9,8 +9,8 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.location.LiveNavigationRunner
-import com.smap.core.location.SimulatedLocationSource
 import com.smap.core.location.LocationSource
+import com.smap.core.location.SimulatedLocationSource
 import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.routing.CalculatedRoute
