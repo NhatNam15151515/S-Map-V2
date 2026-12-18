@@ -1,7 +1,20 @@
 <resources>
     <string name="navigation_continue">Tiếp tục theo tuyến</string>
     <string name="navigation_turn_distance">Sau %1$s</string>
-    <string name="navigation_after">Tiếp theo %1$s</string>
+    <string name="navigation_after">Sau đó</string>
+    <string name="navigation_maneuver_straight">Đi thẳng</string>
+    <string name="navigation_maneuver_slight_left">Chếch trái</string>
+    <string name="navigation_maneuver_left">Rẽ trái</string>
+    <string name="navigation_maneuver_sharp_left">Rẽ gấp trái</string>
+    <string name="navigation_maneuver_slight_right">Chếch phải</string>
+    <string name="navigation_maneuver_right">Rẽ phải</string>
+    <string name="navigation_maneuver_sharp_right">Rẽ gấp phải</string>
+    <string name="navigation_maneuver_uturn_left">Quay đầu trái</string>
+    <string name="navigation_maneuver_uturn_right">Quay đầu phải</string>
+    <string name="navigation_maneuver_roundabout">Vào vòng xuyến</string>
+    <string name="navigation_maneuver_keep_left">Giữ trái</string>
+    <string name="navigation_maneuver_keep_right">Giữ phải</string>
+    <string name="navigation_maneuver_arrive">Đã đến nơi</string>
     <string name="navigation_eta">Còn %1$s</string>
     <string name="navigation_distance">%1$s</string>
     <string name="navigation_arrival">Đến nơi lúc %1$s</string>

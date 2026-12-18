@@ -2,13 +2,12 @@
 
 package com.smap.feature.navigation
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
@@ -34,28 +33,25 @@ fun BoxScope.NavigationHud(
     onRecenter: () -> Unit
 ) {
     if (state.status == NavigationStatus.IDLE || state.status == NavigationStatus.ARRIVED) return
-    val route = state.activeRoute ?: return
-    val currentStep = route.steps.getOrNull(state.currentStepIndex)
-    val nextStep = route.steps.getOrNull(state.currentStepIndex + 1)
-    Column(
+    if (state.activeRoute == null) return
+    TurnBanner(
+        state,
         Modifier.align(Alignment.TopCenter)
             .fillMaxWidth()
-            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-    ) {
-        TurnBanner(state, currentStep?.streetName.orEmpty(), nextStep?.streetName)
-        BottomEtaPill(state, onStop, onRecenter, Modifier.align(Alignment.CenterHorizontally))
-    }
+            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
+    )
+    BottomEtaPill(
+        state,
+        onStop,
+        onRecenter,
+        Modifier.align(Alignment.BottomCenter).padding(bottom = SMapTheme.spacing.md)
+    )
 }
 
 @Composable
-private fun TurnBanner(state: NavigationState, streetName: String, nextStreetName: String?) {
-    LiquidGlassPill(Modifier.fillMaxWidth()) {
-        Icon(
-            Icons.Default.ArrowUpward,
-            contentDescription = stringResource(R.string.navigation_continue),
-            tint = SMapTheme.colors.primary
-        )
+private fun TurnBanner(state: NavigationState, modifier: Modifier) {
+    LiquidGlassPill(modifier) {
+        ManeuverIcon(state.currentManeuver)
         Column(Modifier.weight(1f).padding(start = SMapTheme.spacing.sm)) {
             Text(
                 text = stringResource(
@@ -66,18 +62,26 @@ private fun TurnBanner(state: NavigationState, streetName: String, nextStreetNam
                 color = SMapTheme.colors.content
             )
             Text(
-                text = streetName,
+                text = state.currentStreetName,
                 style = SMapTheme.typography.body,
                 color = SMapTheme.colors.content,
                 maxLines = 1
             )
-            if (nextStreetName != null) {
-                Text(
-                    text = stringResource(R.string.navigation_after, nextStreetName),
-                    style = SMapTheme.typography.label,
-                    color = SMapTheme.colors.mutedContent,
-                    maxLines = 1
-                )
+            state.nextManeuver?.takeIf { state.nextStreetName.isNotBlank() }?.let { nextManeuver ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.navigation_after),
+                        style = SMapTheme.typography.label,
+                        color = SMapTheme.colors.mutedContent
+                    )
+                    ManeuverIcon(nextManeuver, SMapTheme.spacing.md)
+                    Text(
+                        state.nextStreetName,
+                        style = SMapTheme.typography.label,
+                        color = SMapTheme.colors.mutedContent,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

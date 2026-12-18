@@ -1,7 +1,20 @@
 <resources>
     <string name="navigation_continue">Continue on route</string>
     <string name="navigation_turn_distance">In %1$s</string>
-    <string name="navigation_after">Then %1$s</string>
+    <string name="navigation_after">Then</string>
+    <string name="navigation_maneuver_straight">Continue straight</string>
+    <string name="navigation_maneuver_slight_left">Slight left</string>
+    <string name="navigation_maneuver_left">Turn left</string>
+    <string name="navigation_maneuver_sharp_left">Sharp left</string>
+    <string name="navigation_maneuver_slight_right">Slight right</string>
+    <string name="navigation_maneuver_right">Turn right</string>
+    <string name="navigation_maneuver_sharp_right">Sharp right</string>
+    <string name="navigation_maneuver_uturn_left">U-turn left</string>
+    <string name="navigation_maneuver_uturn_right">U-turn right</string>
+    <string name="navigation_maneuver_roundabout">Enter roundabout</string>
+    <string name="navigation_maneuver_keep_left">Keep left</string>
+    <string name="navigation_maneuver_keep_right">Keep right</string>
+    <string name="navigation_maneuver_arrive">Destination reached</string>
     <string name="navigation_eta">%1$s left</string>
     <string name="navigation_distance">%1$s</string>
     <string name="navigation_arrival">Arrive %1$s</string>

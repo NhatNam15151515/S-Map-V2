@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
+import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
@@ -48,7 +49,10 @@ class NavigationHudTest {
                                 currentStepIndex = 0,
                                 distanceToNextTurnMeters = 120.0,
                                 remainingDistanceMeters = 4_200.0,
-                                remainingDurationSeconds = 1_800.0
+                                remainingDurationSeconds = 1_800.0,
+                                currentManeuver = TurnManeuver.TURN_RIGHT,
+                                nextManeuver = TurnManeuver.STRAIGHT,
+                                nextStreetName = "Tran Hung Dao"
                             ),
                             onStop = { stopped = true },
                             onRecenter = { recentered = true }
@@ -60,9 +64,14 @@ class NavigationHudTest {
         compose.onNodeWithText(activity.getString(NavigationR.string.navigation_turn_distance, "120 m"))
             .assertIsDisplayed()
         compose.onNodeWithText("Le Loi").assertIsDisplayed()
-        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_after, "Tran Hung Dao"))
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_after))
             .assertIsDisplayed()
+        compose.onNodeWithText("Tran Hung Dao").assertIsDisplayed()
         compose.onNodeWithText(activity.getString(NavigationR.string.navigation_eta, "30 min"))
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription(activity.getString(NavigationR.string.navigation_maneuver_right))
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription(activity.getString(NavigationR.string.navigation_maneuver_straight))
             .assertIsDisplayed()
         compose.onNodeWithContentDescription(activity.getString(NavigationR.string.navigation_recenter))
             .performClick()
