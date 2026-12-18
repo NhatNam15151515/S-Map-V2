@@ -30,6 +30,8 @@ android {
 
 dependencies {
     implementation(project(":core:database"))
+    implementation(project(":core:location"))
+    implementation(libs.androidx.activity.compose)
     implementation(project(":core:designsystem"))
     implementation(project(":core:domain"))
     implementation(platform(libs.androidx.compose.bom))

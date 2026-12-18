@@ -84,7 +84,8 @@ data class MapUiState(
     val puck: GeoPoint? = null,
     val line: List<GeoPoint> = emptyList(),
     val drawing: Boolean = false,
-    val sketch: List<GeoPoint> = emptyList()
+    val sketch: List<GeoPoint> = emptyList(),
+    val replay: Boolean = false
 )
 
 @Composable
@@ -171,11 +172,27 @@ fun MapLibreScreen(
             readyMap.setStyle(Style.Builder().fromJson(styleJson)) {
                 styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
-                MapCameraController(readyMap, motion.mapCameraMillis).recenter(
-                    uiState.location ?: MapCameraDefaults.center,
-                    uiState.headingDegrees,
-                    isHeadingUp && uiState.location != null
-                )
+                if (!uiState.replay) {
+                    MapCameraController(readyMap, motion.mapCameraMillis).recenter(
+                        uiState.location ?: MapCameraDefaults.center,
+                        uiState.headingDegrees,
+                        isHeadingUp && uiState.location != null
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(styleReady, uiState.replay, uiState.line) {
+        if (styleReady && uiState.replay) {
+            val points = uiState.line.map { LatLng(it.lat, it.lon) }.distinct()
+            if (points.size > 1) {
+                val bounds = org.maplibre.android.geometry.LatLngBounds.Builder().includes(points).build()
+                map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, with(density) { spacing.md.roundToPx() }))
+            } else {
+                points.firstOrNull()?.let {
+                    map?.moveCamera(CameraUpdateFactory.newLatLngZoom(it, MapCameraDefaults.NAVIGATION_ZOOM))
+                }
             }
         }
     }
@@ -290,7 +307,7 @@ fun MapLibreScreen(
             }
         }
 
-        if (styleReady && drawing) {
+        if (styleReady && (drawing || uiState.replay)) {
             val drawFrame = { cameraFrame }
             Canvas(Modifier.fillMaxSize()) {
                 val projection = map?.projection ?: return@Canvas
@@ -330,6 +347,7 @@ fun MapLibreScreen(
             }
         }
 
+        if (uiState.replay) return@Box
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)

@@ -13,4 +13,11 @@
     <string name="chart">Thống kê theo ngày</string>
     <string name="history">Lịch sử chuyến đi</string>
     <string name="route">%1$s → %2$s</string>
+    <string name="details">Chi tiết chuyến đi</string>
+    <string name="summary">Tóm tắt chuyến đi</string>
+    <string name="back">Quay lại</string>
+    <string name="trip">Chuyến đi</string>
+    <string name="unnamed">Đường chưa có tên</string>
+    <string name="no_track">Chưa có vệt GPS</string>
+    <string name="close">Đóng</string>
 </resources>

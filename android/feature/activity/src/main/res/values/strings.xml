@@ -13,4 +13,11 @@
     <string name="chart">Daily statistics</string>
     <string name="history">Trip history</string>
     <string name="route">%1$s → %2$s</string>
+    <string name="details">Trip details</string>
+    <string name="summary">Trip summary</string>
+    <string name="back">Back</string>
+    <string name="trip">Trip</string>
+    <string name="unnamed">No street name</string>
+    <string name="no_track">No recorded track</string>
+    <string name="close">Close</string>
 </resources>

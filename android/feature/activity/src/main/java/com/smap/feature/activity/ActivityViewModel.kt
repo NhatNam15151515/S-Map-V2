@@ -45,7 +45,18 @@ internal class ActivityState(val period: Period, val trips: List<TripEntity>, zo
 }
 
 @HiltViewModel
-class ActivityViewModel @Inject constructor(dao: TripDao) : ViewModel() {
+class ActivityViewModel @Inject constructor(
+    private val dao: TripDao,
+    private val runner: com.smap.core.location.LiveNavigationRunner
+) : ViewModel() {
+    internal val completed = runner.lastCompletedTripId
+
+    internal fun trip(id: String) = dao.observeById(id)
+
+    internal fun acknowledge(id: String) {
+        if (completed.value == id) runner.clearLastCompletedTripId()
+    }
+
     private val period = MutableStateFlow(Period.ALL)
     internal val state = combine(period, dao.observeAll()) { selected, trips ->
         val zone = ZoneId.systemDefault()

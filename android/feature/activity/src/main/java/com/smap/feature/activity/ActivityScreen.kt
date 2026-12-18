@@ -2,6 +2,7 @@
 
 package com.smap.feature.activity
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,18 +18,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.trip.DailyTripAggregate
 import java.time.ZoneId
 
-private const val METERS_PER_KM = 1000.0
-private const val SECONDS_PER_MINUTE = 60
+internal const val METERS_PER_KM = 1000.0
+internal const val SECONDS_PER_MINUTE = 60
 
 @Composable
-fun ActivityScreen(model: ActivityViewModel) {
+fun ActivityScreen(model: ActivityViewModel, map: @Composable (List<GeoPoint>) -> Unit) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val id = selected
+    if (id != null) {
+        TripDetails(model, id, map) { selected = null }
+        return
+    }
+    ActivityHistory(model) { selected = it }
+}
+
+@Composable
+private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
     val snapshot by model.state.collectAsState()
     val state = snapshot ?: return
     val stats = state.stats
@@ -70,9 +86,9 @@ fun ActivityScreen(model: ActivityViewModel) {
             }
         }
         items(state.trips, key = { it.clientId }) { trip ->
-            StatCard {
+            StatCard(Modifier.clickable { open(trip.clientId) }) {
                 Text(trip.day(ZoneId.systemDefault()).toString())
-                Text(stringResource(R.string.route, trip.originName, trip.destinationName))
+                TripName(trip)
                 Text(stringResource(R.string.total, trip.distanceMeters / METERS_PER_KM))
             }
         }
@@ -96,8 +112,8 @@ private fun fraction(value: Double, scale: Double): Float {
 }
 
 @Composable
-private fun StatCard(content: @Composable () -> Unit) {
-    LiquidGlassSurface(Modifier.fillMaxWidth()) {
+internal fun StatCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    LiquidGlassSurface(modifier.fillMaxWidth()) {
         Column(Modifier.padding(SMapTheme.spacing.md)) { content() }
     }
 }

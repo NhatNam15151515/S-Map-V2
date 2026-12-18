@@ -164,7 +164,13 @@ class RouteDrawingViewModel @Inject constructor(
                 it.copy(message = R.string.route_permission)
             }
             else -> {
-                runner.start(route, viewModelScope, useDevSimulator = simulatedLocation)
+                runner.start(
+                    route,
+                    viewModelScope,
+                    useDevSimulator = simulatedLocation,
+                    originName = route.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
+                    destinationName = route.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
+                )
                 state.update {
                     it.copy(
                         navigating = true,
