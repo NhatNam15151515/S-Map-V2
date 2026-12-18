@@ -4,11 +4,13 @@ import android.content.Context
 import com.google.android.gms.location.LocationServices
 import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.location.AndroidFusedLocationSource
+import com.smap.core.location.AndroidNavigationServiceLauncher
 import com.smap.core.location.AndroidSpeechRecognizerService
 import com.smap.core.location.AndroidVietnameseTtsSpeaker
 import com.smap.core.location.GpsNoiseFilter
 import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.location.LocationSource
+import com.smap.core.location.NavigationServiceLauncher
 import com.smap.core.location.SimulatedLocationSource
 import com.smap.core.location.VoiceAlertSpeaker
 import com.smap.core.location.VoiceSearchRecognizer
@@ -67,15 +69,23 @@ object LocationModule {
 
     @Provides
     @Singleton
+    fun provideNavigationServiceLauncher(
+        @ApplicationContext context: Context
+    ): NavigationServiceLauncher = AndroidNavigationServiceLauncher(context.applicationContext)
+
+    @Provides
+    @Singleton
     fun provideLiveNavigationRunner(
         sessionController: NavigationSessionController,
         locationSource: LocationSource,
         simulatedLocationSource: Optional<SimulatedLocationSource>,
-        preferencesDataStore: UserPreferencesDataStore
+        preferencesDataStore: UserPreferencesDataStore,
+        serviceLauncher: NavigationServiceLauncher
     ): LiveNavigationRunner = LiveNavigationRunner(
         sessionController = sessionController,
         locationSource = locationSource,
         simulatedLocationSource = simulatedLocationSource.orElse(null),
-        preferencesDataStore = preferencesDataStore
+        preferencesDataStore = preferencesDataStore,
+        serviceLauncher = serviceLauncher
     )
 }

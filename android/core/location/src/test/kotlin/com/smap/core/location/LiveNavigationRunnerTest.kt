@@ -59,7 +59,7 @@ class LiveNavigationRunnerTest {
     }
 
     @Test
-    fun `runner feeds SimulatedLocationSource ticks when simulator is bound`() = runTest(UnconfinedTestDispatcher()) {
+    fun `simulator session skips foreground service`() = runTest(UnconfinedTestDispatcher()) {
         val realSource = object : LocationSource {
             override val ticks: Flow<GpsTick> = MutableSharedFlow()
         }
@@ -74,7 +74,14 @@ class LiveNavigationRunnerTest {
         val runner = LiveNavigationRunner(
             sessionController = NavigationSessionController(stubEngine),
             locationSource = realSource,
-            simulatedLocationSource = fakeSimulator
+            simulatedLocationSource = fakeSimulator,
+            serviceLauncher = object : NavigationServiceLauncher {
+                override fun startForegroundNavigation(config: NavigationNotificationConfig?) {
+                    error("Dev simulator must not start NavigationForegroundService")
+                }
+
+                override fun stopForegroundNavigation() = Unit
+            }
         )
 
         assertTrue(runner.isSimulatorAvailable)
@@ -97,19 +104,33 @@ class LiveNavigationRunnerTest {
     }
 
     @Test
-    fun `runner uses real LocationSource when simulator is absent`() = runTest(UnconfinedTestDispatcher()) {
+    fun `real GPS session starts and stops foreground service`() = runTest(UnconfinedTestDispatcher()) {
         val realFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
         val realSource = object : LocationSource {
             override val ticks: Flow<GpsTick> = realFlow
         }
+        var startCalls = 0
+        var stopCalls = 0
+        val launcher = object : NavigationServiceLauncher {
+            override fun startForegroundNavigation(config: NavigationNotificationConfig?) {
+                startCalls++
+            }
+
+            override fun stopForegroundNavigation() {
+                stopCalls++
+            }
+        }
         val runner = LiveNavigationRunner(
             sessionController = NavigationSessionController(stubEngine),
             locationSource = realSource,
-            simulatedLocationSource = null
+            simulatedLocationSource = null,
+            serviceLauncher = launcher
         )
 
         assertFalse(runner.isSimulatorAvailable)
         runner.start(route = sampleRoute, scope = backgroundScope, useDevSimulator = true)
+        assertEquals(1, startCalls)
+        assertEquals(0, stopCalls)
         realFlow.tryEmit(
             GpsTick(
                 point = GeoPoint(10.7710, 106.7000),
@@ -123,5 +144,6 @@ class LiveNavigationRunnerTest {
         assertEquals(NavigationStatus.NAVIGATING, runner.state.value.status)
         assertTrue(runner.state.value.remainingDistanceMeters < 150.0)
         runner.stop()
+        assertEquals(1, stopCalls)
     }
 }
