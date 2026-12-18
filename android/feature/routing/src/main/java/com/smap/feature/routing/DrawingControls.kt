@@ -1,0 +1,189 @@
+@file:Suppress("ktlint:standard:function-naming")
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.smap.feature.routing
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.smap.core.designsystem.component.LiquidGlassBottomSheet
+import com.smap.core.designsystem.component.LiquidGlassIconButton
+import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
+
+@Composable
+fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, hasMap: Boolean) {
+    val state by model.ui.collectAsState()
+    val leave = model::requestExit
+    BackHandler(state.active, leave)
+    if (state.active && !state.navigating && hasMap) {
+        Icon(
+            Icons.Default.GpsFixed,
+            stringResource(R.string.route_target),
+            Modifier.align(Alignment.Center),
+            tint = SMapTheme.colors.primary
+        )
+        RouteToolbar(model, state, center, leave)
+    }
+    Column(
+        Modifier.align(Alignment.BottomCenter).padding(SMapTheme.spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+    ) {
+        if (state.panel == RoutePanel.MAP) state.message?.let { Message(it) }
+        if (state.calculating) Message(R.string.route_calculating)
+        if (state.isDraft) Message(R.string.route_draft)
+        LiquidGlassPill {
+            when {
+                state.navigating -> Action(R.string.route_stop) { model.exit() }
+                !state.active -> {
+                    Action(R.string.route_draw, hasMap && center != null) {
+                        center?.let { model.change(listOf(it), null) }
+                    }
+                    Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
+                }
+                else -> {
+                    Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
+                    Action(R.string.route_start, state.routable) { model.startNavigation() }
+                    if (!hasMap) Action(R.string.route_exit) { leave() }
+                }
+            }
+        }
+    }
+    DrawingSheet(model, state)
+}
+
+@Composable
+private fun BoxScope.RouteToolbar(
+    model: RouteDrawingViewModel,
+    state: DrawingState,
+    center: GeoPoint?,
+    leave: () -> Unit
+) {
+    LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.sm)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            LiquidGlassIconButton(
+                { center?.let(model::append) },
+                stringResource(R.string.route_add),
+                Icons.Default.Add,
+                enabled = center != null
+            )
+            LiquidGlassIconButton(
+                { model.change(state.points.dropLast(1)) },
+                stringResource(R.string.route_undo),
+                Icons.Default.Undo,
+                enabled = state.points.isNotEmpty()
+            )
+            TextButton(onClick = { model.panel(RoutePanel.POINTS) }) {
+                Text(stringResource(R.string.route_points, state.points.size), color = SMapTheme.colors.content)
+            }
+            Action(R.string.route_exit, onClick = leave)
+        }
+    }
+}
+
+@Composable
+private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState) {
+    if (state.panel == RoutePanel.MAP) return
+    val dismiss = { model.panel(RoutePanel.MAP) }
+    LiquidGlassBottomSheet(onDismissRequest = dismiss) {
+        state.message?.let { Message(it) }
+        when (state.panel) {
+            RoutePanel.LIBRARY -> Library(model, state)
+            RoutePanel.POINTS -> Waypoints(state.points) {
+                model.change(it, state.current)
+                model.panel(RoutePanel.POINTS)
+            }
+            RoutePanel.SAVE -> {
+                var name by rememberSaveable { mutableStateOf(state.current?.name.orEmpty()) }
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    label = { Text(stringResource(R.string.route_name)) },
+                    singleLine = true,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Action(R.string.route_save, name.isNotBlank() && !state.busy) { model.save(name) }
+            }
+            RoutePanel.EXIT -> {
+                Message(R.string.route_discard)
+                Action(R.string.route_exit) { model.exit() }
+            }
+            RoutePanel.MAP -> Unit
+        }
+        Action(R.string.route_cancel, !state.busy, dismiss)
+    }
+}
+
+@Composable
+private fun Library(model: RouteDrawingViewModel, state: DrawingState) {
+    val rows by model.saved.collectAsState(initial = emptyList())
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    Text(stringResource(R.string.route_library), style = SMapTheme.typography.title, color = SMapTheme.colors.content)
+    if (rows.isEmpty()) Message(R.string.route_empty)
+    LazyColumn {
+        items(rows, key = SavedRoute::id) { row ->
+            if (deleteId == row.id) {
+                Text(stringResource(R.string.route_confirm, row.name), color = SMapTheme.colors.content)
+                Row {
+                    Action(R.string.route_cancel) { deleteId = null }
+                    Action(R.string.route_delete, !state.busy) {
+                        model.delete(row.id)
+                        deleteId = null
+                    }
+                }
+            } else {
+                val valid = row.points.size >= 2
+                TextButton(onClick = { model.change(row.points, row) }, enabled = valid && !state.busy) {
+                    Text(row.name, color = SMapTheme.colors.content, style = SMapTheme.typography.title)
+                }
+                if (!valid) Message(R.string.route_invalid)
+                Row {
+                    Action(R.string.route_start, valid && !state.busy) {
+                        model.change(row.points, row, true)
+                    }
+                    Action(R.string.route_delete, !state.busy) { deleteId = row.id }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Action(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(stringResource(label), color = if (enabled) SMapTheme.colors.primary else SMapTheme.colors.mutedContent)
+    }
+}
+
+@Composable
+private fun Message(label: Int) {
+    LiquidGlassPill { Text(stringResource(label), color = SMapTheme.colors.content) }
+}

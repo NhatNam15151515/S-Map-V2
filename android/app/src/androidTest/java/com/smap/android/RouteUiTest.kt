@@ -1,0 +1,47 @@
+package com.smap.android
+
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
+import com.smap.feature.routing.DrawingControls
+import com.smap.feature.routing.R as RouteR
+import com.smap.feature.routing.RouteDrawingViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class RouteUiTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun addCenterAndReverseStops() {
+        val activity = compose.activity
+        val first = GeoPoint(1.0, 1.0)
+        val second = GeoPoint(2.0, 2.0)
+        lateinit var model: RouteDrawingViewModel
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    Box {
+                        model = hiltViewModel()
+                        DrawingControls(model, second, true)
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { model.change(listOf(first)) }
+        compose.onNodeWithContentDescription(activity.getString(RouteR.string.route_add)).performClick()
+        compose.onNodeWithContentDescription(activity.getString(RouteR.string.route_target)).assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(RouteR.string.route_points, 2)).performClick()
+        compose.onNodeWithText(activity.getString(RouteR.string.route_reverse)).performClick()
+        compose.runOnIdle { assertEquals(listOf(second, first), model.ui.value.points) }
+    }
+}

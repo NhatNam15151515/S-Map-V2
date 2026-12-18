@@ -26,6 +26,12 @@ fun MapRoute(
     onPoiSelected: (PoiItem) -> Unit = {},
     focus: GeoPoint?,
     sketch: List<GeoPoint>,
+    line: List<GeoPoint>,
+    drawing: Boolean,
+    navigating: Boolean,
+    navigationPosition: GeoPoint?,
+    navigationBearing: Double?,
+    onCenter: (GeoPoint?) -> Unit,
     onSketchPoint: (GeoPoint) -> Unit,
     onViewportChanged: (GeoBounds) -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
@@ -40,7 +46,11 @@ fun MapRoute(
         if (grants.values.any { it }) viewModel.startLocationUpdates()
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(navigating) {
+        if (navigating) {
+            viewModel.stopLocationUpdates()
+            return@LaunchedEffect
+        }
         val fineGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -64,15 +74,19 @@ fun MapRoute(
     MapLibreScreen(
         uiState = MapUiState(
             pmtilesUri = pmtilesUri,
-            location = locationState.location,
-            headingDegrees = locationState.headingDegrees,
+            location = navigationPosition ?: locationState.location,
+            headingDegrees = navigationBearing ?: locationState.headingDegrees,
             viewportPois = viewportPois,
             focus = focus,
-            sketch = sketch
+            sketch = sketch,
+            line = line,
+            drawing = drawing,
+            isNavigating = navigating
         ),
         onAddPlace = onAddPlace,
         onPoiSelected = onPoiSelected,
         onSketchPoint = onSketchPoint,
+        onCenter = onCenter,
         onViewportChanged = onViewportChanged,
         modifier = modifier
     )

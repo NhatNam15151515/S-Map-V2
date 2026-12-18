@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,8 @@ import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.R as PoiR
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapViewModel
+import com.smap.feature.routing.DrawingControls
+import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
@@ -268,7 +269,9 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
     val mapModel: MapViewModel = hiltViewModel()
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
-    var sketch by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
+    val routes: RouteDrawingViewModel = hiltViewModel()
+    val drawing by routes.ui.collectAsState()
+    var center by remember { mutableStateOf<GeoPoint?>(null) }
     val searchViewModel: SearchViewModel = hiltViewModel()
     val searchUiState by searchViewModel.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
@@ -276,7 +279,7 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
         if (placeState.saved != null) searchViewModel.searchThisArea(selectedCategory)
     }
     val context = LocalContext.current
-    val pmtilesUri = rememberInstalledTiles(context)
+    val pmtilesUri = rememberInstalledTiles(context, routes)
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected ?: placeState.saved
         MapRoute(
@@ -285,9 +288,15 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
             onPoiSelected = places::select,
             onViewportChanged = searchViewModel::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
-            focus = placeState.selected?.point,
-            sketch = sketch,
-            onSketchPoint = { sketch = sketch + it },
+            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
+            sketch = drawing.markers,
+            navigationPosition = drawing.position,
+            navigationBearing = drawing.bearing,
+            line = drawing.line,
+            drawing = drawing.active,
+            navigating = drawing.navigating,
+            onCenter = { center = it },
+            onSketchPoint = routes::append,
             viewModel = mapModel
         )
         PoiContributionRoute(
@@ -302,19 +311,13 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    sketch = listOf(it.point)
+                    routes.change(listOf(it.point), null)
                     places.select(null)
                 }
             }
         )
-        if (sketch.isNotEmpty()) {
-            BackHandler { sketch = emptyList() }
-            LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.md)) {
-                Text(stringResource(PoiR.string.poi_sketch), Modifier.weight(1f), color = SMapTheme.colors.content)
-                Button(onClick = { sketch = sketch.dropLast(1) }) { Text(stringResource(PoiR.string.poi_undo)) }
-                Button(onClick = { sketch = emptyList() }) { Text(stringResource(PoiR.string.poi_exit)) }
-            }
-        } else {
+        DrawingControls(routes, center, pmtilesUri != null)
+        if (!drawing.active) {
             MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
         }
     }
@@ -366,27 +369,27 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     }
 }
 
-private fun findInstalledTilesUri(context: android.content.Context): String? {
+private data class InstalledTiles(val province: String, val uri: String)
+
+private fun findInstalledTiles(context: android.content.Context): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
     return layout.listInstalledProvinceCodes()
         .sorted()
-        .asSequence()
-        .map(layout::tilesFile)
-        .firstOrNull { it.isFile }
-        ?.let(Uri::fromFile)
-        ?.toString()
+        .firstOrNull { layout.tilesFile(it).isFile }
+        ?.let { InstalledTiles(it, Uri.fromFile(layout.tilesFile(it)).toString()) }
 }
 
 @Composable
-private fun rememberInstalledTiles(context: android.content.Context): String? {
+private fun rememberInstalledTiles(context: android.content.Context, routes: RouteDrawingViewModel): String? {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
+    var tiles by remember(context.filesDir) { mutableStateOf(findInstalledTiles(context)) }
+    LaunchedEffect(tiles, routes) { routes.provinceCode = tiles?.province }
     DisposableEffect(lifecycleOwner, context.filesDir) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) pmtilesUri = findInstalledTilesUri(context)
+            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return pmtilesUri
+    return tiles?.uri
 }
