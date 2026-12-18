@@ -1,0 +1,16 @@
+<resources>
+    <string name="title">Activity</string>
+    <string name="today">Today</string>
+    <string name="week">This week</string>
+    <string name="month">This month</string>
+    <string name="year">This year</string>
+    <string name="all_time">All time</string>
+    <string name="total">Distance: %1$.1f km</string>
+    <string name="duration">Travel time: %1$d min</string>
+    <string name="max_speed">Top speed: %1$.1f km/h</string>
+    <string name="average">Average speed: %1$.1f km/h</string>
+    <string name="empty">No trips in this period.</string>
+    <string name="chart">Daily statistics</string>
+    <string name="history">Trip history</string>
+    <string name="route">%1$s → %2$s</string>
+</resources>

@@ -56,6 +56,7 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.feature.activity.ActivityScreen
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.R as PoiR
@@ -143,7 +144,7 @@ private fun SMapNavigation() {
                     onBack = { navController.popBackStack(AppRoute.HOME, inclusive = false) }
                 )
             }
-            composable(AppRoute.ACTIVITY) { MainTabScreen(DesignSystemR.string.activity) }
+            composable(AppRoute.ACTIVITY) { ActivityScreen(hiltViewModel()) }
             composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
         }
     }

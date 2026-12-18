@@ -1,0 +1,16 @@
+<resources>
+    <string name="title">Hoạt động</string>
+    <string name="today">Hôm nay</string>
+    <string name="week">Tuần này</string>
+    <string name="month">Tháng này</string>
+    <string name="year">Năm nay</string>
+    <string name="all_time">Tất cả</string>
+    <string name="total">Quãng đường: %1$.1f km</string>
+    <string name="duration">Thời gian đi: %1$d phút</string>
+    <string name="max_speed">Tốc độ tối đa: %1$.1f km/h</string>
+    <string name="average">Tốc độ trung bình: %1$.1f km/h</string>
+    <string name="empty">Chưa có chuyến đi trong khoảng này.</string>
+    <string name="chart">Thống kê theo ngày</string>
+    <string name="history">Lịch sử chuyến đi</string>
+    <string name="route">%1$s → %2$s</string>
+</resources>
