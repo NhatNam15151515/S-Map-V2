@@ -1,0 +1,18 @@
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="guest">Guest</string>
+    <string name="login">Sign in with Google</string>
+    <string name="logout">Sign out</string>
+    <string name="account_error">Could not complete the account action. Try again.</string>
+    <string name="offline">Offline maps</string>
+    <string name="packs">Base packs: %1$d · Overlays: %2$d</string>
+    <string name="theme">Appearance</string>
+    <string name="language">Language</string>
+    <string name="vietnamese">Tiếng Việt</string>
+    <string name="english">English</string>
+    <string name="alerts">Speed and road sign alerts</string>
+    <string name="camera">Offline AI speed sign recognition</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="system_theme">System</string>
+</resources>

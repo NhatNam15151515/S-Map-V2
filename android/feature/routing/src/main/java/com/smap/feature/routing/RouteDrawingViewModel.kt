@@ -61,6 +61,7 @@ class RouteDrawingViewModel @Inject constructor(
     private var job: Job? = null
     private var calculated: CalculatedRoute? = null
 
+    var speedAlertsEnabled = true
     var simulatedLocation = false
     var provinceCode: String? = null
 
@@ -168,6 +169,7 @@ class RouteDrawingViewModel @Inject constructor(
                     route,
                     viewModelScope,
                     useDevSimulator = simulatedLocation,
+                    speedAlertsEnabled = speedAlertsEnabled,
                     originName = route.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
                     destinationName = route.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
                 )

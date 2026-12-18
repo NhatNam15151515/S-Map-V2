@@ -2,6 +2,7 @@
 
 package com.smap.android
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,8 @@ import com.smap.feature.search.SearchLauncherBar
 import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchThisAreaButton
 import com.smap.feature.search.SearchViewModel
+import com.smap.feature.settings.SettingsScreen
+import com.smap.feature.settings.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -80,9 +84,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            SMapTheme(mapOverlay = true) {
-                SMapNavigation()
-            }
+            ConfiguredApp(this)
         }
     }
 }
@@ -104,7 +106,7 @@ private data class BottomTab(
 )
 
 @Composable
-private fun SMapNavigation() {
+internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: Boolean) {
     val navController = rememberNavController()
     val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -135,6 +137,7 @@ private fun SMapNavigation() {
             }
             composable(AppRoute.HOME) {
                 val routes: RouteDrawingViewModel = hiltViewModel()
+                SideEffect { routes.speedAlertsEnabled = alerts }
                 LocationControls(routes) { point ->
                     MapTabScreen(places, routes, point) { navController.navigate(AppRoute.SEARCH) }
                 }
@@ -148,17 +151,10 @@ private fun SMapNavigation() {
                     onBack = { navController.popBackStack(AppRoute.HOME, inclusive = false) }
                 )
             }
-            composable(AppRoute.ACTIVITY) {
-                ActivityScreen(hiltViewModel()) { points ->
-                    val context = LocalContext.current
-                    val tiles = remember(context) { findInstalledTiles(context)?.uri }
-                    MapLibreScreen(
-                        uiState = MapUiState(tiles, line = points, replay = true),
-                        onAddPlace = {}
-                    )
-                }
+            composable(AppRoute.ACTIVITY) { TripHistoryTab() }
+            composable(AppRoute.SETTINGS) {
+                SettingsScreen(settings, activity, BuildConfig.API_BASE_URL, BuildConfig.GOOGLE_WEB_CLIENT_ID)
             }
-            composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
         }
     }
 }
@@ -269,15 +265,11 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun MainTabScreen(titleResource: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(SMapTheme.spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(text = stringResource(titleResource), style = SMapTheme.typography.title, color = SMapTheme.colors.content)
+private fun TripHistoryTab() {
+    ActivityScreen(hiltViewModel()) { points ->
+        val context = LocalContext.current
+        val tiles = remember(context) { findInstalledTiles(context)?.uri }
+        MapLibreScreen(uiState = MapUiState(tiles, line = points, replay = true), onAddPlace = {})
     }
 }
 

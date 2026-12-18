@@ -99,7 +99,9 @@ fun MapLibreScreen(
     onViewportChanged: (GeoBounds) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var isDarkMap by remember { mutableStateOf(false) }
+    val theme = SMapTheme.colors
+    val dark = theme == ColorTokens.mapOverlayDark || theme == ColorTokens.dark
+    var isDarkMap by remember(dark) { mutableStateOf(dark) }
     var isFollowingUser by remember { mutableStateOf(true) }
     var manualPanSequence by remember { mutableIntStateOf(0) }
     var cameraBearing by remember { mutableFloatStateOf(0f) }
