@@ -49,16 +49,26 @@ class ThreadSafeRoutingEngine(
     override suspend fun initialize(graphDirectory: File): Boolean = withContext(Dispatchers.IO) {
         rwLock.write {
             disposeInternal()
-            if (!graphDirectory.exists() || !graphDirectory.isDirectory) {
+            val resolvedDir = resolveGraphDirectory(graphDirectory)
+            if (resolvedDir == null || !resolvedDir.isDirectory) {
                 false
             } else {
                 val created = adapterFactory()
-                created.load(graphDirectory)
+                created.load(resolvedDir)
                 adapter = created
                 initialized = true
                 true
             }
         }
+    }
+
+    private fun resolveGraphDirectory(location: File): File? = when {
+        location.isDirectory -> location
+        location.isFile && location.name.endsWith(GhzArchiveExtractor.GHZ_EXTENSION, ignoreCase = true) -> {
+            val targetDir = GhzArchiveExtractor.defaultExtractDirFor(location)
+            GhzArchiveExtractor.extractIfNeeded(location, targetDir, overwrite = false)
+        }
+        else -> null
     }
 
     override fun isInitialized(): Boolean = initialized && adapter != null
