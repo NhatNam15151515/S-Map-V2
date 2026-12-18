@@ -129,7 +129,10 @@ private fun SMapNavigation() {
                 )
             }
             composable(AppRoute.HOME) {
-                MapTabScreen(places) { navController.navigate(AppRoute.SEARCH) }
+                val routes: RouteDrawingViewModel = hiltViewModel()
+                LocationControls(routes) { point ->
+                    MapTabScreen(places, routes, point) { navController.navigate(AppRoute.SEARCH) }
+                }
             }
             composable(AppRoute.SEARCH) {
                 SearchRoute(
@@ -265,11 +268,15 @@ private fun MainTabScreen(titleResource: Int) {
 }
 
 @Composable
-private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> Unit) {
+private fun MapTabScreen(
+    places: PoiContributionViewModel,
+    routes: RouteDrawingViewModel,
+    simulatedPosition: GeoPoint?,
+    onOpenSearch: () -> Unit
+) {
     val mapModel: MapViewModel = hiltViewModel()
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
-    val routes: RouteDrawingViewModel = hiltViewModel()
     val drawing by routes.ui.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
     val searchViewModel: SearchViewModel = hiltViewModel()
@@ -290,7 +297,8 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
             focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
             sketch = drawing.markers,
-            navigationPosition = drawing.position,
+            navigationPosition = simulatedPosition ?: drawing.position,
+            simulated = simulatedPosition != null,
             navigationBearing = drawing.bearing,
             line = drawing.line,
             drawing = drawing.active,

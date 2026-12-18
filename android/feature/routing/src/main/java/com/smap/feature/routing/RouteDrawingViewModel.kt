@@ -59,6 +59,7 @@ class RouteDrawingViewModel @Inject constructor(
     private var job: Job? = null
     private var calculated: CalculatedRoute? = null
 
+    var simulatedLocation = false
     var provinceCode: String? = null
 
     init {
@@ -155,11 +156,11 @@ class RouteDrawingViewModel @Inject constructor(
         val permission = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         when {
             route == null -> state.update { it.copy(message = R.string.route_unavailable) }
-            permission != PackageManager.PERMISSION_GRANTED -> state.update {
+            !simulatedLocation && permission != PackageManager.PERMISSION_GRANTED -> state.update {
                 it.copy(message = R.string.route_permission)
             }
             else -> {
-                runner.start(route, viewModelScope)
+                runner.start(route, viewModelScope, useDevSimulator = simulatedLocation)
                 state.update {
                     it.copy(
                         navigating = true,

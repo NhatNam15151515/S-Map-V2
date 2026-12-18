@@ -1,0 +1,17 @@
+<resources>
+    <string name="sim_play">Play GPS</string>
+    <string name="sim_pause">Pause</string>
+    <string name="sim_speed">%1$d km/h</string>
+    <string name="sim_noise">Offset 50 m</string>
+    <string name="sim_zero">0 km/h</string>
+    <string-array name="sim_directions">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+</resources>

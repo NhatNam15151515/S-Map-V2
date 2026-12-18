@@ -29,6 +29,7 @@ fun MapRoute(
     line: List<GeoPoint>,
     drawing: Boolean,
     navigating: Boolean,
+    simulated: Boolean,
     navigationPosition: GeoPoint?,
     navigationBearing: Double?,
     onCenter: (GeoPoint?) -> Unit,
@@ -46,8 +47,8 @@ fun MapRoute(
         if (grants.values.any { it }) viewModel.startLocationUpdates()
     }
 
-    LaunchedEffect(navigating) {
-        if (navigating) {
+    LaunchedEffect(navigating, simulated) {
+        if (navigating || simulated) {
             viewModel.stopLocationUpdates()
             return@LaunchedEffect
         }
@@ -76,6 +77,7 @@ fun MapRoute(
             pmtilesUri = pmtilesUri,
             location = navigationPosition ?: locationState.location,
             headingDegrees = navigationBearing ?: locationState.headingDegrees,
+            puck = navigationPosition,
             viewportPois = viewportPois,
             focus = focus,
             sketch = sketch,

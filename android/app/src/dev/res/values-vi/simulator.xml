@@ -1,0 +1,17 @@
+<resources>
+    <string name="sim_play">Chạy GPS</string>
+    <string name="sim_pause">Tạm dừng</string>
+    <string name="sim_speed">%1$d km/h</string>
+    <string name="sim_noise">Lệch 50 m</string>
+    <string name="sim_zero">0 km/h</string>
+    <string-array name="sim_directions">
+        <item>B</item>
+        <item>ĐB</item>
+        <item>Đ</item>
+        <item>ĐN</item>
+        <item>N</item>
+        <item>TN</item>
+        <item>T</item>
+        <item>TB</item>
+    </string-array>
+</resources>

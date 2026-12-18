@@ -10,6 +10,7 @@ import com.smap.core.database.db.SMapDatabase
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.location.LocationSource
+import com.smap.core.location.SimulatedLocationSource
 import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.routing.CalculatedRoute
@@ -60,9 +61,13 @@ class RouteDrawingViewModelTest {
     private val engine = ThreadSafeRoutingEngine { TestAdapter() }
     private val gpsTicks = MutableSharedFlow<GpsTick>(replay = 1, extraBufferCapacity = 4)
     private val locationSource = object : LocationSource {
-        override val ticks: Flow<GpsTick> = gpsTicks
+        override val ticks: Flow<GpsTick> = kotlinx.coroutines.flow.emptyFlow()
     }
-    private val runner = LiveNavigationRunner(NavigationSessionController(engine), locationSource)
+    private val simulatedSource = object : SimulatedLocationSource {
+        override val ticks: Flow<GpsTick> = gpsTicks
+        override fun attachRoute(polyline: List<GeoPoint>) = Unit
+    }
+    private val runner = LiveNavigationRunner(NavigationSessionController(engine), locationSource, simulatedSource)
 
     private fun model() = RouteDrawingViewModel(
         RouteStorage(db.customRouteDao()),
@@ -129,7 +134,7 @@ class RouteDrawingViewModelTest {
 
     @Test
     fun startSavedRouteThroughController() = runTest {
-        shadowOf(context as Application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(context as Application).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val graph = ProvinceStorageLayout(context.filesDir).graphFile("HN")
         assertTrue(graph.mkdirs())
         val controller = runner.sessionController
@@ -137,6 +142,7 @@ class RouteDrawingViewModelTest {
         storage.save("A", points, null, null)
         val row = storage.routes.first().single()
         val editor = model()
+        editor.simulatedLocation = true
         editor.provinceCode = "HN"
         editor.change(row.points, row, start = true)
         val started = editor.ui.first { it.navigating || it.message != null }
