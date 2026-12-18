@@ -3,11 +3,15 @@ package com.smap.core.navigation
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
+import com.smap.core.domain.model.TurnManeuver
 
 data class TurnProgress(
     val stepIndex: Int,
     val currentStreetName: String,
-    val distanceToNextTurnMeters: Double
+    val distanceToNextTurnMeters: Double,
+    val currentManeuver: TurnManeuver = TurnManeuver.STRAIGHT,
+    val nextManeuver: TurnManeuver? = null,
+    val nextStreetName: String = ""
 )
 
 /**
@@ -35,10 +39,14 @@ object TurnByTurnEngine {
         }
 
         val distToTurn = (cumulativeEndByStep[idx] - alongTrackMeters).coerceAtLeast(0.0)
+        val nextStep = steps.getOrNull(idx + 1)
         return TurnProgress(
             stepIndex = idx,
             currentStreetName = steps[idx].streetName,
-            distanceToNextTurnMeters = distToTurn
+            distanceToNextTurnMeters = distToTurn,
+            currentManeuver = steps[idx].maneuver,
+            nextManeuver = nextStep?.maneuver,
+            nextStreetName = nextStep?.streetName.orEmpty()
         )
     }
 

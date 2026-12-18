@@ -3,6 +3,7 @@ package com.smap.core.navigation
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.TrafficHazard
+import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.domain.navigation.IncrementalRerouteHelper
 import com.smap.core.domain.safety.SpeedAlertInput
 import com.smap.core.domain.safety.SpeedLimitAlertEvaluator
@@ -37,15 +38,20 @@ class NavigationSessionController(
         metricsTracker.reset()
         activeHazards = hazards
 
+        val firstStep = route.steps.firstOrNull()
+        val secondStep = route.steps.getOrNull(1)
         _state.value = NavigationState(
             status = NavigationStatus.NAVIGATING,
             activeRoute = route,
             snappedPosition = route.polyline.firstOrNull(),
             currentStepIndex = 0,
-            currentStreetName = route.steps.firstOrNull()?.streetName.orEmpty(),
-            distanceToNextTurnMeters = route.steps.firstOrNull()?.distanceMeters ?: 0.0,
+            currentStreetName = firstStep?.streetName.orEmpty(),
+            distanceToNextTurnMeters = firstStep?.distanceMeters ?: 0.0,
             remainingDistanceMeters = route.distanceMeters,
-            remainingDurationSeconds = route.durationSeconds
+            remainingDurationSeconds = route.durationSeconds,
+            currentManeuver = firstStep?.maneuver ?: TurnManeuver.STRAIGHT,
+            nextManeuver = secondStep?.maneuver,
+            nextStreetName = secondStep?.streetName.orEmpty()
         )
     }
 
@@ -137,7 +143,10 @@ class NavigationSessionController(
             speedAlert = speedAlert,
             matchedHazards = hazards,
             tripMetrics = metrics,
-            latestSnapshot = snapshot ?: current.latestSnapshot
+            latestSnapshot = snapshot ?: current.latestSnapshot,
+            currentManeuver = turn.currentManeuver,
+            nextManeuver = turn.nextManeuver,
+            nextStreetName = turn.nextStreetName
         )
         _state.value = next
         return next
