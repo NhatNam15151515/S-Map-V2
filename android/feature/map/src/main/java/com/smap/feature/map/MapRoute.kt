@@ -26,6 +26,10 @@ fun MapRoute(
     onPoiSelected: (PoiItem) -> Unit = {},
     focus: GeoPoint?,
     sketch: List<GeoPoint>,
+    line: List<GeoPoint>,
+    drawing: Boolean,
+    navigating: Boolean,
+    onCenter: (GeoPoint?) -> Unit,
     onSketchPoint: (GeoPoint) -> Unit,
     onViewportChanged: (GeoBounds) -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
@@ -68,11 +72,15 @@ fun MapRoute(
             headingDegrees = locationState.headingDegrees,
             viewportPois = viewportPois,
             focus = focus,
-            sketch = sketch
+            sketch = sketch,
+            line = line,
+            drawing = drawing,
+            isNavigating = navigating
         ),
         onAddPlace = onAddPlace,
         onPoiSelected = onPoiSelected,
         onSketchPoint = onSketchPoint,
+        onCenter = onCenter,
         onViewportChanged = onViewportChanged,
         modifier = modifier
     )

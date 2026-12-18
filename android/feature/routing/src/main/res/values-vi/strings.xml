@@ -1,0 +1,29 @@
+<resources>
+    <string name="route_draw">Vẽ lộ trình</string>
+    <string name="route_library">Tuyến đã lưu</string>
+    <string name="route_add">Thêm tại tâm</string>
+    <string name="route_undo">Hoàn tác</string>
+    <string name="route_exit">Thoát</string>
+    <string name="route_points">%1$d điểm</string>
+    <string name="route_save">Lưu</string>
+    <string name="route_reverse">Đảo chiều</string>
+    <string name="route_start">Bắt đầu đi</string>
+    <string name="route_stop">Dừng</string>
+    <string name="route_delete">Xóa</string>
+    <string name="route_cancel">Hủy</string>
+    <string name="route_name">Tên lộ trình</string>
+    <string name="route_saved">Đã lưu tuyến</string>
+    <string name="route_error">Không thể cập nhật tuyến</string>
+    <string name="route_unavailable">Chưa thể dẫn đường ngoại tuyến</string>
+    <string name="route_draft">Phác thảo · nối thẳng</string>
+    <string name="route_empty">Chưa có tuyến đã lưu</string>
+    <string name="route_discard">Bỏ các thay đổi chưa lưu?</string>
+    <string name="route_confirm">Xóa %1$s?</string>
+    <string name="route_coords">%1$d. %2$.5f, %3$.5f</string>
+    <string name="route_drag">Kéo để sắp xếp</string>
+    <string name="route_up">Đưa lên</string>
+    <string name="route_down">Đưa xuống</string>
+    <string name="route_invalid">Tuyến không hợp lệ</string>
+    <string name="route_index">%1$d</string>
+    <string name="route_target">Tâm bản đồ</string>
+</resources>

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
@@ -78,6 +80,8 @@ data class MapUiState(
     val headingDegrees: Double? = null,
     val viewportPois: List<PoiItem> = emptyList(),
     val focus: GeoPoint? = null,
+    val line: List<GeoPoint> = emptyList(),
+    val drawing: Boolean = false,
     val sketch: List<GeoPoint> = emptyList()
 )
 
@@ -87,6 +91,7 @@ fun MapLibreScreen(
     uiState: MapUiState,
     onAddPlace: (GeoPoint) -> Unit,
     onPoiSelected: (PoiItem) -> Unit = {},
+    onCenter: (GeoPoint?) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
     modifier: Modifier = Modifier
@@ -109,7 +114,7 @@ fun MapLibreScreen(
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
     val panThresholdPx = with(density) { spacing.md.toPx() }
 
-    val drawing by rememberUpdatedState(uiState.sketch.isNotEmpty())
+    val drawing by rememberUpdatedState(uiState.drawing)
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
     var cameraFrame by remember { mutableIntStateOf(0) }
@@ -136,7 +141,10 @@ fun MapLibreScreen(
                     cameraBearing = readyMap.cameraPosition.bearing.toFloat()
                     cameraFrame++
                 }
+                readyMap.addOnCameraMoveStartedListener { onCenter(null) }
                 readyMap.addOnCameraIdleListener {
+                    val target = readyMap.cameraPosition.target
+                    onCenter(target?.let { GeoPoint(it.latitude, it.longitude) })
                     val bounds = readyMap.projection.visibleRegion.latLngBounds
                     onViewportChanged(
                         GeoBounds(
@@ -172,6 +180,7 @@ fun MapLibreScreen(
 
     LaunchedEffect(uiState.isNavigating) {
         isHeadingUp = uiState.isNavigating
+        if (uiState.isNavigating) isFollowingUser = true
     }
 
     LaunchedEffect(
@@ -184,7 +193,7 @@ fun MapLibreScreen(
     ) {
         val currentMap = map ?: return@LaunchedEffect
         val location = uiState.location ?: return@LaunchedEffect
-        if (drawing || uiState.focus != null) return@LaunchedEffect
+        if (!uiState.isNavigating && (drawing || uiState.focus != null)) return@LaunchedEffect
         if (styleReady && isFollowingUser) {
             MapCameraController(currentMap, motion.mapCameraMillis).recenter(
                 location,
@@ -273,12 +282,24 @@ fun MapLibreScreen(
             Canvas(Modifier.fillMaxSize()) {
                 val projection = map?.projection ?: return@Canvas
                 drawFrame()
-                val points = uiState.sketch.map {
+                val points = uiState.line.map {
                     val pixel = projection.toScreenLocation(LatLng(it.lat, it.lon))
                     Offset(pixel.x, pixel.y)
                 }
                 points.zipWithNext { a, b -> drawLine(colors.primary, a, b, spacing.xs.toPx()) }
-                points.forEach { drawCircle(colors.primary, spacing.sm.toPx(), it) }
+            }
+            uiState.sketch.forEachIndexed { index, point ->
+                Box(
+                    Modifier.offset {
+                        drawFrame()
+                        val pixel = map?.projection?.toScreenLocation(LatLng(point.lat, point.lon))
+                        val radius = spacing.md.roundToPx()
+                        IntOffset((pixel?.x?.toInt() ?: 0) - radius, (pixel?.y?.toInt() ?: 0) - radius)
+                    }.size(spacing.md * 2).background(colors.primary, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(stringResource(R.string.map_point_index, index + 1), color = colors.surface)
+                }
             }
         } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
             ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }

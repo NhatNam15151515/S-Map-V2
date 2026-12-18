@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,8 @@ import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.R as PoiR
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapViewModel
+import com.smap.feature.routing.DrawingControls
+import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
@@ -268,7 +269,9 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
     val mapModel: MapViewModel = hiltViewModel()
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
-    var sketch by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
+    val routes: RouteDrawingViewModel = hiltViewModel()
+    val drawing by routes.ui.collectAsState()
+    var center by remember { mutableStateOf<GeoPoint?>(null) }
     val searchViewModel: SearchViewModel = hiltViewModel()
     val searchUiState by searchViewModel.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
@@ -285,9 +288,13 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
             onPoiSelected = places::select,
             onViewportChanged = searchViewModel::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
-            focus = placeState.selected?.point,
-            sketch = sketch,
-            onSketchPoint = { sketch = sketch + it },
+            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
+            sketch = drawing.points,
+            line = drawing.line,
+            drawing = drawing.active,
+            navigating = drawing.navigating,
+            onCenter = { center = it },
+            onSketchPoint = routes::append,
             viewModel = mapModel
         )
         PoiContributionRoute(
@@ -302,19 +309,13 @@ private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> U
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    sketch = listOf(it.point)
+                    routes.begin(it.point)
                     places.select(null)
                 }
             }
         )
-        if (sketch.isNotEmpty()) {
-            BackHandler { sketch = emptyList() }
-            LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.md)) {
-                Text(stringResource(PoiR.string.poi_sketch), Modifier.weight(1f), color = SMapTheme.colors.content)
-                Button(onClick = { sketch = sketch.dropLast(1) }) { Text(stringResource(PoiR.string.poi_undo)) }
-                Button(onClick = { sketch = emptyList() }) { Text(stringResource(PoiR.string.poi_exit)) }
-            }
-        } else {
+        DrawingControls(routes, center, pmtilesUri != null)
+        if (!drawing.active) {
             MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
         }
     }

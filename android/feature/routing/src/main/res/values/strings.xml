@@ -1,0 +1,29 @@
+<resources>
+    <string name="route_draw">Draw route</string>
+    <string name="route_library">Saved routes</string>
+    <string name="route_add">Add center</string>
+    <string name="route_undo">Undo</string>
+    <string name="route_exit">Exit</string>
+    <string name="route_points">%1$d stops</string>
+    <string name="route_save">Save</string>
+    <string name="route_reverse">Reverse</string>
+    <string name="route_start">Start</string>
+    <string name="route_stop">Stop</string>
+    <string name="route_delete">Delete</string>
+    <string name="route_cancel">Cancel</string>
+    <string name="route_name">Route name</string>
+    <string name="route_saved">Route saved</string>
+    <string name="route_error">Could not update routes</string>
+    <string name="route_unavailable">Offline navigation unavailable</string>
+    <string name="route_draft">Sketch · straight lines</string>
+    <string name="route_empty">No saved routes</string>
+    <string name="route_discard">Discard unsaved changes?</string>
+    <string name="route_confirm">Delete %1$s?</string>
+    <string name="route_coords">%1$d. %2$.5f, %3$.5f</string>
+    <string name="route_drag">Drag to reorder</string>
+    <string name="route_up">Move up</string>
+    <string name="route_down">Move down</string>
+    <string name="route_invalid">Invalid route</string>
+    <string name="route_index">%1$d</string>
+    <string name="route_target">Map center</string>
+</resources>
