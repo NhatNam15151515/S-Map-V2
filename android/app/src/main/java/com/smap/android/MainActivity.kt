@@ -2,9 +2,13 @@
 
 package com.smap.android
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +55,13 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
+import com.smap.feature.contribution.PoiContributionRoute
+import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.contribution.R as PoiR
 import com.smap.feature.map.MapRoute
+import com.smap.feature.map.MapViewModel
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
@@ -78,7 +89,6 @@ private object AppRoute {
     const val SEARCH = "search"
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
-    const val CONTRIBUTION = "contribution"
 }
 
 private data class BottomTab(
@@ -91,6 +101,7 @@ private data class BottomTab(
 @Composable
 private fun SMapNavigation() {
     val navController = rememberNavController()
+    val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = currentRoute in setOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.ACTIVITY, AppRoute.SETTINGS)
@@ -117,20 +128,19 @@ private fun SMapNavigation() {
                 )
             }
             composable(AppRoute.HOME) {
-                MapTabScreen(
-                    onAddPlace = { navController.navigate(AppRoute.CONTRIBUTION) },
-                    onOpenSearch = { navController.navigate(AppRoute.SEARCH) }
-                )
+                MapTabScreen(places) { navController.navigate(AppRoute.SEARCH) }
             }
             composable(AppRoute.SEARCH) {
                 SearchRoute(
-                    onResultSelected = { navController.navigate(AppRoute.HOME) },
-                    onBack = { navController.navigate(AppRoute.HOME) }
+                    onResultSelected = { poi ->
+                        places.select(poi)
+                        navController.popBackStack(AppRoute.HOME, inclusive = false)
+                    },
+                    onBack = { navController.popBackStack(AppRoute.HOME, inclusive = false) }
                 )
             }
             composable(AppRoute.ACTIVITY) { MainTabScreen(DesignSystemR.string.activity) }
             composable(AppRoute.SETTINGS) { MainTabScreen(DesignSystemR.string.settings) }
-            composable(AppRoute.CONTRIBUTION) { MainTabScreen(DesignSystemR.string.poi_add_title) }
         }
     }
 }
@@ -254,54 +264,105 @@ private fun MainTabScreen(titleResource: Int) {
 }
 
 @Composable
-private fun MapTabScreen(onAddPlace: () -> Unit, onOpenSearch: () -> Unit) {
+private fun MapTabScreen(places: PoiContributionViewModel, onOpenSearch: () -> Unit) {
+    val mapModel: MapViewModel = hiltViewModel()
+    val location by mapModel.uiState.collectAsState()
+    val placeState by places.uiState.collectAsState()
+    var sketch by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
     val searchViewModel: SearchViewModel = hiltViewModel()
     val searchUiState by searchViewModel.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
-    DisposableEffect(lifecycleOwner, context.filesDir) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) pmtilesUri = findInstalledTilesUri(context)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    LaunchedEffect(placeState.saved) {
+        if (placeState.saved != null) searchViewModel.searchThisArea(selectedCategory)
     }
+    val context = LocalContext.current
+    val pmtilesUri = rememberInstalledTiles(context)
     Box(modifier = Modifier.fillMaxSize()) {
+        val focus = placeState.selected ?: placeState.saved
         MapRoute(
             pmtilesUri = pmtilesUri,
-            onAddPlace = onAddPlace,
+            onAddPlace = places::create,
+            onPoiSelected = places::select,
             onViewportChanged = searchViewModel::onViewportChanged,
-            viewportPois = searchUiState.viewportResults
+            viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
+            focus = placeState.selected?.point,
+            sketch = sketch,
+            onSketchPoint = { sketch = sketch + it },
+            viewModel = mapModel
         )
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(top = SMapTheme.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            SearchLauncherBar(
-                onClick = onOpenSearch,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SMapTheme.spacing.md)
-            )
-            SearchCategoryChips(
-                selectedCategory = selectedCategory,
-                onCategorySelected = {
-                    selectedCategory = it
-                    searchViewModel.searchThisArea(it)
+        PoiContributionRoute(
+            viewModel = places,
+            location = location.location,
+            onDirections = { context.openDirections(it.point) },
+            onDrawRoute = {
+                if (pmtilesUri == null) {
+                    Toast.makeText(
+                        context,
+                        com.smap.feature.map.R.string.map_download_required,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    sketch = listOf(it.point)
+                    places.select(null)
                 }
-            )
-            SearchThisAreaButton(
-                isVisible = searchUiState.shouldShowSearchThisArea,
-                isLoading = searchUiState.isViewportSearchLoading,
-                onClick = { searchViewModel.searchThisArea(selectedCategory) },
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
+            }
+        )
+        if (sketch.isNotEmpty()) {
+            BackHandler { sketch = emptyList() }
+            LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.md)) {
+                Text(stringResource(PoiR.string.poi_sketch), Modifier.weight(1f), color = SMapTheme.colors.content)
+                Button(onClick = { sketch = sketch.dropLast(1) }) { Text(stringResource(PoiR.string.poi_undo)) }
+                Button(onClick = { sketch = emptyList() }) { Text(stringResource(PoiR.string.poi_exit)) }
+            }
+        } else {
+            MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
         }
+    }
+}
+
+private fun android.content.Context.openDirections(point: GeoPoint) {
+    val destination = "${point.lat},${point.lon}"
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destination")))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, PoiR.string.poi_no_navigation, Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
+    onOpenSearch: () -> Unit,
+    searchViewModel: SearchViewModel,
+    selectedCategory: String,
+    selectCategory: (String) -> Unit
+) {
+    val searchUiState by searchViewModel.uiState.collectAsState()
+    Column(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .padding(top = SMapTheme.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+    ) {
+        SearchLauncherBar(
+            onClick = onOpenSearch,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md)
+        )
+        SearchCategoryChips(
+            selectedCategory = selectedCategory,
+            onCategorySelected = {
+                selectCategory(it)
+                searchViewModel.searchThisArea(it)
+            }
+        )
+        SearchThisAreaButton(
+            isVisible = searchUiState.shouldShowSearchThisArea,
+            isLoading = searchUiState.isViewportSearchLoading,
+            onClick = { searchViewModel.searchThisArea(selectedCategory) },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
 
@@ -314,4 +375,18 @@ private fun findInstalledTilesUri(context: android.content.Context): String? {
         .firstOrNull { it.isFile }
         ?.let(Uri::fromFile)
         ?.toString()
+}
+
+@Composable
+private fun rememberInstalledTiles(context: android.content.Context): String? {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var pmtilesUri by remember(context.filesDir) { mutableStateOf(findInstalledTilesUri(context)) }
+    DisposableEffect(lifecycleOwner, context.filesDir) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) pmtilesUri = findInstalledTilesUri(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return pmtilesUri
 }

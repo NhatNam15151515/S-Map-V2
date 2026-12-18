@@ -42,7 +42,8 @@ data class PoiQuickCardState(
     val isFavorite: Boolean = false,
     val isLocalUpdate: Boolean = false,
     val distanceAndEta: String? = null,
-    val note: String = ""
+    val note: String = "",
+    val error: Int? = null
 )
 
 data class PoiQuickCardActions(
@@ -50,7 +51,6 @@ data class PoiQuickCardActions(
     val onToggleFavorite: () -> Unit,
     val onCopyCoordinates: (String) -> Unit,
     val onEdit: () -> Unit,
-    val onAddPlace: () -> Unit,
     val onDirections: () -> Unit,
     val onDrawRoute: () -> Unit
 )
@@ -110,6 +110,7 @@ private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardA
             )
         }
 
+        state.error?.let { Text(stringResource(it), color = SMapTheme.colors.danger) }
         if (state.isLocalUpdate) {
             LiquidGlassPill {
                 Text(
@@ -156,25 +157,27 @@ private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardA
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.material3.TextButton(onClick = { actions.onCopyCoordinates(coordinateText) }) {
+            androidx.compose.material3.TextButton(
+                onClick = { actions.onCopyCoordinates("${poi.point.lat},${poi.point.lon}") }
+            ) {
                 Text(stringResource(R.string.poi_quick_copy_coordinates))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+        Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
             PoiActionPill(
-                modifier = Modifier.weight(1f),
-                text = stringResource(if (state.isLocalUpdate) R.string.poi_quick_edit else R.string.poi_quick_add),
+                modifier = Modifier.fillMaxWidth(),
+                text = stringResource(R.string.poi_quick_edit),
                 icon = Icons.Default.EditLocationAlt,
-                onClick = if (state.isLocalUpdate) actions.onEdit else actions.onAddPlace
+                onClick = actions.onEdit
             )
             PoiActionPill(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 text = stringResource(R.string.poi_quick_directions),
                 icon = Icons.Default.Directions,
                 onClick = actions.onDirections
             )
             PoiActionPill(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 text = stringResource(R.string.poi_quick_route),
                 icon = Icons.Default.Route,
                 onClick = actions.onDrawRoute
@@ -228,7 +231,7 @@ fun PoiQuickCardPreview() {
                     ),
                     note = stringResource(R.string.poi_preview_note)
                 ),
-                actions = PoiQuickCardActions({}, {}, {}, {}, {}, {}, {})
+                actions = PoiQuickCardActions({}, {}, {}, {}, {}, {})
             )
         }
     }

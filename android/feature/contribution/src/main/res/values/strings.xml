@@ -3,6 +3,7 @@
     <string name="poi_quick_favorite">Save to favorites</string>
     <string name="poi_quick_unfavorite">Remove from favorites</string>
     <string name="poi_quick_copy_coordinates">Copy coordinates</string>
+    <string name="poi_coordinates_copied">Coordinates copied</string>
     <string name="poi_quick_local_update">Updated locally</string>
     <string name="poi_quick_edit">Edit place</string>
     <string name="poi_quick_add">Add missing place</string>
@@ -33,6 +34,7 @@
     <string name="poi_form_save_changes">Save changes</string>
     <string name="poi_form_name_required">Enter a place name</string>
     <string name="poi_form_invalid_coordinates">Enter valid coordinates</string>
+    <string name="poi_form_save_failed">Could not save the place. Please try again.</string>
     <string name="poi_category_food">Food</string>
     <string name="poi_category_coffee">Coffee</string>
     <string name="poi_category_gas">Gas station</string>
@@ -40,4 +42,10 @@
     <string name="poi_category_hospital">Hospital</string>
     <string name="poi_category_hotel">Hotel</string>
     <string name="poi_category_other">Other</string>
+    <string name="poi_favorite_failed">Cannot change favorite</string>
+    <string name="poi_distance">%1$.0f m</string>
+    <string name="poi_sketch">Tap to sketch from this place</string>
+    <string name="poi_undo">Undo</string>
+    <string name="poi_exit">Exit</string>
+    <string name="poi_no_navigation">No navigation app available</string>
 </resources>

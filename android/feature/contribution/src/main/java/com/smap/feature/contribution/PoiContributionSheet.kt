@@ -43,7 +43,7 @@ enum class PoiContributionAction {
 
 data class PoiContributionDraft(
     val name: String = "",
-    val category: String = PoiCategory.FOOD,
+    val category: String = PoiCategory.OTHER,
     val address: String = "",
     val houseNumber: String = "",
     val street: String = "",
@@ -149,7 +149,10 @@ fun PoiContributionSheet(
                 )
                 TextButton(onClick = { categoryMenuExpanded = true }) {
                     Text(
-                        text = stringResource(PoiCategory.options.first { it.key == category }.label),
+                        text = stringResource(
+                            PoiCategory.options.firstOrNull { it.key == category }?.label
+                                ?: R.string.poi_category_other
+                        ),
                         color = SMapTheme.colors.content
                     )
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
@@ -220,6 +223,10 @@ fun PoiContributionSheet(
                     modifier = Modifier.weight(1f),
                     hasError = coordinateError
                 )
+            }
+            if (nameError) Text(stringResource(R.string.poi_form_name_required), color = SMapTheme.colors.danger)
+            if (coordinateError) {
+                Text(stringResource(R.string.poi_form_invalid_coordinates), color = SMapTheme.colors.danger)
             }
             errorMessage?.let { Text(it, color = SMapTheme.colors.danger, style = SMapTheme.typography.label) }
             Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {

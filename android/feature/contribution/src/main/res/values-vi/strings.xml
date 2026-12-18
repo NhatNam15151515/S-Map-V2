@@ -3,6 +3,7 @@
     <string name="poi_quick_favorite">Lưu địa điểm yêu thích</string>
     <string name="poi_quick_unfavorite">Bỏ khỏi yêu thích</string>
     <string name="poi_quick_copy_coordinates">Sao chép tọa độ</string>
+    <string name="poi_coordinates_copied">Đã sao chép tọa độ</string>
     <string name="poi_quick_local_update">Đã cập nhật cục bộ</string>
     <string name="poi_quick_edit">Sửa thông tin</string>
     <string name="poi_quick_add">Thêm địa điểm còn thiếu</string>
@@ -33,6 +34,7 @@
     <string name="poi_form_save_changes">Lưu thay đổi</string>
     <string name="poi_form_name_required">Vui lòng nhập tên địa điểm</string>
     <string name="poi_form_invalid_coordinates">Vui lòng nhập tọa độ hợp lệ</string>
+    <string name="poi_form_save_failed">Không lưu được địa điểm. Vui lòng thử lại.</string>
     <string name="poi_category_food">Ăn uống</string>
     <string name="poi_category_coffee">Cà phê</string>
     <string name="poi_category_gas">Cây xăng</string>
@@ -40,4 +42,10 @@
     <string name="poi_category_hospital">Bệnh viện</string>
     <string name="poi_category_hotel">Khách sạn</string>
     <string name="poi_category_other">Khác</string>
+    <string name="poi_favorite_failed">Không thể cập nhật yêu thích</string>
+    <string name="poi_distance">%1$.0f m</string>
+    <string name="poi_sketch">Chạm để vẽ từ đây</string>
+    <string name="poi_undo">Hoàn tác</string>
+    <string name="poi_exit">Thoát</string>
+    <string name="poi_no_navigation">Chưa có ứng dụng chỉ đường</string>
 </resources>
