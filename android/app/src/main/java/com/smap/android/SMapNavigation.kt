@@ -17,7 +17,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -29,8 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -39,6 +36,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
@@ -63,7 +61,6 @@ private object AppRoute {
 
 private data class BottomTab(
     val route: String,
-    val titleResource: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val contentDescriptionResource: Int
 )
@@ -214,17 +211,15 @@ private fun SMapBottomBar(
     selectTab: (String) -> Unit
 ) {
     val tabs = listOf(
-        BottomTab(AppRoute.HOME, DesignSystemR.string.home, Icons.Default.Home, DesignSystemR.string.home),
-        BottomTab(AppRoute.SEARCH, DesignSystemR.string.search, Icons.Default.Search, R.string.tab_search_description),
+        BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
+        BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
         BottomTab(
             AppRoute.ACTIVITY,
-            DesignSystemR.string.activity,
             Icons.Default.History,
             R.string.tab_activity_description
         ),
         BottomTab(
             AppRoute.SETTINGS,
-            DesignSystemR.string.settings,
             Icons.Default.Settings,
             R.string.tab_settings_description
         )
@@ -236,7 +231,8 @@ private fun SMapBottomBar(
             .fillMaxWidth()
             .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.xs),
         hazeState = hazeState,
-        horizontalPadding = SMapTheme.spacing.xxs
+        horizontalPadding = SMapTheme.spacing.xxs,
+        tone = LiquidGlassTone.Surface
     ) {
         val colors = SMapTheme.colors
         NavigationBar(containerColor = androidx.compose.ui.graphics.Color.Transparent, windowInsets = WindowInsets(0)) {
@@ -246,24 +242,13 @@ private fun SMapBottomBar(
                     onClick = { if (tab.route == AppRoute.SEARCH) openSearch() else selectTab(tab.route) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.primary,
-                        selectedTextColor = colors.primary,
                         indicatorColor = colors.primary.copy(alpha = SMapTheme.glass.highlightAlpha),
-                        unselectedIconColor = colors.content,
-                        unselectedTextColor = colors.content
+                        unselectedIconColor = colors.content
                     ),
                     icon = {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = stringResource(tab.contentDescriptionResource)
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(tab.titleResource),
-                            style = SMapTheme.typography.navigationLabel,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 )
