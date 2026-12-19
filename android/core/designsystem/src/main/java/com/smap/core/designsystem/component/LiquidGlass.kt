@@ -121,13 +121,14 @@ fun LiquidGlassPill(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     horizontalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md,
+    tone: LiquidGlassTone = LiquidGlassTone.MapOverlay,
     content: @Composable RowScope.() -> Unit
 ) {
     LiquidGlassSurface(
         modifier = modifier,
         hazeState = hazeState,
         shape = SMapTheme.radius.pill,
-        tone = LiquidGlassTone.MapOverlay
+        tone = tone
     ) {
         Row(
             modifier = Modifier

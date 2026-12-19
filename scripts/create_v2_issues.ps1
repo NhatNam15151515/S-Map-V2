@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Repo = "NhatNam15151515/S-Map-V2"
 )
 
