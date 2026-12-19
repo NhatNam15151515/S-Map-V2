@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,6 +48,35 @@ enum class LiquidGlassTone {
     Surface,
     Sheet,
     MapOverlay
+}
+
+@Composable
+fun LiquidGlassSelectionSurface(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    shape: Shape = SMapTheme.radius.pill,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val colors = SMapTheme.colors
+    val glass = SMapTheme.glass
+    val rim = Brush.linearGradient(
+        colors = listOf(
+            colors.rimHighlight.copy(alpha = glass.specularTopLeftAlpha),
+            colors.rimLowlight.copy(alpha = glass.specularBottomRightAlpha)
+        )
+    )
+    val selectionFill = lerp(colors.glassSurface, colors.content, glass.selectionLightenFraction)
+
+    Box(modifier = modifier.clip(shape)) {
+        if (selected) {
+            Box(
+                Modifier.matchParentSize()
+                    .background(selectionFill.copy(alpha = glass.selectionSurfaceAlpha), shape)
+                    .border(BorderStroke(glass.borderWidth, rim), shape)
+            )
+        }
+        content()
+    }
 }
 
 @Composable
@@ -122,6 +152,7 @@ fun LiquidGlassPill(
     hazeState: HazeState? = null,
     horizontalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md,
     tone: LiquidGlassTone = LiquidGlassTone.MapOverlay,
+    selected: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     LiquidGlassSurface(
@@ -130,13 +161,15 @@ fun LiquidGlassPill(
         shape = SMapTheme.radius.pill,
         tone = tone
     ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(horizontal = horizontalPadding, vertical = SMapTheme.spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
+        LiquidGlassSelectionSurface(selected = selected, shape = SMapTheme.radius.pill) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(horizontal = horizontalPadding, vertical = SMapTheme.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content
+            )
+        }
     }
 }
 

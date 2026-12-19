@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +22,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
@@ -59,11 +61,22 @@ private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
             ) {
                 Period.entries.forEach {
-                    FilterChip(
-                        selected = it == state.period,
-                        onClick = { model.select(it) },
-                        label = { Text(stringResource(it.label)) }
-                    )
+                    val selected = it == state.period
+                    LiquidGlassSelectionSurface(
+                        selected = selected,
+                        modifier = Modifier
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { model.select(it) }
+                            )
+                            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
+                    ) {
+                        Text(
+                            stringResource(it.label),
+                            color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+                        )
+                    }
                 }
             }
         }

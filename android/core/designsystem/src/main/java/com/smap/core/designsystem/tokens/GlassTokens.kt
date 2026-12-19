@@ -12,6 +12,8 @@ data class GlassTokens(
     val borderWidth: Dp,
     val highlightAlpha: Float,
     val edgeDepthAlpha: Float,
+    val selectionSurfaceAlpha: Float,
+    val selectionLightenFraction: Float,
     val sheetTintAlpha: Float,
     val scrimAlpha: Float
 )
@@ -26,6 +28,8 @@ object GlassTokenValues {
         borderWidth = 1.5.dp,
         highlightAlpha = 0.44f,
         edgeDepthAlpha = 0.12f,
+        selectionSurfaceAlpha = 0.92f,
+        selectionLightenFraction = 0f,
         sheetTintAlpha = 0.985f,
         scrimAlpha = 0.38f
     )
@@ -39,6 +43,8 @@ object GlassTokenValues {
         borderWidth = 1.5.dp,
         highlightAlpha = 0.18f,
         edgeDepthAlpha = 0.24f,
+        selectionSurfaceAlpha = 0.88f,
+        selectionLightenFraction = 0.28f,
         sheetTintAlpha = 0.97f,
         scrimAlpha = 0.50f
     )
