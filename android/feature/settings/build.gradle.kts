@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.credentials.play)
     implementation(libs.google.id)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
     implementation(project(":core:designsystem"))
     implementation(project(":core:domain"))
     implementation(platform(libs.androidx.compose.bom))
@@ -49,6 +50,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
 
 kapt {
