@@ -2,12 +2,13 @@
 
 package com.smap.feature.settings
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -37,9 +38,10 @@ internal fun ProvinceMapCanvas(
         ColorTokens.provinceMapLight
     }
     val borderWidth = with(androidx.compose.ui.platform.LocalDensity.current) {
-        SMapTheme.spacing.xxs.toPx()
+        SMapTheme.glass.borderWidth.toPx()
     }
-    Canvas(
+    val markerRadius = with(androidx.compose.ui.platform.LocalDensity.current) { SMapTheme.spacing.xxs.toPx() }
+    Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio(MAP_ASPECT_RATIO)
@@ -52,24 +54,28 @@ internal fun ProvinceMapCanvas(
                     }?.let { onProvinceSelected(it.code) }
                 }
             }
-    ) {
-        drawRect(palette.background)
-        val bounds = projectionBounds(provinces, focusedCode)
-        provinces.forEach { province ->
-            val path = province.toPath(size.width, size.height, bounds)
-            val selected = province.code == selectedCode || province.code == focusedCode
-            drawPath(path, palette.fill(province.colorSlot, selected))
-            drawPath(
-                path,
-                palette.stroke(province.colorSlot, selected),
-                style = Stroke(width = borderWidth)
-            )
-            if (province.code in installed) {
-                val marker = project(province.center, size.width, size.height, bounds)
-                drawCircle(palette.downloadedMarker, radius = borderWidth * MARKER_RADIUS_FACTOR, center = marker)
+            .drawWithCache {
+                val bounds = projectionBounds(provinces, focusedCode)
+                val paths = provinces.map { it.toPath(size.width, size.height, bounds) }
+                onDrawBehind {
+                    drawRect(palette.background)
+                    provinces.forEachIndexed { index, province ->
+                        val selected = province.code == selectedCode || province.code == focusedCode
+                        val path = paths[index]
+                        drawPath(path, palette.fill(province.colorSlot, selected))
+                        drawPath(
+                            path,
+                            palette.stroke(province.colorSlot, selected),
+                            style = Stroke(width = borderWidth)
+                        )
+                        if (province.code in installed) {
+                            val marker = project(province.center, size.width, size.height, bounds)
+                            drawCircle(palette.downloadedMarker, radius = markerRadius, center = marker)
+                        }
+                    }
+                }
             }
-        }
-    }
+    )
 }
 
 fun ProvinceBoundary.containsPoint(point: GeoPoint): Boolean = polygons.any { polygon ->
@@ -139,7 +145,6 @@ private fun inverseProject(position: Offset, width: Float, height: Float, bounds
     )
 }
 
-private const val MARKER_RADIUS_FACTOR = 1.5f
 private const val MIN_RING_POINTS = 3
 private const val MIN_LON_INDEX = 0
 private const val MIN_LAT_INDEX = 1
