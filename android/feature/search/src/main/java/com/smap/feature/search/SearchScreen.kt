@@ -336,6 +336,7 @@ private fun SearchSuggestions(
 
 /** A non-modal sheet leaves the pins and map gestures accessible. */
 @Composable
+@Suppress("LongMethod")
 fun MapResultsSheet(
     state: SearchUiState,
     onSelected: (PoiItem) -> Unit,
