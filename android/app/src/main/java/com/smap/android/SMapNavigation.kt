@@ -213,16 +213,8 @@ private fun SMapBottomBar(
     val tabs = listOf(
         BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
         BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
-        BottomTab(
-            AppRoute.ACTIVITY,
-            Icons.Default.History,
-            R.string.tab_activity_description
-        ),
-        BottomTab(
-            AppRoute.SETTINGS,
-            Icons.Default.Settings,
-            R.string.tab_settings_description
-        )
+        BottomTab(AppRoute.ACTIVITY, Icons.Default.History, R.string.tab_activity_description),
+        BottomTab(AppRoute.SETTINGS, Icons.Default.Settings, R.string.tab_settings_description)
     )
 
     LiquidGlassPill(

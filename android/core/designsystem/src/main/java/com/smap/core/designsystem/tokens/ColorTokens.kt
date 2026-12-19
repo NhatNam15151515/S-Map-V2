@@ -43,103 +43,125 @@ data class SMapColors(
 )
 
 object ColorTokens {
-    val poiPin = Color(0xFFDB3028)
-    val locationDot = Color(0xFF186BEE)
+    // Màu đỏ đặc trưng của ghim POI Google Maps.
+    val poiPin = Color(0xFFEA4335)
+
+    // Màu xanh Google Blue của chấm vị trí hiện tại.
+    val locationDot = Color(0xFF1A73E8)
+
+    // Bảng màu tuyến đường ở giao diện sáng (kiểu Google Maps).
     val routeLineLight = RouteLinePalette(
+        // Viền trắng nhẹ giúp tuyến nổi bật trên nền bản đồ.
         casing = Color(0xE6FFFFFF),
-        main = Color(0xFF2F6FEB),
-        alternative = Color(0xAA60758D)
+        // Tuyến chính xanh Google Blue.
+        main = Color(0xFF1A73E8),
+        // Tuyến phụ xám xanh nhạt hơn.
+        alternative = Color(0xCC9AA0A6)
     )
 
+    // Bảng màu tuyến đường ở giao diện tối (kiểu Google Maps Dark).
     val routeLineDark = RouteLinePalette(
-        casing = Color(0xE61A2735),
-        main = Color(0xFF8AB4FF),
-        alternative = Color(0xAA9CAFC5)
+        // Viền xanh đen đậm tạo độ tách biệt trên nền tối.
+        casing = Color(0xE6174EA6),
+        // Tuyến chính xanh sáng (Google Blue 300).
+        main = Color(0xFF8AB4F8),
+        // Tuyến phụ xám trung tính.
+        alternative = Color(0xCC80868B)
     )
 
+    // Bảng màu bản đồ 34 tỉnh ở giao diện sáng (tông Google palette dịu).
     val provinceMapLight = ProvinceMapPalette(
         regionFills = listOf(
-            Color(0x444A90E2),
-            Color(0x44E27058),
-            Color(0x44E6B94F),
-            Color(0x4457A773),
-            Color(0x448A6FC2),
-            Color(0x44D66B9D)
+            Color(0x3D4285F4), // Google Blue
+            Color(0x3DEA4335), // Google Red / Coral
+            Color(0x3DFBBC04), // Google Yellow
+            Color(0x3D34A853), // Google Green
+            Color(0x3DA142F4), // Purple
+            Color(0x3DF439A0) // Pink
         ),
         regionStrokes = listOf(
-            Color(0xFF2B66A8),
-            Color(0xFFB84232),
-            Color(0xFF9A721A),
-            Color(0xFF33754D),
-            Color(0xFF62439A),
-            Color(0xFFA23E70)
+            Color(0xFF1967D2),
+            Color(0xFFC5221F),
+            Color(0xFFEA8600),
+            Color(0xFF188038),
+            Color(0xFF7627BB),
+            Color(0xFFC2185B)
         ),
-        selectedFill = Color(0x994A90E2),
-        selectedStroke = Color(0xFF123F78),
-        downloadedMarker = Color(0xFF218838),
-        background = Color(0xFFEAF0F6)
+        selectedFill = Color(0x731A73E8),
+        selectedStroke = Color(0xFF174EA6),
+        downloadedMarker = Color(0xFF1E8E3E),
+        // Nền biển kiểu Google Maps sáng.
+        background = Color(0xFFAADAFF)
     )
 
+    // Bảng màu bản đồ 34 tỉnh ở giao diện tối.
     val provinceMapDark = ProvinceMapPalette(
         regionFills = listOf(
-            Color(0x444A90E2),
-            Color(0x44E27058),
-            Color(0x44E6B94F),
-            Color(0x4457A773),
-            Color(0x448A6FC2),
-            Color(0x44D66B9D)
+            Color(0x388AB4F8),
+            Color(0x38F28B82),
+            Color(0x38FDD663),
+            Color(0x3881C995),
+            Color(0x38C58AF9),
+            Color(0x38FF8BCB)
         ),
         regionStrokes = listOf(
-            Color(0xFF8ABDF1),
-            Color(0xFFFF9A85),
-            Color(0xFFF1D181),
-            Color(0xFF91D7A9),
-            Color(0xFFC1A6F0),
-            Color(0xFFFFA3C7)
+            Color(0xFF8AB4F8),
+            Color(0xFFF28B82),
+            Color(0xFFFDD663),
+            Color(0xFF81C995),
+            Color(0xFFC58AF9),
+            Color(0xFFFF8BCB)
         ),
-        selectedFill = Color(0xCC397CC0),
+        selectedFill = Color(0x888AB4F8),
         selectedStroke = Color(0xFFFFFFFF),
-        downloadedMarker = Color(0xFF73D78A),
-        background = Color(0xFF1B2733)
+        downloadedMarker = Color(0xFF81C995),
+        // Nền biển kiểu Google Maps tối.
+        background = Color(0xFF17263C)
     )
 
+    // Bộ màu giao diện sáng (Google Material neutral).
     val light = SMapColors(
-        content = Color(0xFF17212B),
-        mutedContent = Color(0xFF596775),
-        primary = Color(0xFF2457C5),
-        danger = Color(0xFFB42318),
+        content = Color(0xFF202124),
+        mutedContent = Color(0xFF5F6368),
+        primary = Color(0xFF1A73E8),
+        danger = Color(0xFFD93025),
         surface = Color(0xFFFFFFFF),
-        glassSurface = Color(0xFFF7FAFF),
-        glassFallback = Color(0xFFF4F7FC),
+        // Kính sáng bán trong suốt nhẹ.
+        glassSurface = Color(0xD9FFFFFF),
+        glassFallback = Color(0xFFF8F9FA),
         rimHighlight = Color(0xFFFFFFFF),
-        rimLowlight = Color(0xFF7C8DA3),
-        shadow = Color(0xFF17212B)
+        rimLowlight = Color(0xFFDADCE0),
+        shadow = Color(0xFF202124)
     )
 
+    // Bộ màu giao diện tối (Google Maps Dark).
     val dark = SMapColors(
-        content = Color(0xFFF4F7FB),
-        mutedContent = Color(0xFFBBC5D0),
-        primary = Color(0xFF9AB8FF),
-        danger = Color(0xFFFF8A80),
-        surface = Color(0xFF151B23),
-        glassSurface = Color(0xFF242D39),
-        glassFallback = Color(0xFF202833),
-        rimHighlight = Color(0xFFEAF1FF),
-        rimLowlight = Color(0xFF647184),
+        content = Color(0xFFE8EAED),
+        mutedContent = Color(0xFF9AA0A6),
+        primary = Color(0xFF8AB4F8),
+        danger = Color(0xFFF28B82),
+        surface = Color(0xFF202124),
+        // Kính tối bán trong suốt để giữ hiệu ứng liquid glass (không bị đặc như 0xFF242D39).
+        glassSurface = Color(0xA6202124),
+        glassFallback = Color(0xFF2D2E30),
+        rimHighlight = Color(0x40FFFFFF),
+        rimLowlight = Color(0x26000000),
         shadow = Color(0xFF000000)
     )
 
+    // Lớp phủ trên bản đồ sáng.
     val mapOverlayLight = light.copy(
-        content = Color(0xFF101820),
-        mutedContent = Color(0xFF334454),
-        glassSurface = Color(0xFFF8FAFD),
-        glassFallback = Color(0xFFF3F7FC)
+        content = Color(0xFF202124),
+        mutedContent = Color(0xFF3C4043),
+        glassSurface = Color(0xE0FFFFFF),
+        glassFallback = Color(0xFFF8F9FA)
     )
 
+    // Lớp phủ trên bản đồ tối.
     val mapOverlayDark = dark.copy(
         content = Color(0xFFFFFFFF),
-        mutedContent = Color(0xFFD7E0EC),
-        glassSurface = Color(0xFF202833),
-        glassFallback = Color(0xFF18212B)
+        mutedContent = Color(0xFFBDC1C6),
+        glassSurface = Color(0xB8202124),
+        glassFallback = Color(0xFF2D2E30)
     )
 }
