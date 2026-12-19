@@ -80,3 +80,24 @@ Xem chi tiết tại [route_test_cases.md](route_test_cases.md)
 - Java 11+ (để chạy GraphHopper)
 - Dung lượng: ~500MB RAM cho build graph VN
 - Download OSM: https://download.geofabrik.de/asia/vietnam-latest.osm.pbf (~150MB)
+
+## Gói ngoại tuyến 34 tỉnh cho Android V2
+
+Chạy từ thư mục gốc với Python 3.12+, SQLite có FTS5 và R*Tree, JDK 21, osmium-tool và GraphHopper Web 8.0. Cài thư viện Python bằng `python -m pip install -r data-pipeline/requirements-provinces.txt`.
+
+Bản v1.0.0 dùng các tệp sau trong `data-pipeline/data`.
+
+- `vietnam.pmtiles` và `vietnam_poi.db` từ [bản toàn quốc 1.4.0](https://github.com/NhatNam15151515/S-Map/releases/tag/map-data-v1.4.0). Đối chiếu SHA-256 của ZIP với `vietnam_latest.json` trước khi giải nén.
+- `raw/extract.osm.pbf` từ [Geofabrik Việt Nam](https://download.geofabrik.de/asia/vietnam/vietnam-261218.osm.pbf). Đối chiếu checksum của Geofabrik.
+- [graphhopper.jar](https://repo.maven.apache.org/maven2/com/graphhopper/graphhopper-web/8.0/graphhopper-web-8.0.jar) có SHA-256 `dc13a7a56b1f40a0746b04730ec970ae2cfb09a60590256b8ca46eb56eaa086a`.
+- Ranh giới dùng chung với [màn tải bản đồ Android](../android/feature/settings/src/main/assets/boundaries/ATTRIBUTION.md).
+
+```powershell
+python data-pipeline/build_province_packs.py --version 1.0.0 --pbf data-pipeline/data/raw/extract.osm.pbf --tiles data-pipeline/data/vietnam.pmtiles --poi data-pipeline/data/vietnam_poi.db --jar data-pipeline/data/graphhopper.jar --output-dir data-pipeline/output/provinces --release-url https://github.com/NhatNam15151515/S-Map-V2/releases/download/province-packs-v1.0.0
+```
+
+Thêm `--provinces VN-HU VN-SG` để thử hai tỉnh. Chỉ các tỉnh đã build mới có `base_pack`. Khi phát hành phiên bản mới, thay cả phiên bản và URL tag, tải các ZIP cùng `provinces_manifest.json` lên bản nháp rồi đối chiếu dung lượng và SHA-256 với từng asset trước khi công bố. Không tải thư mục `_work` lên GitHub.
+
+Với GitHub Releases, đặt `PROVINCE_MANIFEST_URL` trong `.env.<flavor>` theo `.env.example`. Với R2, bỏ tham số `--release-url`, tải các gói lên đúng `object_key` và đặt manifest ở `provinces/manifest.json`. Để trống `PROVINCE_MANIFEST_URL` để Android gọi `API_BASE_URL/v1/maps/provinces`.
+
+Vùng đệm mặc định là 4 km. Địa điểm được lọc theo polygon. PMTiles giữ nguyên ô giao với polygon, osmium giữ trọn đường có nút trong vùng cắt. Đồ thị xe máy độc lập theo từng tỉnh. Vùng đệm chỉ giúp đi qua đường sát ranh, chưa hỗ trợ ghép tuyến đường dài qua nhiều tỉnh.

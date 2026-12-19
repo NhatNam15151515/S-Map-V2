@@ -32,7 +32,11 @@ import okhttp3.OkHttpClient
 class MapsManifestClientFactory(
     private val client: OkHttpClient
 ) {
-    fun create(baseUrl: String): MapsManifestApiClient = OkHttpMapsManifestApiClient(baseUrl, client)
+    fun create(baseUrl: String, provinceManifestUrl: String = ""): MapsManifestApiClient = OkHttpMapsManifestApiClient(
+        baseUrl,
+        client,
+        provinceManifestUrl
+    )
 }
 
 @Module

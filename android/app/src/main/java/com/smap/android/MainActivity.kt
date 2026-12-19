@@ -35,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.theme.SMapTheme
@@ -157,7 +158,7 @@ internal fun MapTabScreen(
     SideEffect { routes.provinceCode = home.tiles?.province }
     val poiInteraction = MapPoiInteraction(
         origin = simulatedPosition ?: location.location ?: drawing.position,
-        preferredProvinceCode = routes.provinceCode,
+        preferredProvinceCode = home.tiles?.province,
         offlineMapAvailable = pmtilesUri != null,
         requestMap = home.requestMap
     )
@@ -170,7 +171,8 @@ internal fun MapTabScreen(
             onPoiSelected = places::select,
             onViewportChanged = searchViewModel::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
-            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
+            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull()
+                ?: home.tiles?.initialFocus(location.location).takeUnless { drawing.active || routePreview.visible },
             sketch = drawing.markers,
             navigationPosition = simulatedPosition ?: drawing.position,
             simulated = simulatedPosition != null,
@@ -289,23 +291,38 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     }
 }
 
-internal data class InstalledTiles(val province: String, val uri: String)
+internal data class InstalledTiles(val province: String, val uri: String, val coverage: ProvinceCoverage?) {
+    fun initialFocus(location: GeoPoint?): GeoPoint? {
+        if (coverage == null || (location != null && coverage.bounds.contains(location))) return null
+        return coverage.center
+    }
+}
 
-private fun findInstalledTiles(context: android.content.Context): InstalledTiles? {
+private fun findInstalledTiles(context: android.content.Context, preferred: String? = null): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
     return layout.listInstalledProvinceCodes()
-        .sorted()
-        .firstOrNull { layout.tilesFile(it).isFile }
-        ?.let { InstalledTiles(it, Uri.fromFile(layout.tilesFile(it)).toString()) }
+        .filter { layout.tilesFile(it).isFile }
+        .maxWithOrNull(compareBy<String> { it == preferred }.thenBy { layout.tilesFile(it).lastModified() })
+        ?.let {
+            val file = layout.tilesFile(it)
+            InstalledTiles(it, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
+        }
 }
 
 @Composable
-internal fun rememberInstalledTiles(context: android.content.Context, currentRoute: String?): InstalledTiles? {
+internal fun rememberInstalledTiles(
+    context: android.content.Context,
+    currentRoute: String?,
+    preferred: String?,
+    installed: Set<String>
+): InstalledTiles? {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var tiles by remember(context.filesDir, currentRoute) { mutableStateOf(findInstalledTiles(context)) }
-    DisposableEffect(lifecycleOwner, context.filesDir, currentRoute) {
+    var tiles by remember(context.filesDir, currentRoute, preferred, installed) {
+        mutableStateOf(findInstalledTiles(context, preferred))
+    }
+    DisposableEffect(lifecycleOwner, context.filesDir, currentRoute, preferred, installed) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context)
+            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context, preferred)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

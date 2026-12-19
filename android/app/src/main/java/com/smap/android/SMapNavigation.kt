@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +76,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
-    val tiles = rememberInstalledTiles(activity, currentRoute)
+    val tiles = activeMap(activity, currentRoute, provinceMap, places, navController)
     val haze = remember { HazeState() }
     val backdrop = haze.takeIf { currentRoute == AppRoute.HOME && tiles != null }
     var showSearch by rememberSaveable { mutableStateOf(false) }
@@ -125,6 +126,27 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         )
     }
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
+}
+
+@Composable
+private fun activeMap(
+    activity: Activity,
+    currentRoute: String?,
+    provinceMap: ProvinceMapViewModel,
+    places: PoiContributionViewModel,
+    navController: NavHostController
+): InstalledTiles? {
+    val gate by provinceMap.mapGate.collectAsState()
+    var preferred by rememberSaveable { mutableStateOf<String?>(null) }
+    val tiles = rememberInstalledTiles(activity, currentRoute, preferred, gate.installedProvinceCodes)
+    LaunchedEffect(provinceMap) {
+        provinceMap.openProvince.collect { code ->
+            preferred = code
+            places.select(null)
+            navController.selectTab(AppRoute.HOME)
+        }
+    }
+    return tiles
 }
 
 @Composable
@@ -256,7 +278,7 @@ private fun SMapNavHost(
             )
         }
         composable(AppRoute.MAP_DOWNLOADS) {
-            OfflineMapDownloadScreen(provinceMap, BuildConfig.API_BASE_URL) { navController.popBackStack() }
+            OfflineMapDownloadScreen(provinceMap) { navController.popBackStack() }
         }
     }
 }

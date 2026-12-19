@@ -61,11 +61,15 @@ private fun ProvincePackSummary(province: ProvinceBoundary, pack: RemoteProvince
 @Composable
 private fun ProvinceDownloadControls(code: String, state: ProvinceMapState, model: ProvinceMapViewModel) {
     val available = state.manifest[code]?.basePack != null
+    val canDownload = available && state.downloadingCode == null
     if (state.downloadingCode == code && state.downloadPhase != ProvinceDownloadPhase.ERROR) {
         DownloadProgressControls(code, state, model)
     } else if (code in state.installed) {
+        Button(onClick = { model.open(code) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.province_open))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-            Button(onClick = { model.download(code) }, enabled = available) {
+            TextButton(onClick = { model.download(code) }, enabled = canDownload) {
                 Text(stringResource(R.string.province_update))
             }
             TextButton(onClick = { model.remove(code) }) {
@@ -81,7 +85,7 @@ private fun ProvinceDownloadControls(code: String, state: ProvinceMapState, mode
             )
         }
         Button(
-            enabled = available,
+            enabled = canDownload,
             onClick = { model.download(code) },
             modifier = Modifier.fillMaxWidth()
         ) {

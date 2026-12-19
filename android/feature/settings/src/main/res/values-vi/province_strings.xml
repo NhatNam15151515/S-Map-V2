@@ -8,6 +8,7 @@
     <string name="province_pack_sizes">Gói nền %1$s · Lớp phủ %2$s</string>
     <string name="province_download_progress">Đang tải %1$d%%</string>
     <string name="province_download">Tải tỉnh này</string>
+    <string name="province_open">Mở bản đồ</string>
     <string name="province_update">Cập nhật gói</string>
     <string name="province_delete">Xóa dữ liệu tỉnh</string>
     <string name="province_pause">Tạm dừng</string>

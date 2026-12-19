@@ -8,6 +8,7 @@
     <string name="province_pack_sizes">Base %1$s · Overlay %2$s</string>
     <string name="province_download_progress">Downloading %1$d%%</string>
     <string name="province_download">Download this province</string>
+    <string name="province_open">Open map</string>
     <string name="province_update">Update packs</string>
     <string name="province_delete">Delete offline data</string>
     <string name="province_pause">Pause</string>

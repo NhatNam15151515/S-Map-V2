@@ -44,7 +44,8 @@ interface MapsManifestApiClient {
  */
 class OkHttpMapsManifestApiClient(
     private val baseUrl: String,
-    private val client: OkHttpClient = OkHttpClient()
+    private val client: OkHttpClient = OkHttpClient(),
+    private val provinceManifestUrl: String = ""
 ) : MapsManifestApiClient {
     override suspend fun fetchNationalManifest(): RemoteNationalManifest {
         val json = getJson(ROUTE_MANIFEST)
@@ -57,18 +58,22 @@ class OkHttpMapsManifestApiClient(
     }
 
     override suspend fun fetchProvincesManifest(): List<RemoteProvincePack> {
-        val json = getJson(ROUTE_PROVINCES)
-        val arr = json.optJSONArray("provinces") ?: JSONArray()
+        val json = getJson(ROUTE_PROVINCES, provinceManifestUrl)
+        val arr = json.getJSONArray("provinces")
         return List(arr.length()) { idx -> parseProvince(arr.getJSONObject(idx)) }
     }
 
     override suspend fun fetchProvinceByCode(code: String): RemoteProvincePack {
+        if (provinceManifestUrl.isNotBlank()) {
+            return fetchProvincesManifest().firstOrNull { it.code.equals(code.trim(), ignoreCase = true) }
+                ?: throw IOException("Unknown province code")
+        }
         val json = getJson("$ROUTE_PROVINCES/${code.trim()}")
         return parseProvince(json)
     }
 
-    private suspend fun getJson(path: String): JSONObject = withContext(Dispatchers.IO) {
-        val url = "${baseUrl.trimEnd('/')}$path"
+    private suspend fun getJson(path: String, directUrl: String = ""): JSONObject = withContext(Dispatchers.IO) {
+        val url = directUrl.trim().ifEmpty { "${baseUrl.trimEnd('/')}$path" }
         val req = Request.Builder().url(url).get().build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
