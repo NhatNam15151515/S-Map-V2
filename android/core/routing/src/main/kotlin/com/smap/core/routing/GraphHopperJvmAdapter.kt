@@ -7,16 +7,15 @@ import com.graphhopper.ResponsePath
 import com.graphhopper.config.CHProfile
 import com.graphhopper.config.Profile
 import com.graphhopper.jackson.Jackson
-import com.graphhopper.routing.ch.CHPreparationHandler
+import com.graphhopper.routing.WeightingFactory
 import com.graphhopper.routing.ev.MaxSpeed
 import com.graphhopper.routing.ev.RoadEnvironment as GhRoadEnvironment
 import com.graphhopper.routing.ev.VehicleAccess
 import com.graphhopper.routing.ev.VehicleSpeed
 import com.graphhopper.routing.util.AccessFilter
-import com.graphhopper.routing.weighting.FastestWeighting
 import com.graphhopper.routing.weighting.TurnCostProvider
-import com.graphhopper.storage.CHConfig
-import com.graphhopper.storage.RoutingCHGraph
+import com.graphhopper.routing.weighting.custom.CustomWeighting
+import com.graphhopper.routing.weighting.custom.MopedWeighting
 import com.graphhopper.util.CustomModel
 import com.graphhopper.util.Instruction
 import com.graphhopper.util.Parameters
@@ -29,8 +28,7 @@ import kotlin.math.roundToInt
 
 /**
  * Production GraphHopper 8.0 JVM/Android [GraphHopperAdapter] using Vietnam `moped_vn` CH profile.
- * Automatically falls back to Janino-free reflection loading on Android ART where Janino custom
- * model compilation is unavailable, reusing the precomputed CH shortcuts in the graph files.
+ * Uses the same build-time GraphHopper model on ART and the JVM.
  */
 class GraphHopperJvmAdapter : GraphHopperAdapter {
     private var hopper: GraphHopper? = null
@@ -41,8 +39,8 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
             "GraphHopper directory does not exist: ${graphDirectory.absolutePath}"
         }
         val config = buildConfig(graphDirectory)
-        val instance = GraphHopper().init(config)
-        val loaded = loadWithAndroidReflectionFallback(instance)
+        val instance = OfflineGraphHopper().init(config)
+        val loaded = instance.load()
         if (!loaded) {
             runCatching { instance.close() }
             error("GraphHopper failed to load graph at ${graphDirectory.absolutePath}")
@@ -107,13 +105,14 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
         hopper = null
     }
 
-    private fun buildConfig(graphDirectory: File): GraphHopperConfig = GraphHopperConfig().apply {
+    internal fun buildConfig(graphDirectory: File): GraphHopperConfig = GraphHopperConfig().apply {
         putObject(CONFIG_DATAACCESS, STORAGE_MMAP)
         putObject(CONFIG_GRAPH_LOCATION, graphDirectory.absolutePath)
         putObject(CONFIG_DATAREADER_FILE, "")
         putObject(CONFIG_IGNORED_HIGHWAYS, "")
         putObject(CONFIG_ENCODED_VALUES, ENCODED_VALUES)
-        val customModel = Jackson.newObjectMapper().readValue(MOPED_VN_CUSTOM_MODEL_JSON, CustomModel::class.java)
+        val stream = GraphHopperJvmAdapter::class.java.getResourceAsStream("/custom_model_moped.json")
+        val customModel = checkNotNull(stream).use { Jackson.newObjectMapper().readValue(it, CustomModel::class.java) }
         setProfiles(
             listOf(
                 Profile(PROFILE_MOPED_VN)
@@ -125,49 +124,24 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
         setCHProfiles(listOf(CHProfile(PROFILE_MOPED_VN)))
     }
 
-    private fun loadWithAndroidReflectionFallback(instance: GraphHopper): Boolean = try {
-        instance.load()
-    } catch (e: IllegalArgumentException) {
-        val msg = e.message.orEmpty()
-        if (msg.contains(JANINO_CLASS_ERROR) || msg.contains(JANINO_COMPILE_ERROR)) {
-            loadGraphViaReflection(instance)
-        } else {
-            runCatching { instance.close() }
-            throw e
+    private class OfflineGraphHopper : GraphHopper() {
+        override fun createWeightingFactory(): WeightingFactory = WeightingFactory { profile, _, _ ->
+            require(profile.name == PROFILE_MOPED_VN)
+            val model = checkNotNull(profile.customModel)
+            val access = encodingManager.getBooleanEncodedValue(VehicleAccess.key(BASE_VEHICLE))
+            val speed = encodingManager.getDecimalEncodedValue(VehicleSpeed.key(BASE_VEHICLE))
+            val helper = MopedWeighting().apply { init(encodingManager, speed, null, emptyMap()) }
+            val parameters = CustomWeighting.Parameters(
+                helper::getSpeed,
+                helper::getPriority,
+                helper.maxSpeed,
+                helper.maxPriority,
+                model.distanceInfluence,
+                model.headingPenalty ?: Parameters.Routing.DEFAULT_HEADING_PENALTY
+            )
+            CustomWeighting(access, speed, TurnCostProvider.NO_TURN_COST_PROVIDER, parameters)
         }
     }
-
-    private fun loadGraphViaReflection(instance: GraphHopper): Boolean = runCatching {
-        GraphHopper::class.java.getDeclaredMethod("initLocationIndex").apply {
-            isAccessible = true
-            invoke(instance)
-        }
-        val baseGraph = checkNotNull(instance.baseGraph) { "GraphHopper baseGraph is null" }
-        val encodingManager = instance.encodingManager
-        val vehicleSpeed = encodingManager.getDecimalEncodedValue(VehicleSpeed.key(BASE_VEHICLE))
-        val vehicleAccess = encodingManager.getBooleanEncodedValue(VehicleAccess.key(BASE_VEHICLE))
-        val fastestWeighting = FastestWeighting(vehicleAccess, vehicleSpeed, TurnCostProvider.NO_TURN_COST_PROVIDER)
-        val chConfig = CHConfig.nodeBased(PROFILE_MOPED_VN, fastestWeighting)
-
-        val chHandlerField = GraphHopper::class.java.getDeclaredField("chPreparationHandler").apply {
-            isAccessible = true
-        }
-        val chHandler = chHandlerField.get(instance) as CHPreparationHandler
-        val existingChGraphs = chHandler.load(baseGraph.baseGraph, listOf(chConfig))
-        val chGraphsMap = LinkedHashMap<String, RoutingCHGraph>(existingChGraphs)
-        GraphHopper::class.java.getDeclaredField("chGraphs").apply {
-            isAccessible = true
-            set(instance, chGraphsMap)
-        }
-
-        val directory = baseGraph.directory
-        runCatching { directory.javaClass.getMethod("loadMMap").invoke(directory) }
-        GraphHopper::class.java.getDeclaredMethod("setFullyLoaded").apply {
-            isAccessible = true
-            invoke(instance)
-        }
-        true
-    }.getOrDefault(false)
 
     private fun resolveProfileName(engine: GraphHopper, requested: VehicleProfile): String {
         val available = engine.profiles.map { it.name }
@@ -189,43 +163,7 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
         private const val CONFIG_IGNORED_HIGHWAYS = "import.osm.ignored_highways"
         private const val CONFIG_ENCODED_VALUES = "graph.encoded_values"
         private const val ENCODED_VALUES = "road_class,road_environment,road_access,max_speed"
-        private const val JANINO_CLASS_ERROR = "can't load this type of class file"
-        private const val JANINO_COMPILE_ERROR = "Cannot compile expression"
         private const val MIN_WAYPOINTS = 2
-
-        private val MOPED_VN_CUSTOM_MODEL_JSON = """
-            {
-              "priority": [
-                {
-                  "if": "road_class == MOTORWAY || road_class == STEPS || road_class == FOOTWAY || road_class == PEDESTRIAN || road_class == CYCLEWAY",
-                  "multiply_by": 0.0
-                },
-                { "else_if": "road_class == TRUNK && max_speed > 60", "multiply_by": 0.0 },
-                { "else_if": "road_class == TRUNK", "multiply_by": 0.35 },
-                { "else_if": "road_class == PRIMARY", "multiply_by": 0.65 },
-                { "else_if": "road_class == SECONDARY", "multiply_by": 0.85 },
-                { "else_if": "road_class == TERTIARY || road_class == RESIDENTIAL", "multiply_by": 1.0 },
-                { "else_if": "road_class == LIVING_STREET || road_class == SERVICE", "multiply_by": 0.95 },
-                { "else_if": "road_class == UNCLASSIFIED", "multiply_by": 0.7 },
-                { "else_if": "road_class == TRACK", "multiply_by": 0.35 },
-                { "if": "road_access == PRIVATE || road_access == NO", "multiply_by": 0.0 },
-                { "if": "road_access == DESTINATION || road_access == DELIVERY", "multiply_by": 0.1 },
-                { "if": "road_environment == FERRY", "multiply_by": 0.0 },
-                { "if": "road_environment == TUNNEL", "multiply_by": 0.2 }
-              ],
-              "speed": [
-                { "if": "road_class == TRUNK", "limit_to": 40 },
-                { "else_if": "road_class == PRIMARY", "limit_to": 45 },
-                { "else_if": "road_class == SECONDARY", "limit_to": 42 },
-                { "else_if": "road_class == TERTIARY", "limit_to": 38 },
-                { "else_if": "road_class == RESIDENTIAL", "limit_to": 32 },
-                { "else_if": "road_class == LIVING_STREET || road_class == SERVICE", "limit_to": 22 },
-                { "else_if": "road_class == UNCLASSIFIED", "limit_to": 28 },
-                { "else_if": "road_class == TRACK", "limit_to": 18 }
-              ],
-              "distance_influence": 40
-            }
-        """.trimIndent()
     }
 }
 

@@ -29,10 +29,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
@@ -40,6 +45,7 @@ import dev.chrisbanes.haze.hazeEffect
 
 enum class LiquidGlassTone {
     Surface,
+    Sheet,
     MapOverlay
 }
 
@@ -55,9 +61,13 @@ fun LiquidGlassSurface(
     val colors = SMapTheme.colors
     val glass = SMapTheme.glass
     val blurEnabled = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isCameraMovingFast
-    val tint = if (blurEnabled) glass.surfaceTintAlpha else glass.fallbackTintAlpha
+    val tint = when {
+        tone == LiquidGlassTone.Sheet -> glass.sheetTintAlpha
+        blurEnabled -> glass.surfaceTintAlpha
+        else -> glass.fallbackTintAlpha
+    }
     val fill = when (tone) {
-        LiquidGlassTone.Surface -> colors.glassSurface
+        LiquidGlassTone.Surface, LiquidGlassTone.Sheet -> colors.glassSurface
         LiquidGlassTone.MapOverlay -> colors.glassFallback
     }
     val rim = Brush.linearGradient(
@@ -86,7 +96,17 @@ fun LiquidGlassSurface(
     Box(modifier = modifier) {
         Box(
             Modifier.matchParentSize()
+                .drawWithCache {
+                    val edge = shape.createOutline(size, layoutDirection, this)
+                    val outline = Path().apply { addOutline(edge) }
+                    onDrawWithContent {
+                        clipPath(outline, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                    }
+                }
                 .shadow(SMapTheme.spacing.glassElevation, shape, clip = false)
+        )
+        Box(
+            Modifier.matchParentSize()
                 .clip(shape)
                 .then(hazeModifier)
                 .background(sheen, shape)
@@ -172,7 +192,7 @@ fun LiquidGlassBottomSheet(
             ),
             hazeState = hazeState,
             shape = SMapTheme.radius.sheet,
-            tone = LiquidGlassTone.MapOverlay
+            tone = LiquidGlassTone.Sheet
         ) {
             Column(
                 modifier = Modifier

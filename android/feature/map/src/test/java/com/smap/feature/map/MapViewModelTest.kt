@@ -16,6 +16,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MapViewModelTest {
+    @Test
+    fun recenterUsesStreetZoomAndPreservesCloserZoom() {
+        assertEquals(STREET, followZoom(COUNTRY), 0.0)
+        assertEquals(CLOSE_UP, followZoom(CLOSE_UP), 0.0)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `location updates populate map location and heading`() = runTest {
@@ -56,6 +62,9 @@ class MapViewModelTest {
     }
 
     private companion object {
+        const val COUNTRY = 5.6
+        const val STREET = 16.0
+        const val CLOSE_UP = 18.0
         const val TEST_LATITUDE = 10.0
         const val TEST_LONGITUDE = 106.0
         const val TEST_SPEED_MPS = 2.0

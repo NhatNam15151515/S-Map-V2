@@ -119,7 +119,7 @@ class RouteDrawingViewModel @Inject constructor(
             active = true,
             points = points,
             current = current,
-            line = points,
+            line = emptyList(),
             calculating = points.size >= 2
         )
         if (points.size < 2) return
@@ -138,7 +138,7 @@ class RouteDrawingViewModel @Inject constructor(
                         points
                     } else {
                         points.map {
-                            manager.snapToRoad(it)?.snappedPoint ?: it
+                            manager.snapToRoad(it, province)?.snappedPoint ?: it
                         }
                     }
                     primary to snapped
@@ -147,7 +147,7 @@ class RouteDrawingViewModel @Inject constructor(
                 calculated = route
                 state.update {
                     it.copy(
-                        line = route?.polyline ?: points,
+                        line = route?.polyline.orEmpty(),
                         markers = markers,
                         calculating = false,
                         routable = route != null

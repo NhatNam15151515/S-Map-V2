@@ -3,16 +3,22 @@ package com.smap.android
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
+import com.smap.feature.search.MapResultsSheet
 import com.smap.feature.search.SearchLauncherBar
 import com.smap.feature.search.SearchScreen
 import com.smap.feature.search.SearchScreenActions
 import com.smap.feature.search.SearchUiState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +56,70 @@ class MapOverlayTest {
         compose.onNodeWithText(activity.getString(R.string.offline_notice_download)).performClick()
         title.assertDoesNotExist()
         compose.runOnIdle { assertTrue(downloadsOpened) }
+    }
+
+    @Test
+    fun imeSearchClosesInputAndSubmitsTheTrimmedQuery() {
+        val visible = mutableStateOf(true)
+        var submitted = ""
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    if (visible.value) {
+                        SearchScreen(
+                            SearchUiState(query = "  Hue  "),
+                            SearchScreenActions(
+                                onQueryChanged = {},
+                                onSearchQuery = {},
+                                onResultSelected = {},
+                                onRecentSelected = {},
+                                onClearRecent = {},
+                                onBack = {},
+                                onStartVoiceSearch = {},
+                                onStopVoiceSearch = {},
+                                onRetryVoiceSearch = {},
+                                onDismissVoiceSearch = {},
+                                onSubmit = {
+                                    submitted = it
+                                    visible.value = false
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("Hue", submitted) }
+    }
+
+    @Test
+    fun mapResultsListSelectsTheTappedPlaceAndCanBeDismissed() {
+        val visible = mutableStateOf(true)
+        val activity = compose.activity
+        val poi = PoiItem("market", "Market", "market", GeoPoint(0.0, 0.0))
+        var selection: PoiItem? = null
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    if (visible.value) {
+                        MapResultsSheet(
+                            SearchUiState(mapQuery = "market", viewportResults = listOf(poi)),
+                            onSelected = { selection = it },
+                            onDismiss = { visible.value = false }
+                        )
+                    }
+                }
+            }
+        }
+        val row = compose.onNodeWithText(poi.name)
+        row.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(poi, selection) }
+        val close = activity.getString(com.smap.feature.search.R.string.search_close_results)
+        compose.onNodeWithContentDescription(close).performClick()
+        row.assertDoesNotExist()
     }
 
     @Test

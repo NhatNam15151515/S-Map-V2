@@ -43,6 +43,8 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val poiPin = Color(0xFFDB3028)
+    val locationDot = Color(0xFF186BEE)
     val routeLineLight = RouteLinePalette(
         casing = Color(0xE6FFFFFF),
         main = Color(0xFF2F6FEB),

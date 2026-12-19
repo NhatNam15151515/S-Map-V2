@@ -5,6 +5,7 @@ package com.smap.android
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import com.smap.feature.map.MapViewModel
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.routing.RoutePreviewViewModel
+import com.smap.feature.search.MapResultsSheet
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
@@ -148,31 +150,29 @@ internal fun MapTabScreen(
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
-    val searchViewModel: SearchViewModel = hiltViewModel()
-    val searchUiState by searchViewModel.uiState.collectAsState()
+    val searchUiState by home.search.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
     LaunchedEffect(placeState.saved) {
-        if (placeState.saved != null) searchViewModel.searchThisArea(selectedCategory)
+        if (placeState.saved != null) home.search.searchThisArea(selectedCategory)
     }
     val pmtilesUri = home.tiles?.uri
+    val canSearch = !drawing.active && !drawing.navigating && !routePreview.visible
+    val showResults = searchUiState.showingMapResults && canSearch
+    val selectPoi: (PoiItem) -> Unit = { home.selectResult(places, it) }
     SideEffect { routes.provinceCode = home.tiles?.province }
-    val poiInteraction = MapPoiInteraction(
-        origin = simulatedPosition ?: location.location ?: drawing.position,
-        preferredProvinceCode = home.tiles?.province,
-        offlineMapAvailable = pmtilesUri != null,
-        requestMap = home.requestMap
-    )
+    val poiInteraction = home.interaction(simulatedPosition ?: location.location ?: drawing.position)
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected ?: placeState.saved
         MapRoute(
             pmtilesUri = pmtilesUri,
             onAddPlace = { if (pmtilesUri == null) home.requestMap() else places.create(it) },
             hazeState = home.backdrop,
-            onPoiSelected = places::select,
-            onViewportChanged = searchViewModel::onViewportChanged,
+            onPoiSelected = selectPoi,
+            fitSearchResults = showResults && searchUiState.fitResults,
+            onViewportChanged = home.search::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
-            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull()
-                ?: home.tiles?.initialFocus(location.location).takeUnless { drawing.active || routePreview.visible },
+            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
+            initialCenter = home.tiles?.initialFocus(location.location),
             sketch = drawing.markers,
             navigationPosition = simulatedPosition ?: drawing.position,
             simulated = simulatedPosition != null,
@@ -188,14 +188,37 @@ internal fun MapTabScreen(
             viewModel = mapModel
         )
         PoiContributionOverlay(places, location.location, routePreviewModel, routes, poiInteraction)
-        Box(Modifier.fillMaxSize().padding(bottom = home.bottomPadding)) {
-            DrawingControls(routes, center, pmtilesUri != null, onMapRequired = home.requestMap)
-            NavigationOverlay(routes, mapModel, drawing.navigation)
-        }
+        MapBottomControls(home, routes, center, showResults, selectPoi)
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
-        if (!drawing.active) {
-            MapSearchControls(home, searchViewModel, selectedCategory) { selectedCategory = it }
+        if (canSearch) {
+            MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
         }
+    }
+}
+
+@Composable
+private fun MapBottomControls(
+    home: HomeMapUi,
+    routes: RouteDrawingViewModel,
+    center: GeoPoint?,
+    showResults: Boolean,
+    selectPoi: (PoiItem) -> Unit
+) {
+    val drawing by routes.ui.collectAsState()
+    Box(Modifier.fillMaxSize().padding(bottom = home.bottomPadding)) {
+        if (showResults) {
+            val state by home.search.uiState.collectAsState()
+            BackHandler { home.search.dismissMapResults() }
+            MapResultsSheet(
+                state,
+                onSelected = selectPoi,
+                onDismiss = home.search::dismissMapResults,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        } else {
+            DrawingControls(routes, center, home.tiles != null, onMapRequired = home.requestMap)
+        }
+        NavigationOverlay(routes, hiltViewModel(), drawing.navigation)
     }
 }
 
@@ -234,7 +257,7 @@ private fun PoiContributionOverlay(
     )
 }
 
-private data class MapPoiInteraction(
+internal data class MapPoiInteraction(
     val origin: GeoPoint?,
     val preferredProvinceCode: String?,
     val offlineMapAvailable: Boolean,
@@ -246,8 +269,16 @@ internal data class HomeMapUi(
     val backdrop: HazeState?,
     val bottomPadding: Dp,
     val openSearch: () -> Unit,
+    val search: SearchViewModel,
     val requestMap: () -> Unit
-)
+) {
+    fun interaction(origin: GeoPoint?) = MapPoiInteraction(origin, tiles?.province, tiles != null, requestMap)
+
+    fun selectResult(places: PoiContributionViewModel, poi: PoiItem) {
+        search.dismissMapResults()
+        places.select(poi)
+    }
+}
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
@@ -272,7 +303,9 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
                 .padding(horizontal = SMapTheme.spacing.md)
         )
         SearchCategoryChips(
-            selectedCategory = selectedCategory,
+            selectedCategory = selectedCategory.takeIf {
+                searchUiState.showingMapResults && searchUiState.mapQuery == null
+            } ?: SearchCategoryId.ALL,
             onCategorySelected = {
                 if (home.tiles == null) {
                     home.requestMap()
@@ -285,7 +318,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
         SearchThisAreaButton(
             isVisible = home.tiles != null && searchUiState.shouldShowSearchThisArea,
             isLoading = searchUiState.isViewportSearchLoading,
-            onClick = { searchViewModel.searchThisArea(selectedCategory) },
+            onClick = { searchViewModel.searchThisArea(selectedCategory, repeatQuery = true) },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
     }

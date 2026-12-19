@@ -12,6 +12,10 @@ data class SearchUiState(
     val recentSearches: List<String> = emptyList(),
     val voiceSearch: VoiceSearchUiState = VoiceSearchUiState(),
     val viewportResults: List<PoiItem> = emptyList(),
+    val mapQuery: String? = null,
+    val showingMapResults: Boolean = false,
+    val mapError: Boolean = false,
+    val fitResults: Boolean = false,
     val isViewportSearchLoading: Boolean = false,
     val shouldShowSearchThisArea: Boolean = false
 )
