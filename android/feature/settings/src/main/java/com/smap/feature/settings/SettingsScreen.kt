@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassSurface
@@ -25,6 +26,7 @@ import com.smap.core.designsystem.theme.SMapTheme
 
 @Composable
 fun SettingsScreen(model: SettingsViewModel, activity: Activity, url: String, clientId: String) {
+    val provinceMap: ProvinceMapViewModel = hiltViewModel()
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
     LaunchedEffect(model) { model.refreshPacks() }
@@ -34,6 +36,7 @@ fun SettingsScreen(model: SettingsViewModel, activity: Activity, url: String, cl
     ) {
         item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }
         item { AccountCard(model, activity, url, clientId) }
+        item { ProvinceMapPanel(provinceMap, url) }
         item {
             SettingsCard {
                 Text(stringResource(R.string.offline))

@@ -1,0 +1,17 @@
+<resources>
+    <string name="province_map_title">Tải bản đồ theo tỉnh</string>
+    <string name="province_search_hint">Tìm theo tên tỉnh mới hoặc trước sáp nhập</string>
+    <string name="province_manifest_error">Danh sách gói tải tỉnh hiện chưa khả dụng.</string>
+    <string name="province_pack_unavailable">Thông tin gói bản đồ chưa sẵn sàng.</string>
+    <string name="province_download_error">Tải gói thất bại. Hãy tiếp tục để thử lại.</string>
+    <string name="province_merged_from">Sáp nhập từ: %1$s</string>
+    <string name="province_pack_sizes">Gói nền %1$s · Lớp phủ %2$s</string>
+    <string name="province_download_progress">Đang tải %1$d%%</string>
+    <string name="province_download">Tải tỉnh này</string>
+    <string name="province_update">Cập nhật gói</string>
+    <string name="province_delete">Xóa dữ liệu tỉnh</string>
+    <string name="province_pause">Tạm dừng</string>
+    <string name="province_resume">Tiếp tục</string>
+    <string name="province_size_mb">%1$.1f MB</string>
+    <string name="province_size_unknown">—</string>
+</resources>

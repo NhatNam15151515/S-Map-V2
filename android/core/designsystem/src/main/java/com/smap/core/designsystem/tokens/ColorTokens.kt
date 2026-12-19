@@ -2,6 +2,27 @@ package com.smap.core.designsystem.tokens
 
 import androidx.compose.ui.graphics.Color
 
+data class ProvinceMapPalette(
+    val regionFills: List<Color>,
+    val regionStrokes: List<Color>,
+    val selectedFill: Color,
+    val selectedStroke: Color,
+    val downloadedMarker: Color,
+    val background: Color
+) {
+    fun fill(slot: Int, selected: Boolean): Color = if (selected) {
+        selectedFill
+    } else {
+        regionFills[slot.mod(regionFills.size)]
+    }
+
+    fun stroke(slot: Int, selected: Boolean): Color = if (selected) {
+        selectedStroke
+    } else {
+        regionStrokes[slot.mod(regionStrokes.size)]
+    }
+}
+
 data class SMapColors(
     val content: Color,
     val mutedContent: Color,
@@ -16,6 +37,52 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val provinceMapLight = ProvinceMapPalette(
+        regionFills = listOf(
+            Color(0x444A90E2),
+            Color(0x44E27058),
+            Color(0x44E6B94F),
+            Color(0x4457A773),
+            Color(0x448A6FC2),
+            Color(0x44D66B9D)
+        ),
+        regionStrokes = listOf(
+            Color(0xFF2B66A8),
+            Color(0xFFB84232),
+            Color(0xFF9A721A),
+            Color(0xFF33754D),
+            Color(0xFF62439A),
+            Color(0xFFA23E70)
+        ),
+        selectedFill = Color(0x994A90E2),
+        selectedStroke = Color(0xFF123F78),
+        downloadedMarker = Color(0xFF218838),
+        background = Color(0xFFEAF0F6)
+    )
+
+    val provinceMapDark = ProvinceMapPalette(
+        regionFills = listOf(
+            Color(0x444A90E2),
+            Color(0x44E27058),
+            Color(0x44E6B94F),
+            Color(0x4457A773),
+            Color(0x448A6FC2),
+            Color(0x44D66B9D)
+        ),
+        regionStrokes = listOf(
+            Color(0xFF8ABDF1),
+            Color(0xFFFF9A85),
+            Color(0xFFF1D181),
+            Color(0xFF91D7A9),
+            Color(0xFFC1A6F0),
+            Color(0xFFFFA3C7)
+        ),
+        selectedFill = Color(0xCC397CC0),
+        selectedStroke = Color(0xFFFFFFFF),
+        downloadedMarker = Color(0xFF73D78A),
+        background = Color(0xFF1B2733)
+    )
+
     val light = SMapColors(
         content = Color(0xFF17212B),
         mutedContent = Color(0xFF596775),

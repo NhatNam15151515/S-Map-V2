@@ -1,0 +1,17 @@
+<resources>
+    <string name="province_map_title">Download maps by province</string>
+    <string name="province_search_hint">Search a current or former province name</string>
+    <string name="province_manifest_error">Province download list is unavailable.</string>
+    <string name="province_pack_unavailable">Map package information is not available yet.</string>
+    <string name="province_download_error">Download failed. Resume to try again.</string>
+    <string name="province_merged_from">Merged from: %1$s</string>
+    <string name="province_pack_sizes">Base %1$s · Overlay %2$s</string>
+    <string name="province_download_progress">Downloading %1$d%%</string>
+    <string name="province_download">Download this province</string>
+    <string name="province_update">Update packs</string>
+    <string name="province_delete">Delete offline data</string>
+    <string name="province_pause">Pause</string>
+    <string name="province_resume">Resume</string>
+    <string name="province_size_mb">%1$.1f MB</string>
+    <string name="province_size_unknown">—</string>
+</resources>
