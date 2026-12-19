@@ -51,10 +51,12 @@ class ProvinceMapViewModel @Inject constructor(
     val uiState = state.asStateFlow()
     private var downloadJob: Job? = null
     private var pauseJob: Job? = null
+    private var loadJob: Job? = null
 
-    fun load(apiBaseUrl: String) {
-        if (state.value.boundaries.isNotEmpty()) return
-        viewModelScope.launch {
+    fun load(apiBaseUrl: String, retry: Boolean = false) {
+        if (loadJob?.isActive == true || (!retry && state.value.manifest.isNotEmpty())) return
+        loadJob = viewModelScope.launch {
+            state.update { it.copy(isLoading = true, errorMessage = null) }
             val boundaries = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     loadProvinceBoundaries(context)
@@ -65,17 +67,23 @@ class ProvinceMapViewModel @Inject constructor(
                 }
                 return@launch
             }
-            state.update { it.copy(boundaries = boundaries, isLoading = false) }
+            state.update { it.copy(boundaries = boundaries, installed = installedCodes()) }
             runCatching { manifests.create(apiBaseUrl).fetchProvincesManifest() }
                 .onSuccess { packs ->
                     state.update {
                         it.copy(
                             manifest = packs.associateBy { pack -> pack.mapKey() },
-                            installed = installedCodes()
+                            isLoading = false,
+                            errorMessage = if (packs.isEmpty()) R.string.province_manifest_error else null
                         )
                     }
                 }
-                .onFailure { state.update { it.copy(errorMessage = R.string.province_manifest_error) } }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    state.update { current ->
+                        current.copy(isLoading = false, errorMessage = R.string.province_manifest_error)
+                    }
+                }
         }
     }
 

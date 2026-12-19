@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,11 @@ internal fun ProvinceMapPanel(model: ProvinceMapViewModel, apiBaseUrl: String) {
         }
         state.errorMessage?.let {
             Text(stringResource(it), color = SMapTheme.colors.danger, style = SMapTheme.typography.body)
+            if (it == R.string.province_manifest_error) {
+                TextButton(onClick = { model.load(apiBaseUrl, retry = true) }) {
+                    Text(stringResource(R.string.province_manifest_retry))
+                }
+            }
         }
         if (state.isLoading) {
             CircularProgressIndicator()

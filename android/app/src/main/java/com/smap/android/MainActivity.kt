@@ -2,10 +2,8 @@
 
 package com.smap.android
 
-import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -16,16 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,26 +30,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.designsystem.R as DesignSystemR
-import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.feature.activity.ActivityScreen
-import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.map.MapLibreScreen
@@ -73,12 +53,10 @@ import com.smap.feature.routing.RoutePreviewViewModel
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
-import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchThisAreaButton
 import com.smap.feature.search.SearchViewModel
-import com.smap.feature.settings.SettingsScreen
-import com.smap.feature.settings.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import dev.chrisbanes.haze.HazeState
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -90,131 +68,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private object AppRoute {
-    const val SPLASH = "splash"
-    const val ONBOARDING = "onboarding"
-    const val HOME = "home"
-    const val SEARCH = "search"
-    const val ACTIVITY = "activity"
-    const val SETTINGS = "settings"
-}
-
-private data class BottomTab(
-    val route: String,
-    val titleResource: Int,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val contentDescriptionResource: Int
-)
-
 @Composable
-internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: Boolean) {
-    val navController = rememberNavController()
-    val places: PoiContributionViewModel = hiltViewModel()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in setOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.ACTIVITY, AppRoute.SETTINGS)
-
-    CompletedTripSheet(hiltViewModel())
-    Scaffold(
-        containerColor = SMapTheme.colors.surface,
-        bottomBar = { if (showBottomBar) SMapBottomBar(navController) }
-    ) { paddingValues ->
-        NavHost(
-            navController = navController,
-            startDestination = AppRoute.SPLASH,
-            modifier = Modifier.padding(paddingValues)
-        ) {
-            composable(AppRoute.SPLASH) {
-                SplashScreen(onContinue = { navController.navigate(AppRoute.ONBOARDING) })
-            }
-            composable(AppRoute.ONBOARDING) {
-                OnboardingScreen(
-                    onContinue = {
-                        navController.navigate(AppRoute.HOME) {
-                            popUpTo(AppRoute.SPLASH) { inclusive = true }
-                        }
-                    }
-                )
-            }
-            composable(AppRoute.HOME) {
-                val routes: RouteDrawingViewModel = hiltViewModel()
-                SideEffect { routes.speedAlertsEnabled = alerts }
-                LocationControls(routes) { point ->
-                    MapTabScreen(places, routes, point) { navController.navigate(AppRoute.SEARCH) }
-                }
-            }
-            composable(AppRoute.SEARCH) {
-                SearchRoute(
-                    onResultSelected = { poi ->
-                        places.select(poi)
-                        navController.popBackStack(AppRoute.HOME, inclusive = false)
-                    },
-                    onBack = { navController.popBackStack(AppRoute.HOME, inclusive = false) }
-                )
-            }
-            composable(AppRoute.ACTIVITY) { TripHistoryTab() }
-            composable(AppRoute.SETTINGS) {
-                SettingsScreen(settings, activity, BuildConfig.API_BASE_URL, BuildConfig.GOOGLE_WEB_CLIENT_ID)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SMapBottomBar(navController: NavHostController) {
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = backStackEntry?.destination
-    val tabs = listOf(
-        BottomTab(AppRoute.HOME, DesignSystemR.string.home, Icons.Default.Home, DesignSystemR.string.home),
-        BottomTab(AppRoute.SEARCH, DesignSystemR.string.search, Icons.Default.Search, R.string.tab_search_description),
-        BottomTab(
-            AppRoute.ACTIVITY,
-            DesignSystemR.string.activity,
-            Icons.Default.History,
-            R.string.tab_activity_description
-        ),
-        BottomTab(
-            AppRoute.SETTINGS,
-            DesignSystemR.string.settings,
-            Icons.Default.Settings,
-            R.string.tab_settings_description
-        )
-    )
-
-    LiquidGlassPill(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.xs)
-    ) {
-        NavigationBar(containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-            tabs.forEach { tab ->
-                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.contentDescriptionResource)
-                        )
-                    },
-                    label = {
-                        Text(text = stringResource(tab.titleResource), style = SMapTheme.typography.label)
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SplashScreen(onContinue: () -> Unit) {
+internal fun SplashScreen(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -223,11 +78,9 @@ private fun SplashScreen(onContinue: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.smap_logo),
+            painter = painterResource(R.drawable.smap_logo),
             contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier
-                .size(SPLASH_LOGO_SIZE_DP.dp)
-                .padding(bottom = SMapTheme.spacing.md)
+            modifier = Modifier.size(SMapTheme.spacing.splashLogoSize).padding(bottom = SMapTheme.spacing.md)
         )
         Text(
             text = stringResource(R.string.app_name),
@@ -246,7 +99,7 @@ private fun SplashScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun OnboardingScreen(onContinue: () -> Unit) {
+internal fun OnboardingScreen(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -272,7 +125,7 @@ private fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun TripHistoryTab() {
+internal fun TripHistoryTab() {
     ActivityScreen(hiltViewModel()) { points ->
         val context = LocalContext.current
         val tiles = remember(context) { findInstalledTiles(context)?.uri }
@@ -281,11 +134,11 @@ private fun TripHistoryTab() {
 }
 
 @Composable
-private fun MapTabScreen(
+internal fun MapTabScreen(
     places: PoiContributionViewModel,
     routes: RouteDrawingViewModel,
     simulatedPosition: GeoPoint?,
-    onOpenSearch: () -> Unit
+    home: HomeMapUi
 ) {
     val mapModel: MapViewModel = hiltViewModel()
     val location by mapModel.uiState.collectAsState()
@@ -300,18 +153,20 @@ private fun MapTabScreen(
     LaunchedEffect(placeState.saved) {
         if (placeState.saved != null) searchViewModel.searchThisArea(selectedCategory)
     }
-    val context = LocalContext.current
-    val pmtilesUri = rememberInstalledTiles(context, routes)
+    val pmtilesUri = home.tiles?.uri
+    SideEffect { routes.provinceCode = home.tiles?.province }
     val poiInteraction = MapPoiInteraction(
         origin = simulatedPosition ?: location.location ?: drawing.position,
         preferredProvinceCode = routes.provinceCode,
-        offlineMapAvailable = pmtilesUri != null
+        offlineMapAvailable = pmtilesUri != null,
+        requestMap = home.requestMap
     )
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected ?: placeState.saved
         MapRoute(
             pmtilesUri = pmtilesUri,
-            onAddPlace = places::create,
+            onAddPlace = { if (pmtilesUri == null) home.requestMap() else places.create(it) },
+            hazeState = home.backdrop,
             onPoiSelected = places::select,
             onViewportChanged = searchViewModel::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
@@ -331,11 +186,13 @@ private fun MapTabScreen(
             viewModel = mapModel
         )
         PoiContributionOverlay(places, location.location, routePreviewModel, routes, poiInteraction)
-        DrawingControls(routes, center, pmtilesUri != null)
-        NavigationOverlay(routes, mapModel, drawing.navigation)
+        Box(Modifier.fillMaxSize().padding(bottom = home.bottomPadding)) {
+            DrawingControls(routes, center, pmtilesUri != null, onMapRequired = home.requestMap)
+            NavigationOverlay(routes, mapModel, drawing.navigation)
+        }
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
         if (!drawing.active) {
-            MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
+            MapSearchControls(home, searchViewModel, selectedCategory) { selectedCategory = it }
         }
     }
 }
@@ -348,22 +205,25 @@ private fun PoiContributionOverlay(
     routes: RouteDrawingViewModel,
     interaction: MapPoiInteraction
 ) {
-    val context = LocalContext.current
     PoiContributionRoute(
         viewModel = places,
         location = location,
         onDirections = { poi ->
-            routePreviewModel.requestRoute(
-                origin = interaction.origin,
-                destination = poi.point,
-                destinationName = poi.name,
-                preferredProvinceCode = interaction.preferredProvinceCode
-            )
-            places.select(null)
+            if (interaction.offlineMapAvailable) {
+                routePreviewModel.requestRoute(
+                    origin = interaction.origin,
+                    destination = poi.point,
+                    destinationName = poi.name,
+                    preferredProvinceCode = interaction.preferredProvinceCode
+                )
+                places.select(null)
+            } else {
+                interaction.requestMap()
+            }
         },
         onDrawRoute = { poi ->
             if (!interaction.offlineMapAvailable) {
-                Toast.makeText(context, com.smap.feature.map.R.string.map_download_required, Toast.LENGTH_SHORT).show()
+                interaction.requestMap()
             } else {
                 routes.change(listOf(poi.point), current = null)
                 places.select(null)
@@ -375,12 +235,21 @@ private fun PoiContributionOverlay(
 private data class MapPoiInteraction(
     val origin: GeoPoint?,
     val preferredProvinceCode: String?,
-    val offlineMapAvailable: Boolean
+    val offlineMapAvailable: Boolean,
+    val requestMap: () -> Unit
+)
+
+internal data class HomeMapUi(
+    val tiles: InstalledTiles?,
+    val backdrop: HazeState?,
+    val bottomPadding: Dp,
+    val openSearch: () -> Unit,
+    val requestMap: () -> Unit
 )
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
-    onOpenSearch: () -> Unit,
+    home: HomeMapUi,
     searchViewModel: SearchViewModel,
     selectedCategory: String,
     selectCategory: (String) -> Unit
@@ -394,7 +263,8 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
         SearchLauncherBar(
-            onClick = onOpenSearch,
+            onClick = home.openSearch,
+            hazeState = home.backdrop,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = SMapTheme.spacing.md)
@@ -402,12 +272,16 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
         SearchCategoryChips(
             selectedCategory = selectedCategory,
             onCategorySelected = {
-                selectCategory(it)
-                searchViewModel.searchThisArea(it)
+                if (home.tiles == null) {
+                    home.requestMap()
+                } else {
+                    selectCategory(it)
+                    searchViewModel.searchThisArea(it)
+                }
             }
         )
         SearchThisAreaButton(
-            isVisible = searchUiState.shouldShowSearchThisArea,
+            isVisible = home.tiles != null && searchUiState.shouldShowSearchThisArea,
             isLoading = searchUiState.isViewportSearchLoading,
             onClick = { searchViewModel.searchThisArea(selectedCategory) },
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -415,7 +289,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     }
 }
 
-private data class InstalledTiles(val province: String, val uri: String)
+internal data class InstalledTiles(val province: String, val uri: String)
 
 private fun findInstalledTiles(context: android.content.Context): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
@@ -426,18 +300,15 @@ private fun findInstalledTiles(context: android.content.Context): InstalledTiles
 }
 
 @Composable
-private fun rememberInstalledTiles(context: android.content.Context, routes: RouteDrawingViewModel): String? {
+internal fun rememberInstalledTiles(context: android.content.Context, currentRoute: String?): InstalledTiles? {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var tiles by remember(context.filesDir) { mutableStateOf(findInstalledTiles(context)) }
-    LaunchedEffect(tiles, routes) { routes.provinceCode = tiles?.province }
-    DisposableEffect(lifecycleOwner, context.filesDir) {
+    var tiles by remember(context.filesDir, currentRoute) { mutableStateOf(findInstalledTiles(context)) }
+    DisposableEffect(lifecycleOwner, context.filesDir, currentRoute) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    return tiles?.uri
+    return tiles
 }
-
-private const val SPLASH_LOGO_SIZE_DP = 112
