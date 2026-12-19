@@ -1,33 +1,43 @@
 ---
 name: liquid-glass-compose
-description: Quy chuẩn thiết kế và triển khai Liquid Glass UI trên Jetpack Compose cho S-Map V2, đảm bảo độ tương phản cao trên nền bản đồ MapLibre 60fps và tuân thủ 100% Zero-Hardcode.
+description: Quy chuẩn thiết kế và triển khai Liquid Glass UI trên Jetpack Compose cho S-Map V2, lấy cảm hứng từ segmented control trong ảnh tham chiếu; ưu tiên khúc xạ/viền sáng, trạng thái chọn sáng rõ, tương phản tốt và hiệu năng MapLibre.
 ---
 
-# Liquid Glass Design System Skill (Jetpack Compose)
+# Liquid Glass UI — S-Map V2
 
-## 1. Bản chất thẩm mỹ Liquid Glass
-Hiệu ứng **Liquid Glass** (kính lỏng pha lê) không phải là làm mờ đục phẳng thông thường, mà gồm **4 lớp cấu thành đồng bộ**:
-1. **Backdrop Blur (Khúc xạ nền):** Làm mờ nội dung bản đồ / ảnh phía sau qua **Haze (`dev.chrisbanes.haze`)** hoặc `RenderEffect.createBlurEffect` trên Android 12+ (API 31+).
-2. **Adaptive Frosted Tint:** Lớp phủ bán trong suốt tinh chỉnh theo `Light` / `Dark` / `MapOverlay` để chữ & icon luôn đạt chuẩn tương phản WCAG AA (>= 4.5:1) bất kể phía dưới là nền đường trắng, công viên xanh hay bản đồ tối.
-3. **Specular Rim Border (Viền ánh sáng khúc xạ):** Stroke `1.dp` dùng `Brush.linearGradient` sáng ở góc trên-trái (highlight) → mờ dần sang cạnh dưới-phải, tạo chiều sâu thủy tinh nổi khối.
-4. **Soft Ambient Shadow:** Đổ bóng mềm để tách cụm HUD / Search Bar / Bottom Pill khỏi mặt bản đồ mà không gây nặng nề.
+Thiết kế Liquid Glass theo hình tham chiếu: một bề mặt capsule bán trong suốt, các lựa chọn cùng nằm trong capsule và lựa chọn hiện tại nổi bật bằng lớp kính sáng hơn, viền khúc xạ mảnh. Cảm giác phải trong, nhẹ và phẳng; không biến lựa chọn thành một nút đặc, tối hoặc lồi.
 
----
+Tham khảo ý tưởng và giới hạn kỹ thuật: [Liquid Glass on the Web](https://blog.master.dev/liquid-glass-on-the-web/). Bài viết minh họa blur, refraction/displacement, highlights và các biến thể khác nhau; không đồng nhất Liquid Glass với `backdrop blur` đơn thuần. Các kỹ thuật SVG displacement trên web không tự động áp dụng được cho Compose. Chỉ triển khai hiệu ứng mà Android stack hiện có hỗ trợ ổn định; không quảng bá tint/blur thành refraction thực.
 
-## 2. Bảo vệ 60fps cho MapLibre Native (CỰC KỲ QUAN TRỌNG)
-Bản đồ MapLibre render liên tục ở 60fps. Nếu lạm dụng real-time backdrop blur lên quá nhiều node cùng lúc sẽ gây rớt frame trên máy Android tầm trung:
-- **Quy tắc số 1:** Chỉ áp dụng real-time Haze blur cho các bề mặt nổi chính (`SearchBar`, `TurnBanner`, `BottomEtaPill`, `PoiQuickCard`, `Speedometer`, `BottomNavBar`).
-- **Quy tắc số 2 (Auto-Fallback):**
-  - Trên Android < 12 (API < 31) hoặc khi `isCameraMovingFast == true` (tùy chọn giảm tải): tự động hạ `blurEnabled = false` và chuyển sang `fallbackSurfaceAlpha` cao hơn một chút (frosted translucent) để giữ **60fps ổn định 100%**.
-- **Quy tắc số 3:** Không lồng `LiquidGlassSurface` bên trong một `LiquidGlassSurface` khác (tránh double-blur pass).
+## Ngôn ngữ thị giác
 
----
+- **Bề mặt nền:** Dùng tint kính trong suốt, cho phép màu/nội dung nền dịu nhẹ xuyên qua. Nếu đặt trên bản đồ, bảo đảm nội dung và chữ vẫn đọc được ở cả vùng sáng lẫn tối.
+- **Lựa chọn đang hoạt động:** Tạo một lớp fill đồng đều, sáng hơn hoặc tách biệt vừa đủ với capsule nền; thêm viền specular mảnh, dịu. Có thể dùng chuyển sắc nhẹ trên viền, không dùng radial gradient sáng tập trung giữa nút.
+- **Trạng thái chưa chọn:** Không vẽ viền riêng quanh từng lựa chọn. Giữ nền trong suốt; phân biệt bằng nội dung, khoảng cách và semantics.
+- **Độ nổi:** Không thêm shadow/inner shadow hoặc scale lớn riêng cho lựa chọn khiến nó trông phồng/lồi. Shadow mềm chỉ dành cho bề mặt nổi tổng thể khi cần tách khỏi bản đồ.
+- **Độ trong:** Không phủ màu đục hoặc xám đen nặng lên selection. Điều chỉnh alpha và màu theo Light/Dark/MapOverlay qua token; không hardcode màu trong feature.
+- **Padding và hình dạng:** Nút dạng pill có padding ngang/dọc cân đối quanh icon và label. Nhóm segmented dùng cùng chiều cao; khi thiết kế yêu cầu các segment cân nhau, chia đều chiều rộng thay vì để segment được chọn lớn hơn theo label. Giữ bo góc nhất quán với token.
+- **Motion:** Nếu có animation đổi lựa chọn, ưu tiên chuyển fill/viền mềm và shape morph nhẹ. Không dùng spring nảy, phóng to hoặc shadow bật mạnh. Dùng motion token sẵn có.
 
-## 3. Hệ thống Tokens Bắt buộc (`core:designsystem`)
-Tuyệt đối **KHÔNG** viết `Color(0xFF...)`, `16.dp`, `20.dp` blur trực tiếp trong màn hình feature. Mọi giá trị đều lấy qua `SMapTheme`:
+## Phân biệt blur và refraction
+
+`Haze`/`RenderEffect` làm mờ nền phía sau; đây là **frosting**, không phải distortion/refraction. Dùng haze khi có nguồn nền thật và hiệu ứng mang lại lợi ích thị giác. Không thêm blur giả vào mọi nút, không tạo lớp blur lồng nhau, và không tạo hiệu ứng distortion bằng chi phí render không kiểm soát. Nếu kỹ thuật refraction không có sẵn hoặc không chạy ổn định trên thiết bị mục tiêu, dùng tint trong, viền sáng và highlight tiết chế thay vì giả vờ có displacement.
+
+## Hiệu năng MapLibre
+
+MapLibre render liên tục; blur thời gian thực có thể tốn kém.
+
+- Chỉ dùng Haze trên các bề mặt lớn, nổi chính khi có backdrop phù hợp: search surface, turn banner, ETA pill, POI card, speedometer và bottom navigation.
+- Tránh blur trên từng chip/segment, từng icon, hoặc trên các node nhỏ lặp trong `LazyRow`/`LazyColumn`.
+- Hạn chế lớp effect lồng nhau. Đặc biệt, không tạo một `LiquidGlassSurface` bên trong một bề mặt glass khác chỉ để tô trạng thái chọn; dùng selection layer nhẹ.
+- Theo dõi fallback hiện có khi không có `hazeState`, API không hỗ trợ hoặc camera đang chuyển động nhanh. Fallback phải dùng tint đủ rõ cho nội dung, không giả lập blur.
+- Đánh giá trên thiết bị tầm trung và nền bản đồ chuyển động; ưu tiên frame ổn định hơn distortion trang trí.
+
+## Tokens và theme
+
+Mọi màu sắc, alpha, blur, border, spacing, radius và motion lấy từ `SMapTheme` / token trong `core:designsystem`. Không viết `Color(0x...)`, `.dp`/`.sp` tùy ý hoặc alpha rải rác trong feature UI.
 
 ```kotlin
-// Truy cập chuẩn trong mọi Composable:
 val colors = SMapTheme.colors
 val glass = SMapTheme.glass
 val spacing = SMapTheme.spacing
@@ -35,30 +45,29 @@ val radius = SMapTheme.radius
 val typography = SMapTheme.typography
 ```
 
-### Bảng Glass Tokens (`GlassTokens.kt`)
-| Token | Light Mode (Map Sáng) | Dark Mode (Map Tối) | Mục đích |
-| :--- | :--- | :--- | :--- |
-| `blurRadius` | `20.dp` | `22.dp` | Bán kính làm mờ nền chuẩn |
-| `surfaceTintAlpha` | `0.62f` | `0.58f` | Độ phủ tint trên Android 12+ (có blur) |
-| `fallbackTintAlpha` | `0.86f` | `0.84f` | Độ phủ tint khi fallback (API < 31 / low-power) |
-| `specularTopLeftAlpha` | `0.65f` | `0.38f` | Highlight viền kính góc trên-trái |
-| `specularBottomRightAlpha` | `0.18f` | `0.10f` | Viền kính góc dưới-phải |
-| `borderWidth` | `1.dp` | `1.dp` | Độ dày viền khúc xạ |
-| `pillCornerRadius` | `999.dp` | `999.dp` | Bo tròn viên thuốc (Search Bar, ETA Pill, Chips) |
-| `cardCornerRadius` | `24.dp` | `24.dp` | Bo tròn thẻ nổi (Quick Card, Bottom Sheet) |
+Token cần có giá trị phù hợp Light/Dark, và nếu cần MapOverlay. Khi bổ sung token cho selected glass, chọn tên theo mục đích như `selectionSurfaceAlpha` hoặc `selectionLightenFraction`; tránh tái sử dụng token highlight của bề mặt lớn nếu tạo tương phản quá gắt. `glassSurface` vốn đã có alpha trong một số palette: kiểm tra kết quả alpha tổng để tránh selection tối hoặc đục ngoài ý muốn.
 
----
+Không tuyên bố đạt WCAG AA chỉ dựa vào alpha/token. Kiểm tra contrast thực trên các nền đại diện, nhất là nội dung đặt trên bản đồ; ưu tiên màu chữ/icon đảm bảo đọc được hơn hiệu ứng trang trí.
 
-## 4. Bộ Component Chuẩn Phải Tái Sử Dụng
-Mọi màn hình feature chỉ được dùng các component chuẩn từ `core:designsystem`:
-- `LiquidGlassSurface`: Bề mặt kính lỏng cơ sở (nhận `hazeState`, `shape`, `tone`).
-- `LiquidGlassPill`: Dạng viên thuốc cho Search Bar, Turn ETA Pill, Dev GPS Dock, Category Chip.
-- `LiquidGlassIconButton`: Nút tròn kính lỏng cho cụm điều khiển bản đồ (La bàn, Lớp bản đồ, Zoom, Định vị, Thêm địa điểm).
-- `LiquidGlassBottomSheet`: Sheet trượt bo tròn trên đỉnh có drag handle kính mờ cho Explore, Search Results, POI Form, Route Preview.
+## Component chuẩn
 
-## 5. Checklist Review trước khi tạo PR UI
-- [ ] Có Preview cả **Light Mode** và **Dark Mode** trên nền bản đồ mô phỏng.
-- [ ] **0** `Color(0x...)` inline ngoài `ColorTokens.kt`.
-- [ ] **0** chuỗi text hardcode (100% `stringResource(R.string.*)`).
-- [ ] **0** `dp`/`sp` magic number ngoài `SpacingTokens`/`RadiusTokens`/`TypographyTokens`.
-- [ ] Không lồng glass-in-glass; đã kiểm tra fallback mượt khi `hazeState == null`.
+Tái sử dụng component của `core:designsystem`; không tự dựng biến thể glass riêng trong feature nếu component chuẩn có thể mở rộng:
+
+- `LiquidGlassSurface`: bề mặt cơ sở cho card/HUD, nhận `hazeState`, `shape`, `tone` khi phù hợp.
+- `LiquidGlassPill`: capsule cho search, ETA, category và nhóm điều khiển.
+- `LiquidGlassSelectionSurface`: lớp fill/rim chỉ cho trạng thái đã chọn; chưa chọn không vẽ border.
+- `LiquidGlassIconButton`: nút icon tròn cho điều khiển bản đồ.
+- `LiquidGlassBottomSheet`: sheet theo theme với drag handle.
+
+Button hành động thông thường (ví dụ Submit/Start/Back) không phải selection control. Không áp hiệu ứng selected lâu dài cho chúng; dùng kiểu button chuẩn và trạng thái pressed/disabled phù hợp. Dùng semantics `selectable`/`toggleable` cùng `Role` tương ứng cho lựa chọn, giữ vùng tương tác đủ rộng và trạng thái được screen reader công bố.
+
+## Checklist
+
+- [ ] Ảnh tham chiếu được dùng như định hướng về capsule, selected fill sáng đều và rim mảnh; không sao chép máy móc hiệu ứng không hỗ trợ.
+- [ ] Chỉ lựa chọn hiện tại có selected treatment; nút chưa chọn không có viền.
+- [ ] Fill không có điểm sáng tập trung giữa nút; không có shadow làm selection trông lồi.
+- [ ] Padding quanh label/icon cân đối; các segment có chiều cao/chiều rộng theo đúng layout dự kiến.
+- [ ] Có preview Light và Dark trên nền mô phỏng; kiểm tra contrast ở nền sáng/tối.
+- [ ] Không có màu, alpha, dp/sp hardcode trong feature UI.
+- [ ] Blur chỉ dùng trên bề mặt lớn phù hợp; không có glass-in-glass hoặc blur lặp trên danh sách.
+- [ ] Fallback khi thiếu haze/API hỗ trợ vẫn rõ nội dung và nhẹ hiệu năng.

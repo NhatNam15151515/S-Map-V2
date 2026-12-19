@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,10 +21,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassIconButton
+import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 
@@ -105,7 +107,17 @@ private fun themeLabel(mode: AppThemeMode): Int = when (mode) {
 
 @Composable
 private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
-    FilterChip(selected = selected, onClick = click, label = { Text(stringResource(label)) })
+    LiquidGlassSelectionSurface(
+        selected = selected,
+        modifier = Modifier
+            .selectable(selected = selected, role = Role.RadioButton, onClick = click)
+            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
+    ) {
+        Text(
+            stringResource(label),
+            color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+        )
+    }
 }
 
 @Composable

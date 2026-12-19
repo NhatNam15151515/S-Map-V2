@@ -81,13 +81,14 @@ fun SearchCategoryChips(
                     selected = selected,
                     role = Role.RadioButton,
                     onClick = { onCategorySelected(category.id) }
-                )
+                ),
+                selected = selected
             ) {
                 category.icon?.let { icon ->
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (selected) SMapTheme.colors.primary else SMapTheme.colors.mutedContent
+                        tint = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
                     )
                 }
                 Text(
@@ -95,7 +96,7 @@ fun SearchCategoryChips(
                     modifier = Modifier.padding(
                         start = if (category.icon == null) SMapTheme.spacing.xxs else SMapTheme.spacing.xs
                     ),
-                    color = if (selected) SMapTheme.colors.primary else SMapTheme.colors.content,
+                    color = SMapTheme.colors.content,
                     style = SMapTheme.typography.label
                 )
             }

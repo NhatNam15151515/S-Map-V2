@@ -8,17 +8,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
+import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.CalculatedRoute
@@ -85,22 +88,33 @@ private fun RouteAlternatives(state: RoutePreviewUiState, onSelect: (Int) -> Uni
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
         state.alternatives.forEachIndexed { index, route ->
-            FilterChip(
-                selected = state.selectedRouteIndex == index,
-                onClick = { onSelect(index) },
-                label = {
-                    Column {
-                        Text(stringResource(R.string.route_preview_option, index + ROUTE_INDEX_OFFSET))
-                        Text(
-                            stringResource(
-                                R.string.route_preview_summary,
-                                route.distanceMeters / METERS_PER_KILOMETER,
-                                route.durationSeconds.toLong().toMinutes().coerceAtLeast(MINIMUM_ROUTE_MINUTES)
-                            )
-                        )
-                    }
+            val selected = state.selectedRouteIndex == index
+            LiquidGlassSelectionSurface(
+                selected = selected,
+                modifier = Modifier
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) }
+                    )
+                    .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+                shape = SMapTheme.radius.card
+            ) {
+                Column {
+                    Text(
+                        stringResource(R.string.route_preview_option, index + ROUTE_INDEX_OFFSET),
+                        color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+                    )
+                    Text(
+                        stringResource(
+                            R.string.route_preview_summary,
+                            route.distanceMeters / METERS_PER_KILOMETER,
+                            route.durationSeconds.toLong().toMinutes().coerceAtLeast(MINIMUM_ROUTE_MINUTES)
+                        ),
+                        color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+                    )
                 }
-            )
+            }
         }
     }
 }

@@ -33,7 +33,7 @@ internal fun LiquidGlassPreview() {
                 .padding(SMapTheme.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.md)
         ) {
-            LiquidGlassPill {
+            LiquidGlassPill(selected = true) {
                 Text(
                     text = stringResource(R.string.speed_limit_title),
                     style = SMapTheme.typography.label,

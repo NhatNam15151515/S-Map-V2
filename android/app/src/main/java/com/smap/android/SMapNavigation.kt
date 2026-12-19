@@ -3,19 +3,19 @@
 package com.smap.android
 
 import android.app.Activity
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +26,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -36,6 +38,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.activity.CompletedTripSheet
@@ -213,45 +216,48 @@ private fun SMapBottomBar(
     val tabs = listOf(
         BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
         BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
-        BottomTab(
-            AppRoute.ACTIVITY,
-            Icons.Default.History,
-            R.string.tab_activity_description
-        ),
-        BottomTab(
-            AppRoute.SETTINGS,
-            Icons.Default.Settings,
-            R.string.tab_settings_description
-        )
+        BottomTab(AppRoute.ACTIVITY, Icons.Default.History, R.string.tab_activity_description),
+        BottomTab(AppRoute.SETTINGS, Icons.Default.Settings, R.string.tab_settings_description)
     )
 
-    LiquidGlassPill(
-        modifier = Modifier
-            .navigationBarsPadding()
-            .fillMaxWidth()
-            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.xs),
-        hazeState = hazeState,
-        horizontalPadding = SMapTheme.spacing.xxs,
-        tone = LiquidGlassTone.Surface
-    ) {
-        val colors = SMapTheme.colors
-        NavigationBar(containerColor = androidx.compose.ui.graphics.Color.Transparent, windowInsets = WindowInsets(0)) {
+    Box(Modifier.fillMaxWidth()) {
+        LiquidGlassPill(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = SMapTheme.spacing.xs, vertical = SMapTheme.spacing.xs),
+            hazeState = hazeState,
+            horizontalPadding = SMapTheme.spacing.xxs,
+            tone = LiquidGlassTone.Surface
+        ) {
+            val colors = SMapTheme.colors
             tabs.forEach { tab ->
-                NavigationBarItem(
-                    selected = currentRoute == tab.route,
-                    onClick = { if (tab.route == AppRoute.SEARCH) openSearch() else selectTab(tab.route) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = colors.primary,
-                        indicatorColor = colors.primary.copy(alpha = SMapTheme.glass.highlightAlpha),
-                        unselectedIconColor = colors.content
-                    ),
-                    icon = {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.contentDescriptionResource)
-                        )
-                    }
-                )
+                val selected = currentRoute == tab.route
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(SMapTheme.spacing.iconButtonSize)
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = selected,
+                            onClick = {
+                                if (tab.route == AppRoute.SEARCH) openSearch() else selectTab(tab.route)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassSelectionSurface(
+                        selected = selected,
+                        modifier = Modifier.matchParentSize(),
+                        shape = CircleShape
+                    ) {}
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = stringResource(tab.contentDescriptionResource),
+                        tint = if (selected) colors.content else colors.mutedContent
+                    )
+                }
             }
         }
     }

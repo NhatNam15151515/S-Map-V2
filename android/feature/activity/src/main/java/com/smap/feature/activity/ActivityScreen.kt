@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
@@ -53,20 +55,7 @@ private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.title), style = SMapTheme.typography.title) }
-        item {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-            ) {
-                Period.entries.forEach {
-                    FilterChip(
-                        selected = it == state.period,
-                        onClick = { model.select(it) },
-                        label = { Text(stringResource(it.label)) }
-                    )
-                }
-            }
-        }
+        item { PeriodFilter(state.period, model::select) }
         item {
             StatCard {
                 Text(stringResource(R.string.total, stats.totalDistanceMeters / METERS_PER_KM))
@@ -90,6 +79,33 @@ private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
                 Text(trip.day(ZoneId.systemDefault()).toString())
                 TripName(trip)
                 Text(stringResource(R.string.total, trip.distanceMeters / METERS_PER_KM))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodFilter(selectedPeriod: Period, onSelect: (Period) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+    ) {
+        Period.entries.forEach { period ->
+            val selected = period == selectedPeriod
+            LiquidGlassSelectionSurface(
+                selected = selected,
+                modifier = Modifier
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(period) }
+                    )
+                    .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
+            ) {
+                Text(
+                    stringResource(period.label),
+                    color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+                )
             }
         }
     }
