@@ -74,6 +74,7 @@ private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.S
 internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: Boolean) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
+    val searchUiState by search.uiState.collectAsState()
     val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -99,7 +100,9 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     Scaffold(
         containerColor = SMapTheme.colors.surface,
         bottomBar = {
-            if (currentRoute in bottomBarRoutes) {
+            if (currentRoute in bottomBarRoutes &&
+                !(currentRoute == AppRoute.HOME && searchUiState.showingMapResults)
+            ) {
                 SMapBottomBar(currentRoute, backdrop, openSearch, navController::selectTab)
             }
         }

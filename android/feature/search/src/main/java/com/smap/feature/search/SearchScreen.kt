@@ -4,6 +4,7 @@ package com.smap.feature.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,6 +37,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -332,6 +336,7 @@ private fun SearchSuggestions(
 
 /** A non-modal sheet leaves the pins and map gestures accessible. */
 @Composable
+@Suppress("LongMethod")
 fun MapResultsSheet(
     state: SearchUiState,
     onSelected: (PoiItem) -> Unit,
@@ -339,12 +344,42 @@ fun MapResultsSheet(
     modifier: Modifier = Modifier
 ) {
     val spacing = SMapTheme.spacing
+    var sheetFraction by remember { mutableFloatStateOf(RESULT_SHEET_INITIAL) }
+    val targetFraction = sheetFraction.coerceIn(RESULT_SHEET_MIN, RESULT_SHEET_MAX)
     LiquidGlassSurface(
-        modifier = modifier.fillMaxWidth().fillMaxHeight(RESULT_SHEET_FRACTION),
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight(targetFraction)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        sheetFraction = (sheetFraction - dragAmount / size.height).coerceIn(
+                            RESULT_SHEET_MIN,
+                            RESULT_SHEET_MAX
+                        )
+                    },
+                    onDragEnd = {
+                        sheetFraction = when {
+                            sheetFraction < RESULT_SHEET_SNAP_MIN -> RESULT_SHEET_MIN
+                            sheetFraction > RESULT_SHEET_SNAP_MAX -> RESULT_SHEET_MAX
+                            else -> RESULT_SHEET_INITIAL
+                        }
+                    }
+                )
+            },
         shape = SMapTheme.radius.sheet,
         tone = com.smap.core.designsystem.component.LiquidGlassTone.Sheet
     ) {
         Column(Modifier.fillMaxSize().padding(bottom = spacing.sm)) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(vertical = spacing.xs)
+                    .size(width = spacing.sheetHandleWidth, height = spacing.sheetHandleHeight)
+                    .clip(SMapTheme.radius.pill)
+                    .background(SMapTheme.colors.mutedContent)
+            )
             Row(
                 Modifier.fillMaxWidth().padding(start = spacing.md, end = spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
@@ -370,7 +405,11 @@ fun MapResultsSheet(
     }
 }
 
-private const val RESULT_SHEET_FRACTION = 0.38f
+private const val RESULT_SHEET_INITIAL = 0.72f
+private const val RESULT_SHEET_MIN = 0.22f
+private const val RESULT_SHEET_MAX = 0.92f
+private const val RESULT_SHEET_SNAP_MIN = 0.42f
+private const val RESULT_SHEET_SNAP_MAX = 0.82f
 
 @Composable
 private fun SearchResultList(
