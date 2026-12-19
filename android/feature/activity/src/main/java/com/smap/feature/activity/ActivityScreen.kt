@@ -55,31 +55,7 @@ private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.title), style = SMapTheme.typography.title) }
-        item {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-            ) {
-                Period.entries.forEach {
-                    val selected = it == state.period
-                    LiquidGlassSelectionSurface(
-                        selected = selected,
-                        modifier = Modifier
-                            .selectable(
-                                selected = selected,
-                                role = Role.RadioButton,
-                                onClick = { model.select(it) }
-                            )
-                            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
-                    ) {
-                        Text(
-                            stringResource(it.label),
-                            color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
-                        )
-                    }
-                }
-            }
-        }
+        item { PeriodFilter(state.period, model::select) }
         item {
             StatCard {
                 Text(stringResource(R.string.total, stats.totalDistanceMeters / METERS_PER_KM))
@@ -103,6 +79,33 @@ private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
                 Text(trip.day(ZoneId.systemDefault()).toString())
                 TripName(trip)
                 Text(stringResource(R.string.total, trip.distanceMeters / METERS_PER_KM))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodFilter(selectedPeriod: Period, onSelect: (Period) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+    ) {
+        Period.entries.forEach { period ->
+            val selected = period == selectedPeriod
+            LiquidGlassSelectionSurface(
+                selected = selected,
+                modifier = Modifier
+                    .selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(period) }
+                    )
+                    .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
+            ) {
+                Text(
+                    stringResource(period.label),
+                    color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+                )
             }
         }
     }
