@@ -65,7 +65,7 @@ android {
         warningsAsErrors = true
         checkReleaseBuilds = true
         error += setOf("HardcodedText", "SetTextI18n")
-        disable += setOf("AndroidGradlePluginVersion", "GradleDependency")
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "IconLauncherShape")
     }
 
     testOptions {

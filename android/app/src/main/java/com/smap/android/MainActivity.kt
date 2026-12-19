@@ -8,14 +8,15 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -38,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -219,7 +222,13 @@ private fun SplashScreen(onContinue: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(imageVector = Icons.Default.Explore, contentDescription = null, tint = SMapTheme.colors.primary)
+        Image(
+            painter = painterResource(id = R.drawable.smap_logo),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier
+                .size(SPLASH_LOGO_SIZE_DP.dp)
+                .padding(bottom = SMapTheme.spacing.md)
+        )
         Text(
             text = stringResource(R.string.app_name),
             style = SMapTheme.typography.display,
@@ -430,3 +439,5 @@ private fun rememberInstalledTiles(context: android.content.Context, routes: Rou
     }
     return tiles?.uri
 }
+
+private const val SPLASH_LOGO_SIZE_DP = 112
