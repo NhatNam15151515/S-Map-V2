@@ -139,6 +139,7 @@ internal fun TripHistoryTab() {
 }
 
 @Composable
+@Suppress("CyclomaticComplexMethod")
 internal fun MapTabScreen(
     places: PoiContributionViewModel,
     routes: RouteDrawingViewModel,
