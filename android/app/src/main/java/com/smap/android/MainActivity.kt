@@ -3,8 +3,6 @@
 package com.smap.android
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -62,13 +60,13 @@ import com.smap.feature.activity.ActivityScreen
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
-import com.smap.feature.contribution.R as PoiR
 import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.RouteDrawingViewModel
+import com.smap.feature.routing.RoutePreviewViewModel
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
@@ -284,6 +282,8 @@ private fun MapTabScreen(
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
     val drawing by routes.ui.collectAsState()
+    val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
+    val routePreview by routePreviewModel.uiState.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
     val searchViewModel: SearchViewModel = hiltViewModel()
     val searchUiState by searchViewModel.uiState.collectAsState()
@@ -293,6 +293,11 @@ private fun MapTabScreen(
     }
     val context = LocalContext.current
     val pmtilesUri = rememberInstalledTiles(context, routes)
+    val poiInteraction = MapPoiInteraction(
+        origin = simulatedPosition ?: location.location ?: drawing.position,
+        preferredProvinceCode = routes.provinceCode,
+        offlineMapAvailable = pmtilesUri != null
+    )
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected ?: placeState.saved
         MapRoute(
@@ -306,46 +311,63 @@ private fun MapTabScreen(
             navigationPosition = simulatedPosition ?: drawing.position,
             simulated = simulatedPosition != null,
             navigationBearing = drawing.bearing,
-            line = drawing.line,
+            line = if (routePreview.visible) emptyList() else drawing.line,
+            routeLines = routePreview.mapLines(),
+            routePreviewActive = routePreview.visible,
+            routeFitRequest = routePreview.requestId,
             drawing = drawing.active,
             navigating = drawing.navigating,
             onCenter = { center = it },
             onSketchPoint = routes::append,
             viewModel = mapModel
         )
-        PoiContributionRoute(
-            viewModel = places,
-            location = location.location,
-            onDirections = { context.openDirections(it.point) },
-            onDrawRoute = {
-                if (pmtilesUri == null) {
-                    Toast.makeText(
-                        context,
-                        com.smap.feature.map.R.string.map_download_required,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    routes.change(listOf(it.point), null)
-                    places.select(null)
-                }
-            }
-        )
+        PoiContributionOverlay(places, location.location, routePreviewModel, routes, poiInteraction)
         DrawingControls(routes, center, pmtilesUri != null)
         NavigationOverlay(routes, mapModel, drawing.navigation)
+        RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
         if (!drawing.active) {
             MapSearchControls(onOpenSearch, searchViewModel, selectedCategory) { selectedCategory = it }
         }
     }
 }
 
-private fun android.content.Context.openDirections(point: GeoPoint) {
-    val destination = "${point.lat},${point.lon}"
-    try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destination")))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, PoiR.string.poi_no_navigation, Toast.LENGTH_SHORT).show()
-    }
+@Composable
+private fun PoiContributionOverlay(
+    places: PoiContributionViewModel,
+    location: GeoPoint?,
+    routePreviewModel: RoutePreviewViewModel,
+    routes: RouteDrawingViewModel,
+    interaction: MapPoiInteraction
+) {
+    val context = LocalContext.current
+    PoiContributionRoute(
+        viewModel = places,
+        location = location,
+        onDirections = { poi ->
+            routePreviewModel.requestRoute(
+                origin = interaction.origin,
+                destination = poi.point,
+                destinationName = poi.name,
+                preferredProvinceCode = interaction.preferredProvinceCode
+            )
+            places.select(null)
+        },
+        onDrawRoute = { poi ->
+            if (!interaction.offlineMapAvailable) {
+                Toast.makeText(context, com.smap.feature.map.R.string.map_download_required, Toast.LENGTH_SHORT).show()
+            } else {
+                routes.change(listOf(poi.point), current = null)
+                places.select(null)
+            }
+        }
+    )
 }
+
+private data class MapPoiInteraction(
+    val origin: GeoPoint?,
+    val preferredProvinceCode: String?,
+    val offlineMapAvailable: Boolean
+)
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(

@@ -12,6 +12,7 @@ import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.RoutingOutcome
+import com.smap.core.routing.VehicleProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -105,7 +106,12 @@ class RouteDrawingViewModel @Inject constructor(
         if (points.lastOrNull() != point) change(points + point)
     }
 
-    fun change(points: List<GeoPoint>, current: SavedRoute? = state.value.current, start: Boolean = false) {
+    fun change(
+        points: List<GeoPoint>,
+        current: SavedRoute? = state.value.current,
+        start: Boolean = false,
+        profile: VehicleProfile = VehicleProfile.MOTORCYCLE
+    ) {
         if (state.value.navigating || state.value.busy) return
         job?.cancel()
         calculated = null
@@ -123,6 +129,7 @@ class RouteDrawingViewModel @Inject constructor(
                 val (route, markers) = withContext(Dispatchers.IO) {
                     val result = manager.calculateRoute(
                         points,
+                        profile = profile,
                         includeAlternatives = false,
                         preferredProvinceCode = province
                     )
@@ -156,22 +163,37 @@ class RouteDrawingViewModel @Inject constructor(
         }
     }
 
-    fun startNavigation() {
-        val route = calculated
+    fun startNavigation(route: CalculatedRoute? = null, routePoints: List<GeoPoint> = state.value.points) {
+        if (route != null) {
+            if (state.value.navigating) return
+            calculated = route
+            state.update {
+                it.copy(
+                    active = false,
+                    points = routePoints,
+                    line = route.polyline,
+                    markers = routePoints,
+                    calculating = false,
+                    routable = true,
+                    current = null
+                )
+            }
+        }
+        val routeToStart = calculated
         val permission = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         when {
-            route == null -> state.update { it.copy(message = R.string.route_unavailable) }
+            routeToStart == null -> state.update { it.copy(message = R.string.route_unavailable) }
             !simulatedLocation && permission != PackageManager.PERMISSION_GRANTED -> state.update {
                 it.copy(message = R.string.route_permission)
             }
             else -> {
                 runner.start(
-                    route,
+                    routeToStart,
                     viewModelScope,
                     useDevSimulator = simulatedLocation,
                     speedAlertsEnabled = speedAlertsEnabled,
-                    originName = route.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
-                    destinationName = route.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
+                    originName = routeToStart.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
+                    destinationName = routeToStart.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
                 )
                 state.update {
                     it.copy(
