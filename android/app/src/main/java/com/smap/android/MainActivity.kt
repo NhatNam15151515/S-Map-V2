@@ -139,6 +139,7 @@ internal fun TripHistoryTab() {
 }
 
 @Composable
+@Suppress("CyclomaticComplexMethod")
 internal fun MapTabScreen(
     places: PoiContributionViewModel,
     routes: RouteDrawingViewModel,
@@ -193,7 +194,7 @@ internal fun MapTabScreen(
         DrawingTarget(center, routes)
         MapBottomControls(home, routes, showResults, selectPoi)
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
-        if (canSearch) {
+        if (canSearch && !showResults) {
             MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
         }
     }
