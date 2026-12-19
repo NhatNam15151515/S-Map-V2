@@ -114,4 +114,4 @@ fun loadProvinceBoundaries(
 ): List<ProvinceBoundary> = context.assets.open(ASSET_PROVINCES_2025)
     .bufferedReader().use { ProvinceBoundaryParser.parse(it.readText()) }
 
-private const val ASSET_PROVINCES_2025 = "boundaries/vietnam_provinces_2025.geojson"
+internal const val ASSET_PROVINCES_2025 = "boundaries/vietnam_provinces_2025_hdx.geojson"

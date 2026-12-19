@@ -55,6 +55,11 @@ internal fun ProvinceMapPanel(model: ProvinceMapViewModel, apiBaseUrl: String) {
                 installed = state.installed,
                 onProvinceSelected = { model.select(it) }
             )
+            Text(
+                stringResource(R.string.province_boundary_attribution),
+                style = SMapTheme.typography.label,
+                color = SMapTheme.colors.mutedContent
+            )
         }
         val selected = state.boundaries.firstOrNull { it.code == state.selectedCode && it.downloadable }
         if (selected != null) {

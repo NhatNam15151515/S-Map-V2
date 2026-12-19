@@ -70,11 +70,12 @@ class ProvinceMapViewModel @Inject constructor(
             state.update { it.copy(boundaries = boundaries, installed = installedCodes()) }
             runCatching { manifests.create(apiBaseUrl).fetchProvincesManifest() }
                 .onSuccess { packs ->
+                    val published = publishedProvincePacks(packs, boundaries)
                     state.update {
                         it.copy(
-                            manifest = packs.associateBy { pack -> pack.mapKey() },
+                            manifest = published,
                             isLoading = false,
-                            errorMessage = if (packs.isEmpty()) R.string.province_manifest_error else null
+                            errorMessage = if (published.isEmpty()) R.string.province_manifest_error else null
                         )
                     }
                 }
@@ -192,11 +193,9 @@ class ProvinceMapViewModel @Inject constructor(
         state.update { it.copy(installed = installedCodes()) }
     }
 
-    private fun installedCodes(): Set<String> = layout.listInstalledProvinceCodes().map { "VN-$it" }.toSet()
+    private fun installedCodes(): Set<String> = layout.listInstalledProvinceCodes().map { it.mapKey() }.toSet()
 }
 
-private fun RemoteProvincePack.mapKey(): String = "VN-${code.removePrefix("VN-")}"
-
-private fun String.mapKey(): String = "VN-${removePrefix("VN-")}"
+internal fun String.mapKey(): String = "VN-${trim().uppercase().removePrefix("VN-")}"
 
 private fun ProvinceBoundary.searchNames(): List<String> = listOf(name) + mergedFrom
