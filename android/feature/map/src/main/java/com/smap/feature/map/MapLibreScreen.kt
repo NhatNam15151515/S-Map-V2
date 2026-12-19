@@ -69,6 +69,7 @@ import org.json.JSONObject
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -83,6 +84,9 @@ data class MapUiState(
     val focus: GeoPoint? = null,
     val puck: GeoPoint? = null,
     val line: List<GeoPoint> = emptyList(),
+    val routeLines: List<MapRouteLine> = emptyList(),
+    val routePreviewActive: Boolean = false,
+    val routeFitRequest: Int = 0,
     val drawing: Boolean = false,
     val sketch: List<GeoPoint> = emptyList(),
     val replay: Boolean = false
@@ -118,6 +122,16 @@ fun MapLibreScreen(
     val colors = if (isDarkMap) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
     val panThresholdPx = with(density) { spacing.md.toPx() }
+    val routePalette = if (isDarkMap) ColorTokens.routeLineDark else ColorTokens.routeLineLight
+    val routeLineTokens = SMapTheme.routeLines
+    val renderedRouteLines = when {
+        uiState.routeLines.isNotEmpty() -> uiState.routeLines
+        uiState.line.size >= MIN_ROUTE_LINE_POINTS && (uiState.drawing || uiState.isNavigating || uiState.replay) -> {
+            listOf(MapRouteLine(uiState.line, selected = true))
+        }
+        else -> emptyList()
+    }
+    val routeGeometry = renderedRouteLines.map(MapRouteLine::points)
 
     val drawing by rememberUpdatedState(uiState.drawing)
     val append by rememberUpdatedState(onSketchPoint)
@@ -170,8 +184,10 @@ fun MapLibreScreen(
                 }
             }
             map = readyMap
+            styleReady = false
             val styleJson = OfflineMapStyle.load(context, pmtilesUri, colors, isDarkMap)
             readyMap.setStyle(Style.Builder().fromJson(styleJson)) {
+                RouteLineLayers.install(it, routePalette, routeLineTokens)
                 styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
                 if (!uiState.replay) {
@@ -183,6 +199,29 @@ fun MapLibreScreen(
                 }
             }
         }
+    }
+
+    LaunchedEffect(styleReady, renderedRouteLines) {
+        if (!styleReady) return@LaunchedEffect
+        map?.style?.let { RouteLineLayers.update(it, renderedRouteLines) }
+    }
+
+    LaunchedEffect(styleReady, uiState.routePreviewActive, uiState.routeFitRequest, routeGeometry) {
+        if (!styleReady || !uiState.routePreviewActive || uiState.routeFitRequest == 0) return@LaunchedEffect
+        val points = routeGeometry.flatten().map { LatLng(it.lat, it.lon) }.distinct()
+        if (points.size >= MIN_ROUTE_LINE_POINTS) {
+            val bounds = LatLngBounds.Builder().includes(points).build()
+            val edgePadding = with(density) { spacing.lg.roundToPx() }
+            val bottomPadding = with(density) { routeLineTokens.previewBottomInset.roundToPx() }
+            map?.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, edgePadding, edgePadding, edgePadding, bottomPadding),
+                motion.mapCameraMillis
+            )
+        }
+    }
+
+    LaunchedEffect(uiState.routePreviewActive) {
+        if (uiState.routePreviewActive) isFollowingUser = false
     }
 
     LaunchedEffect(styleReady, uiState.replay, uiState.line) {
@@ -225,7 +264,9 @@ fun MapLibreScreen(
     ) {
         val currentMap = map ?: return@LaunchedEffect
         val location = uiState.location ?: return@LaunchedEffect
-        if (!uiState.isNavigating && (drawing || uiState.focus != null)) return@LaunchedEffect
+        if (!uiState.isNavigating && drawing) return@LaunchedEffect
+        if (!uiState.isNavigating && uiState.focus != null) return@LaunchedEffect
+        if (!uiState.isNavigating && uiState.routePreviewActive) return@LaunchedEffect
         if (styleReady && isFollowingUser) {
             MapCameraController(currentMap, motion.mapCameraMillis).recenter(
                 location,
@@ -311,15 +352,6 @@ fun MapLibreScreen(
 
         if (styleReady && (drawing || uiState.replay)) {
             val drawFrame = { cameraFrame }
-            Canvas(Modifier.fillMaxSize()) {
-                val projection = map?.projection ?: return@Canvas
-                drawFrame()
-                val points = uiState.line.map {
-                    val pixel = projection.toScreenLocation(LatLng(it.lat, it.lon))
-                    Offset(pixel.x, pixel.y)
-                }
-                points.zipWithNext { a, b -> drawLine(colors.primary, a, b, spacing.xs.toPx()) }
-            }
             uiState.sketch.forEachIndexed { index, point ->
                 Box(
                     Modifier.offset {
@@ -572,6 +604,7 @@ internal object OfflineMapStyle {
 }
 
 private const val MILLIS_PER_SECOND = 1_000L
+private const val MIN_ROUTE_LINE_POINTS = 2
 
 @Preview(name = "Map overlay light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Composable

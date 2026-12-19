@@ -14,9 +14,11 @@ import com.smap.core.designsystem.tokens.GlassTokenValues
 import com.smap.core.designsystem.tokens.GlassTokens
 import com.smap.core.designsystem.tokens.MotionTokens
 import com.smap.core.designsystem.tokens.RadiusTokens
+import com.smap.core.designsystem.tokens.RouteLineTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.designsystem.tokens.SMapMotion
 import com.smap.core.designsystem.tokens.SMapRadius
+import com.smap.core.designsystem.tokens.SMapRouteLines
 import com.smap.core.designsystem.tokens.SMapSpacing
 import com.smap.core.designsystem.tokens.SMapTypography
 import com.smap.core.designsystem.tokens.SMapTypographyTokens
@@ -26,6 +28,7 @@ private val LocalSMapColors = staticCompositionLocalOf { ColorTokens.light }
 private val LocalSMapGlass = staticCompositionLocalOf { GlassTokenValues.light }
 private val LocalSMapSpacing = staticCompositionLocalOf { SMapSpacing }
 private val LocalSMapRadius = staticCompositionLocalOf { SMapRadius }
+private val LocalSMapRouteLines = staticCompositionLocalOf { SMapRouteLines }
 private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyTokens }
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 
@@ -49,6 +52,11 @@ object SMapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSMapRadius.current
+
+    val routeLines: RouteLineTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapRouteLines.current
 
     val typography: SMapTypography
         @Composable
@@ -81,6 +89,7 @@ fun SMapTheme(
         LocalSMapGlass provides glass,
         LocalSMapSpacing provides SMapSpacing,
         LocalSMapRadius provides SMapRadius,
+        LocalSMapRouteLines provides SMapRouteLines,
         LocalSMapTypography provides SMapTypographyTokens,
         LocalSMapMotion provides SMapMotion
     ) {

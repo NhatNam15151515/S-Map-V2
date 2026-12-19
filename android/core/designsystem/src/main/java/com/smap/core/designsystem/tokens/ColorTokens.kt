@@ -23,6 +23,12 @@ data class ProvinceMapPalette(
     }
 }
 
+data class RouteLinePalette(
+    val casing: Color,
+    val main: Color,
+    val alternative: Color
+)
+
 data class SMapColors(
     val content: Color,
     val mutedContent: Color,
@@ -37,6 +43,18 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val routeLineLight = RouteLinePalette(
+        casing = Color(0xE6FFFFFF),
+        main = Color(0xFF2F6FEB),
+        alternative = Color(0xAA60758D)
+    )
+
+    val routeLineDark = RouteLinePalette(
+        casing = Color(0xE61A2735),
+        main = Color(0xFF8AB4FF),
+        alternative = Color(0xAA9CAFC5)
+    )
+
     val provinceMapLight = ProvinceMapPalette(
         regionFills = listOf(
             Color(0x444A90E2),

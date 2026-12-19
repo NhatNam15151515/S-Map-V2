@@ -28,4 +28,18 @@
     <string name="route_arrived">Đã đến nơi</string>
     <string name="route_calculating">Đang tính lộ trình…</string>
     <string name="route_target">Tâm bản đồ</string>
+    <string name="route_preview_title">Chọn lộ trình</string>
+    <string name="route_preview_endpoints">%1$s → %2$s</string>
+    <string name="route_origin_current_location">Vị trí của tôi</string>
+    <string name="route_preview_destination">Điểm đến</string>
+    <string name="route_profile_motorcycle">Xe máy</string>
+    <string name="route_preview_option">Lộ trình %1$d</string>
+    <string name="route_preview_summary">%1$.1f km · %2$d phút</string>
+    <string name="route_preview_start">Bắt đầu đi</string>
+    <string name="route_preview_draw">Vẽ lộ trình</string>
+    <string name="route_preview_location_required">Chưa xác định được vị trí hiện tại.</string>
+    <string name="route_preview_graph_missing">Chưa có gói dữ liệu chỉ đường ngoại tuyến cho khu vực này.</string>
+    <string name="route_preview_invalid">Hãy chọn điểm đi và điểm đến hợp lệ.</string>
+    <string name="route_preview_no_route">Không tìm thấy lộ trình ngoại tuyến giữa hai điểm.</string>
+    <string name="route_preview_failed">Không thể tính lộ trình.</string>
 </resources>

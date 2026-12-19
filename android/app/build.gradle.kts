@@ -38,6 +38,12 @@ android {
         buildConfig = true
     }
 
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -93,6 +99,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:navigation"))
     implementation(project(":core:domain"))
+    implementation(project(":core:routing"))
     add("devImplementation", project(":core:location-dev"))
     add("devImplementation", project(":core:location"))
     add("devImplementation", project(":core:navigation"))
