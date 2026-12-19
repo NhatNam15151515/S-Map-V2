@@ -193,7 +193,7 @@ internal fun MapTabScreen(
         DrawingTarget(center, routes)
         MapBottomControls(home, routes, showResults, selectPoi)
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
-        if (canSearch) {
+        if (canSearch && !showResults) {
             MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
         }
     }
