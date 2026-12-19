@@ -143,5 +143,6 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(project(":core:routing"))
+    androidTestImplementation(libs.graphhopper.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
