@@ -97,6 +97,10 @@ fun SMapTheme(
         MaterialTheme(
             colorScheme = palette.copy(
                 primary = colors.primary,
+                secondaryContainer = colors.primary.copy(alpha = glass.edgeDepthAlpha),
+                onSecondaryContainer = colors.primary,
+                outline = colors.mutedContent,
+                onSurfaceVariant = colors.mutedContent,
                 surface = colors.surface,
                 onSurface = colors.content,
                 background = colors.surface,

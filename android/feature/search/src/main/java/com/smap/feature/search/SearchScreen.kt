@@ -2,14 +2,15 @@
 
 package com.smap.feature.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,11 +29,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -41,19 +51,26 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSurface
-import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.poi.RankedPoiResult
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun SearchLauncherBar(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
-    LiquidGlassPill(modifier = modifier.clickable(role = Role.Button, onClick = onClick)) {
+    LiquidGlassPill(
+        modifier = modifier
+            .heightIn(min = SMapTheme.spacing.iconButtonSize)
+            .clip(SMapTheme.radius.pill)
+            .clickable(role = Role.Button, onClick = onClick),
+        hazeState = hazeState
+    ) {
         Icon(
             imageVector = Icons.Default.Search,
             contentDescription = null,
@@ -89,34 +106,46 @@ fun SearchScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = SMapTheme.spacing.md)
-    ) {
-        LiquidGlassBottomSheet(
-            onDismissRequest = actions.onBack,
-            modifier = Modifier.fillMaxHeight(SEARCH_SHEET_HEIGHT_FRACTION)
-        ) {
-            SearchInputBar(
-                query = uiState.query,
-                onQueryChanged = actions.onQueryChanged,
-                onSearch = { currentSearchQuery.value(uiState.query.trim()) },
-                onVoiceSearch = actions.onStartVoiceSearch,
-                onBack = actions.onBack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = SMapTheme.spacing.md)
-            )
-
-            SearchSheetContent(
-                uiState = uiState,
-                onResultSelected = actions.onResultSelected,
-                onRecentSelected = actions.onRecentSelected,
-                onClearRecent = actions.onClearRecent
-            )
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var closing by remember { mutableStateOf(false) }
+    val close: (() -> Unit) -> Unit = { onClosed ->
+        if (!closing) {
+            closing = true
+            focus.clearFocus()
+            keyboard?.hide()
+            scope.launch {
+                sheet.hide()
+                if (!sheet.isVisible) onClosed()
+            }.invokeOnCompletion { closing = false }
         }
-        if (uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
+    }
+    LiquidGlassBottomSheet(
+        onDismissRequest = actions.onBack,
+        modifier = modifier,
+        sheetState = sheet,
+        heightFraction = SEARCH_SHEET_HEIGHT_FRACTION
+    ) {
+        SearchInputBar(
+            query = uiState.query,
+            onQueryChanged = actions.onQueryChanged,
+            onSearch = { currentSearchQuery.value(uiState.query.trim()) },
+            onVoiceSearch = actions.onStartVoiceSearch,
+            onBack = { close(actions.onBack) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = SMapTheme.spacing.md)
+        )
+
+        SearchSheetContent(
+            uiState = uiState,
+            onResultSelected = { poi -> close { actions.onResultSelected(poi) } },
+            onRecentSelected = actions.onRecentSelected,
+            onClearRecent = actions.onClearRecent
+        )
+        if (!closing && uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
             VoiceSearchDialog(
                 state = uiState.voiceSearch,
                 onStop = actions.onStopVoiceSearch,
@@ -137,60 +166,54 @@ private fun SearchInputBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LiquidGlassSurface(
-        modifier = modifier,
-        tone = LiquidGlassTone.MapOverlay,
-        shape = SMapTheme.radius.pill
+    Row(
+        modifier = modifier
+            .background(SMapTheme.colors.surface.copy(alpha = SMapTheme.glass.surfaceTintAlpha), SMapTheme.radius.pill)
+            .padding(horizontal = SMapTheme.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(DesignSystemR.string.common_back),
+                tint = SMapTheme.colors.content
+            )
+        }
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChanged,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.xs, vertical = SMapTheme.spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
+                .weight(1f)
+                .padding(horizontal = SMapTheme.spacing.xs),
+            singleLine = true,
+            textStyle = SMapTheme.typography.body.copy(color = SMapTheme.colors.content),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(DesignSystemR.string.search_input_hint),
+                            color = SMapTheme.colors.mutedContent,
+                            style = SMapTheme.typography.body,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onQueryChanged("") }) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(DesignSystemR.string.common_back),
-                    tint = SMapTheme.colors.content
+                    imageVector = Icons.Default.Clear,
+                    contentDescription = stringResource(DesignSystemR.string.clear_search),
+                    tint = SMapTheme.colors.mutedContent
                 )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChanged,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = SMapTheme.spacing.xs),
-                singleLine = true,
-                textStyle = SMapTheme.typography.body.copy(color = SMapTheme.colors.content),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = stringResource(DesignSystemR.string.search_input_hint),
-                                color = SMapTheme.colors.mutedContent,
-                                style = SMapTheme.typography.body,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChanged("") }) {
-                    Icon(
-                        imageVector = Icons.Default.Clear,
-                        contentDescription = stringResource(DesignSystemR.string.clear_search),
-                        tint = SMapTheme.colors.mutedContent
-                    )
-                }
-            }
-            VoiceSearchAction(onClick = onVoiceSearch)
         }
+        VoiceSearchAction(onClick = onVoiceSearch)
     }
 }
 
@@ -215,7 +238,7 @@ private fun SearchSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(SEARCH_CONTENT_HEIGHT_FRACTION)
+            .fillMaxSize()
             .padding(top = SMapTheme.spacing.sm),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
@@ -311,7 +334,7 @@ private fun SearchResultList(
             style = SMapTheme.typography.label
         )
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(results, key = { _, result -> result.poi.poiKey }) { index, result ->
+            items(results, key = { it.poi.poiKey }) { result ->
                 val poi = result.poi
                 Row(
                     modifier = Modifier
@@ -321,13 +344,7 @@ private fun SearchResultList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.md)
                 ) {
-                    LiquidGlassPill {
-                        Text(
-                            text = (index + 1).toString(),
-                            color = SMapTheme.colors.primary,
-                            style = SMapTheme.typography.label
-                        )
-                    }
+                    Icon(Icons.Default.Search, contentDescription = null, tint = SMapTheme.colors.primary)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = poi.name,
@@ -402,10 +419,10 @@ private fun EmptySearchResults(message: String = stringResource(DesignSystemR.st
     }
 }
 
-private const val SEARCH_SHEET_HEIGHT_FRACTION = 0.88f
-private const val SEARCH_CONTENT_HEIGHT_FRACTION = 0.92f
+private const val SEARCH_SHEET_HEIGHT_FRACTION = 0.78f
 
 @Preview(name = "Offline search light")
+@Preview(name = "Offline search dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun SearchScreenPreview() {
     SMapTheme(mapOverlay = true) {

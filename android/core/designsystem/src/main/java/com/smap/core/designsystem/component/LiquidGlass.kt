@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,10 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,27 +68,39 @@ fun LiquidGlassSurface(
     )
     val hazeModifier = if (blurEnabled) {
         Modifier.hazeEffect(state = hazeState) {
-            backgroundColor = fill.copy(alpha = tint)
+            backgroundColor = fill
+            tints = listOf(dev.chrisbanes.haze.HazeTint(fill.copy(alpha = tint)))
             blurRadius = glass.blurRadius
         }
     } else {
         Modifier.background(fill.copy(alpha = tint), shape)
     }
 
-    Box(
-        modifier = modifier
-            .shadow(SMapTheme.spacing.glassElevation, shape)
-            .clip(shape)
-            .then(hazeModifier)
-            .border(BorderStroke(glass.borderWidth, rim), shape),
-        content = content
+    val sheen = Brush.verticalGradient(
+        GLASS_HIGHLIGHT_START to colors.rimHighlight.copy(alpha = glass.highlightAlpha),
+        GLASS_HIGHLIGHT_END to Color.Transparent,
+        GLASS_DEPTH_START to Color.Transparent,
+        GLASS_DEPTH_END to colors.rimLowlight.copy(alpha = glass.edgeDepthAlpha)
     )
+
+    Box(modifier = modifier) {
+        Box(
+            Modifier.matchParentSize()
+                .shadow(SMapTheme.spacing.glassElevation, shape, clip = false)
+                .clip(shape)
+                .then(hazeModifier)
+                .background(sheen, shape)
+                .border(BorderStroke(glass.borderWidth, rim), shape)
+        )
+        CompositionLocalProvider(LocalContentColor provides colors.content) { content() }
+    }
 }
 
 @Composable
 fun LiquidGlassPill(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
+    horizontalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md,
     content: @Composable RowScope.() -> Unit
 ) {
     LiquidGlassSurface(
@@ -95,7 +110,9 @@ fun LiquidGlassPill(
         tone = LiquidGlassTone.MapOverlay
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.xs),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(horizontal = horizontalPadding, vertical = SMapTheme.spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
@@ -125,7 +142,7 @@ fun LiquidGlassIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = SMapTheme.colors.content
+                tint = if (enabled) SMapTheme.colors.content else SMapTheme.colors.mutedContent
             )
         }
     }
@@ -138,6 +155,7 @@ fun LiquidGlassBottomSheet(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    heightFraction: Float? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     ModalBottomSheet(
@@ -145,11 +163,13 @@ fun LiquidGlassBottomSheet(
         sheetState = sheetState,
         modifier = modifier,
         containerColor = Color.Transparent,
-        scrimColor = SMapTheme.colors.shadow.copy(alpha = SMapTheme.glass.fallbackTintAlpha),
+        scrimColor = SMapTheme.colors.shadow.copy(alpha = SMapTheme.glass.scrimAlpha),
         dragHandle = null
     ) {
         LiquidGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(
+                if (heightFraction == null) Modifier else Modifier.fillMaxHeight(heightFraction)
+            ),
             hazeState = hazeState,
             shape = SMapTheme.radius.sheet,
             tone = LiquidGlassTone.MapOverlay
@@ -180,3 +200,8 @@ fun LiquidGlassBottomSheet(
         }
     }
 }
+
+private const val GLASS_HIGHLIGHT_START = 0f
+private const val GLASS_HIGHLIGHT_END = 0.36f
+private const val GLASS_DEPTH_START = 0.78f
+private const val GLASS_DEPTH_END = 1f

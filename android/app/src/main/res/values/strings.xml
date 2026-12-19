@@ -7,4 +7,8 @@
     <string name="tab_search_description">Search</string>
     <string name="tab_activity_description">Activity</string>
     <string name="tab_settings_description">Settings</string>
+    <string name="offline_notice_title">Download an offline map</string>
+    <string name="offline_notice_message">Download a province to see its map, search for places, and get directions.</string>
+    <string name="offline_notice_download">Go to map downloads</string>
+    <string name="offline_notice_later">Later</string>
 </resources>

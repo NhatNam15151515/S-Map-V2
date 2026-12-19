@@ -38,7 +38,12 @@ import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 
 @Composable
-fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, hasMap: Boolean) {
+fun BoxScope.DrawingControls(
+    model: RouteDrawingViewModel,
+    center: GeoPoint?,
+    hasMap: Boolean,
+    onMapRequired: (() -> Unit)? = null
+) {
     val state by model.ui.collectAsState()
     val leave = model::requestExit
     BackHandler(state.active, leave)
@@ -63,9 +68,7 @@ fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, ha
             LiquidGlassPill {
                 when {
                     !state.active -> {
-                        Action(R.string.route_draw, hasMap && center != null) {
-                            center?.let { model.change(listOf(it), null) }
-                        }
+                        DrawRouteAction(model, center, hasMap, onMapRequired)
                         Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
                     }
                     else -> {
@@ -78,6 +81,18 @@ fun BoxScope.DrawingControls(model: RouteDrawingViewModel, center: GeoPoint?, ha
         }
     }
     DrawingSheet(model, state)
+}
+
+@Composable
+private fun DrawRouteAction(
+    model: RouteDrawingViewModel,
+    center: GeoPoint?,
+    hasMap: Boolean,
+    onMapRequired: (() -> Unit)?
+) {
+    Action(R.string.route_draw, if (hasMap) center != null else onMapRequired != null) {
+        if (hasMap) center?.let { model.change(listOf(it), null) } else onMapRequired?.invoke()
+    }
 }
 
 @Composable

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -43,6 +44,7 @@ internal fun ProvinceMapCanvas(
         Modifier
             .fillMaxWidth()
             .aspectRatio(MAP_ASPECT_RATIO)
+            .clip(SMapTheme.radius.card)
             .pointerInput(provinces, focusedCode) {
                 detectTapGestures { position ->
                     val bounds = projectionBounds(provinces, focusedCode)
