@@ -38,14 +38,15 @@ fun SettingsScreen(
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
-    LaunchedEffect(model) { model.refreshPacks() }
+    val mapGate by provinceMap.mapGate.collectAsState()
+    LaunchedEffect(model, mapGate) { model.refreshPacks() }
     LazyColumn(
         contentPadding = PaddingValues(SMapTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }
         item { AccountCard(model, activity, url, clientId) }
-        item { ProvinceMapPanel(provinceMap, url) }
+        item { ProvinceMapPanel(provinceMap) }
         item {
             SettingsCard {
                 Text(stringResource(R.string.offline))
@@ -77,7 +78,7 @@ fun SettingsScreen(
 }
 
 @Composable
-fun OfflineMapDownloadScreen(model: ProvinceMapViewModel, apiBaseUrl: String, onBack: () -> Unit) {
+fun OfflineMapDownloadScreen(model: ProvinceMapViewModel, onBack: () -> Unit) {
     LazyColumn(
         contentPadding = PaddingValues(SMapTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
@@ -89,7 +90,7 @@ fun OfflineMapDownloadScreen(model: ProvinceMapViewModel, apiBaseUrl: String, on
                 Icons.AutoMirrored.Filled.ArrowBack
             )
         }
-        item { ProvinceMapPanel(model, apiBaseUrl) }
+        item { ProvinceMapPanel(model) }
     }
 }
 

@@ -36,7 +36,7 @@ class ProvinceStorageLayout(
         val root = provincesRootDir
         if (!root.isDirectory) return emptySet()
         return root.listFiles()
-            ?.filter { it.isDirectory && isProvinceInstalled(it.name) }
+            ?.filter { it.isDirectory && !it.name.contains('.') && isProvinceInstalled(it.name) }
             ?.map { it.name.uppercase() }
             ?.toSet()
             .orEmpty()

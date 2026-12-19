@@ -2,10 +2,12 @@
 
 package com.smap.core.data
 
+import com.smap.core.data.download.AtomicZipExtractor
 import com.smap.core.data.download.ChecksumMismatchException
 import com.smap.core.data.download.OkHttpResumableDownloader
 import com.smap.core.data.province.MultiProvinceMapManager
 import com.smap.core.data.province.MultiProvincePoiRepository
+import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceDownloadSpec
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.sqlite.OfflinePoiDataSource
@@ -14,6 +16,9 @@ import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -141,9 +146,43 @@ class MapDownloadAndProvinceManagerTest {
         assertEquals(setOf("node/border-1", "node/sg-1", "node/do-1"), results.map { it.poiKey }.toSet())
     }
 
-    private fun createSampleProvinceZip(): ByteArray {
+    @Test
+    fun readsCoverageFromLocalPmtilesHeader() {
+        val tiles = tempFolder.newFile()
+        assertEquals(null, ProvinceCoverage.read(tiles))
+        val data = ByteBuffer.allocate(127).order(ByteOrder.LITTLE_ENDIAN)
+        data.put("PMTiles\u0003".toByteArray())
+        data.position(102)
+        data.putInt(1050000000).putInt(100000000).putInt(1070000000).putInt(120000000)
+        data.position(119)
+        data.putInt(1060000000).putInt(110000000)
+        tiles.writeBytes(data.array())
+        assertEquals(
+            ProvinceCoverage(GeoBounds(10.0, 12.0, 105.0, 107.0), GeoPoint(11.0, 106.0)),
+            ProvinceCoverage.read(tiles)
+        )
+    }
+
+    @Test
+    fun incompletePackDoesNotReplaceInstalledMap() {
+        val dir = tempFolder.newFolder()
+        val previous = File(dir, ProvinceStorageLayout.FILE_GRAPH).apply { writeText("previous") }
+        val zip = tempFolder.newFile().apply { writeBytes(createSampleProvinceZip(includeGraph = false)) }
+        val failure = runCatching {
+            AtomicZipExtractor.extract(zip, dir, setOf(ProvinceStorageLayout.FILE_GRAPH))
+        }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertEquals("previous", previous.readText())
+    }
+
+    private fun createSampleProvinceZip(includeGraph: Boolean = true): ByteArray {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
+            if (includeGraph) {
+                zos.putNextEntry(ZipEntry(ProvinceStorageLayout.FILE_GRAPH))
+                zos.write("graph-stub".toByteArray())
+                zos.closeEntry()
+            }
             zos.putNextEntry(ZipEntry(ProvinceStorageLayout.FILE_POI_DB))
             zos.write("sqlite-stub".toByteArray())
             zos.closeEntry()

@@ -43,3 +43,4 @@ data-pipeline/output/
 *.onnx
 
 bin/
+data-pipeline/data/

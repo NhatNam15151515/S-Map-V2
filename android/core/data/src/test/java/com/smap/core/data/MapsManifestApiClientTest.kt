@@ -15,6 +15,23 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class MapsManifestApiClientTest {
     @Test
+    fun directReleaseKeepsAssetPathAndLooksUpProvinceLocally() = runTest {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"provinces":[{"code":"VN-SG"}]}"""))
+        server.start()
+        try {
+            val api = OkHttpMapsManifestApiClient(
+                baseUrl = server.url("/api").toString(),
+                provinceManifestUrl = server.url("/release/provinces_manifest.json").toString()
+            )
+            assertEquals("VN-SG", api.fetchProvinceByCode("vn-sg").code)
+            assertEquals("/release/provinces_manifest.json", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun parsesNationalAndProvincesManifests() = runTest {
         val server = MockWebServer()
         server.enqueue(

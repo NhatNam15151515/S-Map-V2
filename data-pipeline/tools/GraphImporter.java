@@ -106,6 +106,7 @@ public class GraphImporter {
         config.putObject("datareader.file", pbfPath);
         config.putObject("graph.location", graphDir);
         config.putObject("import.osm.ignored_highways", "");
+        config.putObject("graph.encoded_values", "road_class,road_environment,road_access,max_speed");
         config.setProfiles(List.of(profile));
         config.setCHProfiles(List.of(new CHProfile("moped_vn")));
 

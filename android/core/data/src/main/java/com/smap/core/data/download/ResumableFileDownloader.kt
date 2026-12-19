@@ -7,6 +7,8 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,7 +74,7 @@ class OkHttpResumableDownloader(
         destination
     }
 
-    private fun streamToFile(
+    private suspend fun streamToFile(
         input: java.io.InputStream,
         partFile: File,
         startOffset: Long,
@@ -83,6 +85,7 @@ class OkHttpResumableDownloader(
         FileOutputStream(partFile, startOffset > 0L).use { out ->
             val buf = ByteArray(BUFFER_SIZE_BYTES)
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val read = input.read(buf)
                 if (read <= 0) break
                 out.write(buf, 0, read)
@@ -134,11 +137,23 @@ object AtomicZipExtractor {
     private const val TMP_SUFFIX: String = ".extract_tmp"
     private const val BUFFER_SIZE_BYTES: Int = 64 * 1024
 
-    fun extract(zipFile: File, targetDir: File) {
+    fun extract(zipFile: File, targetDir: File, requiredFiles: Set<String> = emptySet()) {
         val tmpDir = File(targetDir.parentFile, "${targetDir.name}$TMP_SUFFIX")
         if (tmpDir.exists()) tmpDir.deleteRecursively()
         tmpDir.mkdirs()
 
+        try {
+            unpack(zipFile, tmpDir)
+            if (requiredFiles.any { !File(tmpDir, it).isFile || File(tmpDir, it).length() == 0L }) {
+                throw IOException("Incomplete map archive")
+            }
+            replaceDirectory(tmpDir, targetDir)
+        } finally {
+            if (tmpDir.exists()) tmpDir.deleteRecursively()
+        }
+    }
+
+    private fun unpack(zipFile: File, tmpDir: File) {
         val canonicalTmp = tmpDir.canonicalFile
         ZipInputStream(FileInputStream(zipFile)).use { zis ->
             while (true) {
@@ -155,11 +170,19 @@ object AtomicZipExtractor {
                 zis.closeEntry()
             }
         }
+    }
 
-        if (targetDir.exists()) targetDir.deleteRecursively()
+    private fun replaceDirectory(tmpDir: File, targetDir: File) {
+        val backup = File(targetDir.parentFile, "${targetDir.name}.backup")
+        if (targetDir.exists()) {
+            if (backup.exists()) backup.deleteRecursively()
+            if (!targetDir.renameTo(backup)) throw IOException("Failed to back up existing map")
+        }
         if (!tmpDir.renameTo(targetDir)) {
+            if (backup.exists()) backup.renameTo(targetDir)
             throw IOException("Failed to commit extracted directory ${targetDir.name}")
         }
+        if (backup.exists()) backup.deleteRecursively()
     }
 
     private fun copyEntryToFile(zis: ZipInputStream, outFile: File) {

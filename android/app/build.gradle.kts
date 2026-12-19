@@ -80,6 +80,11 @@ android {
                 dimension = "environment"
                 if (flavorName != "pro") applicationIdSuffix = ".$flavorName"
                 buildConfigField("String", "API_BASE_URL", buildConfigString(config.getProperty("API_BASE_URL", "")))
+                buildConfigField(
+                    "String",
+                    "PROVINCE_MANIFEST_URL",
+                    buildConfigString(config.getProperty("PROVINCE_MANIFEST_URL", ""))
+                )
                 buildConfigField("String", "MAP_MANIFEST_URL", buildConfigString(config.getProperty("MAP_MANIFEST_URL", "")))
                 buildConfigField(
                     "String",

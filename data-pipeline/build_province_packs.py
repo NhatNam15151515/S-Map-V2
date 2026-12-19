@@ -1,32 +1,22 @@
-"""Build per-province offline map packs for Vietnam's 34 post-2025 provinces.
-
-Each province pack contains:
-  - pmtiles (vector tiles clipped to buffered bbox)
-  - graphhopper (.ghz routing graph built from buffered PBF so cross-border routing stays intact)
-  - poi_<code>.db (SQLite FTS5 + R*Tree)
-  - overlay_<code>.db (community overlay)
-Bundled into `base-<version>.zip` + `provinces_manifest.json` matching Go Backend `ProvincePackManifest`.
-"""
+"""Build Android-ready province packs and a manifest for GitHub Releases or R2."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import shutil
-import subprocess
+import re
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from vietnam_provinces_2025 import (
-    DEFAULT_GEOJSON_PATH,
-    PROVINCES_2025,
-    buffer_bbox,
-    generate_provinces_geojson,
-)
+from province_extract import buffered_polygon, build_graph, compile_importer, split_pois, split_roads, split_tiles
+from vietnam_provinces_2025 import PROVINCES_2025, buffer_bbox
 
+BOUNDARIES = (Path(__file__).resolve().parents[1] / "android/feature/settings/src/main/assets"
+              / "boundaries/vietnam_provinces_2025_hdx.geojson")
+REQUIRED_FILES = ("tiles.pmtiles", "graph.ghz", "poi.db")
 DEFAULT_BUFFER_KM = 4.0
 DEFAULT_SCHEMA_VERSION = 1
 
@@ -39,23 +29,6 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def clip_pbf_with_osmium(
-    source_pbf: Path,
-    output_pbf: Path,
-    buffered_bbox: tuple[float, float, float, float],
-) -> None:
-    """Clip source Vietnam OSM PBF to a province's buffered bounding box using osmium-tool."""
-    osmium_bin = shutil.which("osmium")
-    if not osmium_bin:
-        raise RuntimeError("osmium CLI not found in PATH; install osmium-tool to clip PBF files")
-    bbox_arg = ",".join(f"{v:.5f}" for v in buffered_bbox)
-    output_pbf.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [osmium_bin, "extract", "-b", bbox_arg, str(source_pbf), "-o", str(output_pbf), "--overwrite"],
-        check=True,
-    )
-
-
 def package_province_zip(
     province_code: str,
     version: str,
@@ -63,6 +36,9 @@ def package_province_zip(
     output_dir: Path,
 ) -> dict[str, Any]:
     """Bundle province map artifacts into `provinces/<code>/base-<version>.zip` with SHA-256."""
+    if (len(artifacts) != len(REQUIRED_FILES) or {p.name for p in artifacts} != set(REQUIRED_FILES)
+            or not all(p.is_file() and p.stat().st_size for p in artifacts)):
+        raise ValueError(f"Incomplete base pack for {province_code}")
     norm_code = province_code.lower()
     pack_dir = output_dir / norm_code
     pack_dir.mkdir(parents=True, exist_ok=True)
@@ -70,8 +46,8 @@ def package_province_zip(
 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for art in artifacts:
-            if art.exists():
-                zf.write(art, arcname=art.name)
+            compression = zipfile.ZIP_DEFLATED if art.name == "poi.db" else zipfile.ZIP_STORED
+            zf.write(art, arcname=art.name, compress_type=compression)
 
     return {
         "version": version,
@@ -87,6 +63,7 @@ def build_provinces_manifest(
     r2_prefix: str = "provinces",
     pack_stats_by_code: dict[str, dict[str, Any]] | None = None,
     buffer_km: float = DEFAULT_BUFFER_KM,
+    release_url: str = "",
 ) -> dict[str, Any]:
     """Generate `provinces_manifest.json` matching Go Backend `ProvincePackManifest` contract."""
     geo = json.loads(geojson_path.read_text(encoding="utf-8"))
@@ -113,14 +90,14 @@ def build_provinces_manifest(
                 "merged_from": props.get("merged_from", []),
                 "bbox": list(bbox),
                 "buffered_bbox": list(buffer_bbox(bbox, buffer_km)),
-                "base_pack": {
-                    "version": version,
-                    "size_bytes": pack_stat.get("size_bytes", 0),
-                    "sha256": pack_stat.get("sha256", ""),
-                    "object_key": obj_key,
-                },
             }
         )
+        if pack_stat:
+            base = {"version": version, "size_bytes": pack_stat["size_bytes"],
+                    "sha256": pack_stat["sha256"], "object_key": obj_key}
+            if release_url:
+                base["url"] = f"{release_url.rstrip('/')}/{norm_code}-base-{version}.zip"
+            provinces_out[-1]["base_pack"] = base
 
     return {
         "schema_version": DEFAULT_SCHEMA_VERSION,
@@ -130,43 +107,51 @@ def build_provinces_manifest(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build 34 Vietnam (2025) province offline map packs.")
-    parser.add_argument("--geojson", type=Path, default=DEFAULT_GEOJSON_PATH)
-    parser.add_argument("--pbf", type=Path, default=None, help="Source vietnam.osm.pbf (omit for manifest-only)")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--geojson", type=Path, default=BOUNDARIES)
+    parser.add_argument("--pbf", type=Path, required=True)
+    parser.add_argument("--tiles", type=Path, required=True)
+    parser.add_argument("--poi", type=Path, required=True)
+    parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("build/provinces"))
-    parser.add_argument("--version", type=str, default=datetime.now(timezone.utc).strftime("%Y.%m"))
+    parser.add_argument("--version", required=True)
     parser.add_argument("--buffer-km", type=float, default=DEFAULT_BUFFER_KM)
-    parser.add_argument("--r2-prefix", type=str, default="provinces")
-    parser.add_argument("--provinces", nargs="*", default=None, help="Optional subset of province codes")
+    parser.add_argument("--r2-prefix", default="provinces")
+    parser.add_argument("--release-url", default="", help="GitHub release download URL without asset name")
+    parser.add_argument("--provinces", nargs="+", choices=[p.code for p in PROVINCES_2025])
     args = parser.parse_args()
-
-    if not args.geojson.exists():
-        generate_provinces_geojson(args.geojson)
-
-    selected = {c.upper() for c in args.provinces} if args.provinces else {p.code for p in PROVINCES_2025}
-    pack_stats: dict[str, dict[str, Any]] = {}
-
-    if args.pbf is not None:
-        for p in PROVINCES_2025:
-            if p.code not in selected:
-                continue
-            buffered = buffer_bbox(p.bbox, args.buffer_km)
-            work_dir = args.output_dir / "_work" / p.code.lower()
-            clipped_pbf = work_dir / f"{p.code.lower()}.osm.pbf"
-            clip_pbf_with_osmium(args.pbf, clipped_pbf, buffered)
-            pack_stats[p.code] = package_province_zip(p.code, args.version, [clipped_pbf], args.output_dir)
-
-    manifest = build_provinces_manifest(
-        geojson_path=args.geojson,
-        version=args.version,
-        r2_prefix=args.r2_prefix,
-        pack_stats_by_code=pack_stats,
-        buffer_km=args.buffer_km,
-    )
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    manifest_path = args.output_dir / "provinces_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Wrote {manifest_path} ({len(manifest['provinces'])} provinces)")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", args.version):
+        parser.error("Invalid version")
+    selected = set(args.provinces or [p.code for p in PROVINCES_2025])
+    work = args.output_dir / "_work"
+    regions = {}
+    for feat in json.loads(args.geojson.read_text(encoding="utf-8"))["features"]:
+        code = feat["properties"]["province_code"]
+        if code in selected and feat["properties"]["feature_type"] == "province":
+            folder = work / code.lower()
+            folder.mkdir(parents=True, exist_ok=True)
+            regions[folder] = buffered_polygon(feat["geometry"], args.buffer_km)
+    if len(regions) != len(selected):
+        parser.error("Incomplete province boundaries")
+    compile_importer(args.jar, work)
+    split_tiles(args.tiles, regions)
+    split_roads(args.pbf, regions)
+    stats = {}
+    for folder, polygon in regions.items():
+        code = folder.name.upper()
+        print(f"Building {code}", flush=True)
+        split_pois(args.poi, folder, polygon)
+        build_graph(args.jar, folder)
+        stats[code] = package_province_zip(code, args.version, [folder / p for p in REQUIRED_FILES],
+                                           args.output_dir)
+        if args.release_url:
+            local = Path(stats[code]["local_path"])
+            local.replace(args.output_dir / f"{folder.name}-{local.name}")
+    manifest = build_provinces_manifest(args.geojson, args.version, args.r2_prefix, stats,
+                                        args.buffer_km, args.release_url)
+    path = args.output_dir / "provinces_manifest.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Wrote {path} with {len(stats)} packs")
 
 
 if __name__ == "__main__":

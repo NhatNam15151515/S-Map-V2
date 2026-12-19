@@ -1,11 +1,14 @@
 """Unit tests for Vietnam 2025 34-province boundaries, graph coloring, and pack manifest."""
 
 import json
+import sqlite3
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 
-from build_province_packs import build_provinces_manifest, package_province_zip
+from build_province_packs import REQUIRED_FILES, build_provinces_manifest, package_province_zip
+from province_extract import buffered_polygon, split_pois
 from vietnam_provinces_2025 import (
     ADMIN_ALIASES_PATH,
     ARCHIPELAGOS_VN,
@@ -117,7 +120,14 @@ class TestVietnamProvinces2025(unittest.TestCase):
 
             sample_file = tmp_dir / "poi_vn-sg.db"
             sample_file.write_bytes(b"sqlite-test-bytes")
-            stat = package_province_zip("VN-SG", "2026.12", [sample_file], tmp_dir / "out")
+            with self.assertRaises(ValueError):
+                package_province_zip("VN-SG", "2026.12", [sample_file], tmp_dir / "out")
+            files = [tmp_dir / name for name in REQUIRED_FILES]
+            for file in files:
+                file.write_bytes(b"fixture")
+            stat = package_province_zip("VN-SG", "2026.12", files, tmp_dir / "out")
+            with zipfile.ZipFile(stat["local_path"]) as archive:
+                self.assertEqual(set(archive.namelist()), set(REQUIRED_FILES))
             self.assertGreater(stat["size_bytes"], 0)
             self.assertEqual(len(stat["sha256"]), 64)
 
@@ -126,12 +136,40 @@ class TestVietnamProvinces2025(unittest.TestCase):
                 version="2026.12",
                 r2_prefix="provinces",
                 pack_stats_by_code={"VN-SG": stat},
+                release_url="https://example.org/releases/",
             )
             self.assertEqual(manifest["schema_version"], 1)
             self.assertEqual(len(manifest["provinces"]), 34)
             sg = next(p for p in manifest["provinces"] if p["code"] == "VN-SG")
             self.assertEqual(sg["base_pack"]["object_key"], "provinces/vn-sg/base-2026.12.zip")
             self.assertEqual(sg["base_pack"]["sha256"], stat["sha256"])
+            self.assertEqual(sg["base_pack"]["url"], "https://example.org/releases/vn-sg-base-2026.12.zip")
+            self.assertEqual(sum("base_pack" in p for p in manifest["provinces"]), 1)
+
+    def test_polygon_rejects_bbox_corner_and_indexes_buffered_pois(self):
+        polygon = buffered_polygon({"type": "Polygon", "coordinates": [
+            [[105, 10], [106, 10], [105, 11], [105, 10]]
+        ]}, 4)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = sqlite3.connect(root / "source.db")
+            db.executescript("""
+                CREATE TABLE poi(id INTEGER PRIMARY KEY, osm_id, name, name_ascii, category, lat, lon,
+                    address, address_ascii, street, housenumber, prominence, admin_aliases, scope);
+                CREATE VIRTUAL TABLE poi_rtree USING rtree(id,min_lat,max_lat,min_lon,max_lon);
+                INSERT INTO poi(id, name_ascii, lat, lon) VALUES
+                    (1, 'cafe', 10.1, 105.1), (2, 'cafe', 9.99, 105.1), (3, 'cafe', 10.9, 105.9);
+                INSERT INTO poi_rtree SELECT id, lat, lat, lon, lon FROM poi;
+            """)
+            db.close()
+            split_pois(root / "source.db", root, polygon)
+            db = sqlite3.connect(root / "poi.db")
+            try:
+                rows = db.execute("""SELECT p.id FROM poi_fts f JOIN pois p ON p.id=f.rowid
+                    JOIN poi_rtree r ON p.id=r.id WHERE poi_fts MATCH 'caf*' ORDER BY p.id""")
+                self.assertEqual(rows.fetchall(), [(1,), (2,)])
+            finally:
+                db.close()
 
     def test_checked_in_geojson_exists_and_valid(self):
         self.assertTrue(DEFAULT_GEOJSON_PATH.exists(), "vietnam_provinces_2025.geojson must be generated")

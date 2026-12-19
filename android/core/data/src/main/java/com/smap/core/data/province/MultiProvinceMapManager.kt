@@ -4,9 +4,11 @@ import com.smap.core.data.download.AtomicZipExtractor
 import com.smap.core.data.download.DownloadProgress
 import com.smap.core.data.download.FileDownloader
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 data class OfflineMapGateState(
     val installedProvinceCodes: Set<String> = emptySet(),
@@ -58,8 +60,21 @@ class MultiProvinceMapManager(
             expectedSha256 = spec.baseZipSha256,
             onProgress = onProgress
         )
-        AtomicZipExtractor.extract(zipCache, layout.provinceDir(normCode))
-        zipCache.delete()
+        withContext(Dispatchers.IO) {
+            try {
+                AtomicZipExtractor.extract(
+                    zipCache,
+                    layout.provinceDir(normCode),
+                    setOf(
+                        ProvinceStorageLayout.FILE_TILES,
+                        ProvinceStorageLayout.FILE_GRAPH,
+                        ProvinceStorageLayout.FILE_POI_DB
+                    )
+                )
+            } finally {
+                zipCache.delete()
+            }
+        }
 
         if (!spec.overlayUrl.isNullOrBlank()) {
             downloader.download(

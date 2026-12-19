@@ -21,9 +21,9 @@ import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 
 @Composable
-internal fun ProvinceMapPanel(model: ProvinceMapViewModel, apiBaseUrl: String) {
+internal fun ProvinceMapPanel(model: ProvinceMapViewModel) {
     val state by model.uiState.collectAsState()
-    LaunchedEffect(apiBaseUrl) { model.load(apiBaseUrl) }
+    LaunchedEffect(model) { model.load() }
     Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
         LiquidGlassSurface(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(SMapTheme.spacing.md)) {
@@ -40,7 +40,7 @@ internal fun ProvinceMapPanel(model: ProvinceMapViewModel, apiBaseUrl: String) {
         state.errorMessage?.let {
             Text(stringResource(it), color = SMapTheme.colors.danger, style = SMapTheme.typography.body)
             if (it == R.string.province_manifest_error) {
-                TextButton(onClick = { model.load(apiBaseUrl, retry = true) }) {
+                TextButton(onClick = { model.load(retry = true) }) {
                     Text(stringResource(R.string.province_manifest_retry))
                 }
             }
