@@ -23,8 +23,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,7 +56,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smap.core.designsystem.component.LiquidGlassIconButton
-import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
@@ -83,6 +84,8 @@ data class MapUiState(
     val headingDegrees: Double? = null,
     val recenterRequest: Int = 0,
     val viewportPois: List<PoiItem> = emptyList(),
+    val fitSearchResults: Boolean = false,
+    val initialCenter: GeoPoint? = null,
     val focus: GeoPoint? = null,
     val puck: GeoPoint? = null,
     val line: List<GeoPoint> = emptyList(),
@@ -121,9 +124,11 @@ fun MapLibreScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val spacing = SMapTheme.spacing
+    val haloAlpha = SMapTheme.glass.edgeDepthAlpha
     val motion = SMapTheme.motion
     val colors = if (isDarkMap) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
+    var positioned by remember(mapView, pmtilesUri) { mutableStateOf(false) }
     val panThresholdPx = with(density) { spacing.md.toPx() }
     val routePalette = if (isDarkMap) ColorTokens.routeLineDark else ColorTokens.routeLineLight
     val routeLineTokens = SMapTheme.routeLines
@@ -140,9 +145,16 @@ fun MapLibreScreen(
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
     var cameraFrame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(styleReady, uiState.focus) {
+    LaunchedEffect(positioned, uiState.initialCenter) {
+        val center = uiState.initialCenter ?: return@LaunchedEffect
+        if (positioned && isFollowingUser && uiState.focus == null) {
+            val target = LatLng(center.lat, center.lon)
+            map?.moveCamera(CameraUpdateFactory.newLatLngZoom(target, MapCameraDefaults.NAVIGATION_ZOOM))
+        }
+    }
+    LaunchedEffect(positioned, uiState.focus) {
         val point = uiState.focus ?: return@LaunchedEffect
-        if (styleReady) {
+        if (positioned) {
             isFollowingUser = false
             map?.animateCamera(
                 CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), MapCameraDefaults.NAVIGATION_ZOOM),
@@ -193,14 +205,29 @@ fun MapLibreScreen(
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
                 styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
-                if (!uiState.replay) {
-                    MapCameraController(readyMap, motion.mapCameraMillis).recenter(
-                        uiState.location ?: MapCameraDefaults.center,
-                        uiState.headingDegrees,
-                        isHeadingUp && uiState.location != null
-                    )
-                }
+                positioned = true
             }
+        }
+    }
+
+    LaunchedEffect(positioned, uiState.fitSearchResults, uiState.viewportPois) {
+        if (positioned && uiState.fitSearchResults && uiState.viewportPois.isNotEmpty()) {
+            isFollowingUser = false
+            val points = uiState.viewportPois.map { LatLng(it.point.lat, it.point.lon) }.distinct()
+            val inset = with(density) { spacing.iconButtonSize.roundToPx() }
+            val height = mapView?.height ?: return@LaunchedEffect
+            val camera = if (points.size == 1) {
+                CameraUpdateFactory.newLatLngZoom(points.first(), MapCameraDefaults.NAVIGATION_ZOOM)
+            } else {
+                CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds.Builder().includes(points).build(),
+                    inset,
+                    minOf(inset * SEARCH_TOP_ROWS, height / SEARCH_TOP_ROWS),
+                    inset,
+                    height / 2
+                )
+            }
+            map?.animateCamera(camera, motion.mapCameraMillis)
         }
     }
 
@@ -209,8 +236,8 @@ fun MapLibreScreen(
         map?.style?.let { RouteLineLayers.update(it, renderedRouteLines) }
     }
 
-    LaunchedEffect(styleReady, uiState.routePreviewActive, uiState.routeFitRequest, routeGeometry) {
-        if (!styleReady || !uiState.routePreviewActive || uiState.routeFitRequest == 0) return@LaunchedEffect
+    LaunchedEffect(positioned, uiState.routePreviewActive, uiState.routeFitRequest, routeGeometry) {
+        if (!positioned || !uiState.routePreviewActive || uiState.routeFitRequest == 0) return@LaunchedEffect
         val points = routeGeometry.flatten().map { LatLng(it.lat, it.lon) }.distinct()
         if (points.size >= MIN_ROUTE_LINE_POINTS) {
             val bounds = LatLngBounds.Builder().includes(points).build()
@@ -262,15 +289,15 @@ fun MapLibreScreen(
         uiState.location,
         uiState.headingDegrees,
         isFollowingUser,
-        isHeadingUp,
-        styleReady
+        positioned
     ) {
         val currentMap = map ?: return@LaunchedEffect
         val location = uiState.location ?: return@LaunchedEffect
+        if (!uiState.isNavigating && uiState.initialCenter != null) return@LaunchedEffect
         if (!uiState.isNavigating && drawing) return@LaunchedEffect
-        if (!uiState.isNavigating && uiState.focus != null) return@LaunchedEffect
+        if (!uiState.isNavigating && (uiState.focus != null || uiState.fitSearchResults)) return@LaunchedEffect
         if (!uiState.isNavigating && uiState.routePreviewActive) return@LaunchedEffect
-        if (styleReady && isFollowingUser) {
+        if (positioned && isFollowingUser) {
             MapCameraController(currentMap, motion.mapCameraMillis).recenter(
                 location,
                 uiState.headingDegrees,
@@ -368,8 +395,9 @@ fun MapLibreScreen(
                     cameraFrame
                     val pixel = map?.projection?.toScreenLocation(LatLng(point.lat, point.lon)) ?: return@Canvas
                     val center = Offset(pixel.x, pixel.y)
-                    drawCircle(colors.surface, spacing.sm.toPx(), center)
-                    drawCircle(colors.primary, spacing.xs.toPx(), center)
+                    drawCircle(ColorTokens.locationDot.copy(alpha = haloAlpha), spacing.xl.toPx(), center)
+                    drawCircle(ColorTokens.light.surface, spacing.sm.toPx(), center)
+                    drawCircle(ColorTokens.locationDot, spacing.xs.toPx(), center)
                 }
             }
         }
@@ -384,11 +412,12 @@ fun MapLibreScreen(
         ) {
             LiquidGlassIconButton(
                 onClick = {
+                    val fix = uiState.location ?: return@LiquidGlassIconButton
                     isFollowingUser = true
                     manualPanSequence = 0
                     map?.let {
                         MapCameraController(it, motion.mapCameraMillis).recenter(
-                            uiState.location ?: MapCameraDefaults.center,
+                            fix,
                             uiState.headingDegrees,
                             uiState.isNavigating && isHeadingUp
                         )
@@ -396,16 +425,22 @@ fun MapLibreScreen(
                 },
                 contentDescription = stringResource(R.string.map_recenter),
                 icon = Icons.Default.MyLocation,
-                enabled = styleReady
+                enabled = styleReady && uiState.location != null
             )
             LiquidGlassIconButton(
-                onClick = { map?.animateCamera(CameraUpdateFactory.zoomIn(), motion.quickMillis) },
+                onClick = {
+                    if (!uiState.isNavigating) isFollowingUser = false
+                    map?.animateCamera(CameraUpdateFactory.zoomIn(), motion.quickMillis)
+                },
                 contentDescription = stringResource(R.string.map_zoom_in),
                 icon = Icons.Default.Add,
                 enabled = styleReady
             )
             LiquidGlassIconButton(
-                onClick = { map?.animateCamera(CameraUpdateFactory.zoomOut(), motion.quickMillis) },
+                onClick = {
+                    if (!uiState.isNavigating) isFollowingUser = false
+                    map?.animateCamera(CameraUpdateFactory.zoomOut(), motion.quickMillis)
+                },
                 contentDescription = stringResource(R.string.map_zoom_out),
                 icon = Icons.Default.Remove,
                 enabled = styleReady
@@ -419,6 +454,7 @@ fun MapLibreScreen(
             LiquidGlassIconButton(
                 onClick = {
                     val current = map ?: return@LiquidGlassIconButton
+                    if (!uiState.isNavigating) isFollowingUser = false
                     val currentCamera = current.cameraPosition
                     isHeadingUp = !isHeadingUp
                     current.animateCamera(
@@ -458,26 +494,24 @@ private fun ViewportPoiPins(
     frame: () -> Int
 ) {
     val currentMap = map ?: return
+    val size = SMapTheme.spacing.xxl
     pois.forEach { poi ->
-
-        LiquidGlassPill(
-            modifier = Modifier
-                .offset {
-                    frame()
-                    val pixel = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
-                    IntOffset(pixel.x.toInt(), pixel.y.toInt())
-                }
-                .clickable { onPoiSelected(poi) }
-        ) {
-            Text(
-                text = poi.name,
-                color = SMapTheme.colors.content,
-                style = SMapTheme.typography.label,
-                maxLines = 1
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.LocationOn,
+            contentDescription = poi.name,
+            tint = ColorTokens.poiPin,
+            modifier = Modifier.offset {
+                frame()
+                val pixel = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
+                IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
+            }.size(size).clickable { onPoiSelected(poi) }
+        )
     }
 }
+
+private const val SEARCH_TOP_ROWS = 3
+
+internal fun followZoom(current: Double): Double = maxOf(current, MapCameraDefaults.NAVIGATION_ZOOM)
 
 private class MapCameraController(
     private val map: MapLibreMap,
@@ -486,7 +520,7 @@ private class MapCameraController(
     fun recenter(point: GeoPoint, headingDegrees: Double?, headingUp: Boolean) {
         val bearing = if (headingUp) headingDegrees ?: 0.0 else 0.0
         val tilt = if (headingUp) MapCameraDefaults.NAVIGATION_TILT else 0.0
-        val zoom = if (headingUp) MapCameraDefaults.NAVIGATION_ZOOM else MapCameraDefaults.EXPLORE_ZOOM
+        val zoom = followZoom(map.cameraPosition.zoom)
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
@@ -502,10 +536,6 @@ private class MapCameraController(
 }
 
 private object MapCameraDefaults {
-    val center = GeoPoint(lat = VIETNAM_CENTER_LATITUDE, lon = VIETNAM_CENTER_LONGITUDE)
-    const val VIETNAM_CENTER_LATITUDE = 16.0
-    const val VIETNAM_CENTER_LONGITUDE = 106.0
-    const val EXPLORE_ZOOM = 5.6
     const val NAVIGATION_ZOOM = 16.0
     const val NAVIGATION_TILT = 55.0
 }

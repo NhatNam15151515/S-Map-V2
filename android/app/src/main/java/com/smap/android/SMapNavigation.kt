@@ -44,6 +44,7 @@ import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.search.SearchRoute
+import com.smap.feature.search.SearchViewModel
 import com.smap.feature.settings.OfflineMapDownloadScreen
 import com.smap.feature.settings.ProvinceMapViewModel
 import com.smap.feature.settings.SettingsScreen
@@ -72,6 +73,7 @@ private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.S
 @Composable
 internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: Boolean) {
     val navController = rememberNavController()
+    val search: SearchViewModel = hiltViewModel()
     val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -92,6 +94,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         }
     }
 
+    if (showSearch) HomeSearch(search, places, navController) { showSearch = false }
     CompletedTripSheet(hiltViewModel())
     Scaffold(
         containerColor = SMapTheme.colors.surface,
@@ -106,6 +109,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
             haze.takeIf { tiles != null },
             paddingValues.calculateBottomPadding(),
             openSearch,
+            search,
             requestMap
         )
         val contentPadding = if (currentRoute == AppRoute.HOME) {
@@ -115,17 +119,34 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         }
         SMapNavHost(navController, places, settings, provinceMap, activity, alerts, homeMap, contentPadding)
     }
-    if (showSearch) {
-        SearchRoute(
-            onResultSelected = { poi ->
-                showSearch = false
-                navController.selectTab(AppRoute.HOME)
-                places.select(poi)
-            },
-            onBack = { showSearch = false }
-        )
-    }
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
+}
+
+@Composable
+private fun HomeSearch(
+    search: SearchViewModel,
+    places: PoiContributionViewModel,
+    navController: NavHostController,
+    close: () -> Unit
+) {
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    SearchRoute(
+        viewModel = search,
+        onResultSelected = { poi ->
+            search.dismissMapResults()
+            places.select(poi)
+            navController.selectTab(AppRoute.HOME)
+            close()
+        },
+        onSubmit = { query ->
+            keyboard?.hide()
+            places.select(null)
+            search.submit(query)
+            navController.selectTab(AppRoute.HOME)
+            close()
+        },
+        onBack = { close() }
+    )
 }
 
 @Composable

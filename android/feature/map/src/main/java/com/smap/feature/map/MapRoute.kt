@@ -40,12 +40,46 @@ fun MapRoute(
     onSketchPoint: (GeoPoint) -> Unit,
     onViewportChanged: (GeoBounds) -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
+    fitSearchResults: Boolean = false,
+    initialCenter: GeoPoint? = null,
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
     hazeState: HazeState? = null
 ) {
-    val context = LocalContext.current
     val locationState by viewModel.uiState.collectAsState()
+    LocationUpdates(viewModel, navigating, simulated)
+    MapLibreScreen(
+        uiState = MapUiState(
+            pmtilesUri = pmtilesUri,
+            location = navigationPosition ?: locationState.location,
+            headingDegrees = navigationBearing ?: locationState.headingDegrees,
+            puck = navigationPosition ?: locationState.location,
+            viewportPois = viewportPois,
+            fitSearchResults = fitSearchResults,
+            focus = focus,
+            initialCenter = initialCenter,
+            sketch = sketch,
+            line = line,
+            routeLines = routeLines,
+            routePreviewActive = routePreviewActive,
+            routeFitRequest = routeFitRequest,
+            drawing = drawing,
+            isNavigating = navigating,
+            recenterRequest = locationState.recenterRequest
+        ),
+        onAddPlace = onAddPlace,
+        onPoiSelected = onPoiSelected,
+        onSketchPoint = onSketchPoint,
+        onCenter = onCenter,
+        onViewportChanged = onViewportChanged,
+        modifier = modifier,
+        hazeState = hazeState
+    )
+}
+
+@Composable
+private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simulated: Boolean) {
+    val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -76,30 +110,4 @@ fun MapRoute(
             )
         }
     }
-
-    MapLibreScreen(
-        uiState = MapUiState(
-            pmtilesUri = pmtilesUri,
-            location = navigationPosition ?: locationState.location,
-            headingDegrees = navigationBearing ?: locationState.headingDegrees,
-            puck = navigationPosition,
-            viewportPois = viewportPois,
-            focus = focus,
-            sketch = sketch,
-            line = line,
-            routeLines = routeLines,
-            routePreviewActive = routePreviewActive,
-            routeFitRequest = routeFitRequest,
-            drawing = drawing,
-            isNavigating = navigating,
-            recenterRequest = locationState.recenterRequest
-        ),
-        onAddPlace = onAddPlace,
-        onPoiSelected = onPoiSelected,
-        onSketchPoint = onSketchPoint,
-        onCenter = onCenter,
-        onViewportChanged = onViewportChanged,
-        modifier = modifier,
-        hazeState = hazeState
-    )
 }

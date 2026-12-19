@@ -21,7 +21,8 @@ fun SearchRoute(
     onResultSelected: (PoiItem) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: SearchViewModel = hiltViewModel()
+    viewModel: SearchViewModel = hiltViewModel(),
+    onSubmit: (String) -> Unit = viewModel::search
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -50,7 +51,8 @@ fun SearchRoute(
             onQueryChanged = viewModel::onQueryChanged,
             onSearchQuery = viewModel::search,
             onResultSelected = onResultSelected,
-            onRecentSelected = viewModel::selectRecentSearch,
+            onRecentSelected = onSubmit,
+            onSubmit = onSubmit,
             onClearRecent = viewModel::clearRecentSearches,
             onBack = onBack,
             onStartVoiceSearch = requestVoiceSearch,

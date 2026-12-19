@@ -12,5 +12,6 @@ data class SearchScreenActions(
     val onStartVoiceSearch: () -> Unit,
     val onStopVoiceSearch: () -> Unit,
     val onRetryVoiceSearch: () -> Unit,
-    val onDismissVoiceSearch: () -> Unit
+    val onDismissVoiceSearch: () -> Unit,
+    val onSubmit: (String) -> Unit = onSearchQuery
 )

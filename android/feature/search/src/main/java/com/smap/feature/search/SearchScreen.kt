@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,9 +53,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.PoiItem
-import com.smap.core.domain.poi.RankedPoiResult
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,22 +93,26 @@ fun SearchLauncherBar(
 }
 
 @Composable
+private fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
+    val currentSearchQuery = rememberUpdatedState(onSearchQuery)
+    val debounceMillis = SMapTheme.motion.searchDebounceMillis.toLong()
+    LaunchedEffect(text) {
+        val query = text.trim()
+        if (query.isNotEmpty()) {
+            delay(debounceMillis)
+            currentSearchQuery.value(query)
+        }
+    }
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun SearchScreen(
     uiState: SearchUiState,
     actions: SearchScreenActions,
     modifier: Modifier = Modifier
 ) {
-    val currentSearchQuery = rememberUpdatedState(actions.onSearchQuery)
-    val debounceMillis = SMapTheme.motion.searchDebounceMillis.toLong()
-    LaunchedEffect(uiState.query) {
-        val query = uiState.query.trim()
-        if (query.isNotEmpty()) {
-            delay(debounceMillis)
-            currentSearchQuery.value(query)
-        }
-    }
-
+    DebouncedSearch(uiState.query, actions.onSearchQuery)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -131,7 +138,9 @@ fun SearchScreen(
         SearchInputBar(
             query = uiState.query,
             onQueryChanged = actions.onQueryChanged,
-            onSearch = { currentSearchQuery.value(uiState.query.trim()) },
+            onSearch = {
+                if (!closing) uiState.query.trim().takeIf(String::isNotEmpty)?.let(actions.onSubmit)
+            },
             onVoiceSearch = actions.onStartVoiceSearch,
             onBack = { close(actions.onBack) },
             modifier = Modifier
@@ -142,7 +151,7 @@ fun SearchScreen(
         SearchSheetContent(
             uiState = uiState,
             onResultSelected = { poi -> close { actions.onResultSelected(poi) } },
-            onRecentSelected = actions.onRecentSelected,
+            onRecentSelected = { query -> close { actions.onRecentSelected(query) } },
             onClearRecent = actions.onClearRecent
         )
         if (!closing && uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
@@ -261,7 +270,7 @@ private fun SearchSheetContent(
                 onSelected = onRecentSelected
             )
             uiState.results.isNotEmpty() -> SearchResultList(
-                results = uiState.results,
+                results = uiState.results.map { it.poi },
                 onSelected = onResultSelected
             )
             uiState.isError -> EmptySearchResults(message = stringResource(R.string.search_failed))
@@ -321,9 +330,51 @@ private fun SearchSuggestions(
     }
 }
 
+/** A non-modal sheet leaves the pins and map gestures accessible. */
+@Composable
+fun MapResultsSheet(
+    state: SearchUiState,
+    onSelected: (PoiItem) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val spacing = SMapTheme.spacing
+    LiquidGlassSurface(
+        modifier = modifier.fillMaxWidth().fillMaxHeight(RESULT_SHEET_FRACTION),
+        shape = SMapTheme.radius.sheet,
+        tone = com.smap.core.designsystem.component.LiquidGlassTone.Sheet
+    ) {
+        Column(Modifier.fillMaxSize().padding(bottom = spacing.sm)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = spacing.md, end = spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = state.mapQuery ?: stringResource(R.string.search_map_results),
+                    modifier = Modifier.weight(1f),
+                    style = SMapTheme.typography.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Clear, stringResource(R.string.search_close_results))
+                }
+            }
+            when {
+                state.isViewportSearchLoading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                state.mapError -> EmptySearchResults(stringResource(R.string.search_failed))
+                state.viewportResults.isEmpty() -> EmptySearchResults()
+                else -> SearchResultList(state.viewportResults, onSelected)
+            }
+        }
+    }
+}
+
+private const val RESULT_SHEET_FRACTION = 0.38f
+
 @Composable
 private fun SearchResultList(
-    results: List<RankedPoiResult>,
+    results: List<PoiItem>,
     onSelected: (PoiItem) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -334,8 +385,7 @@ private fun SearchResultList(
             style = SMapTheme.typography.label
         )
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(results, key = { it.poi.poiKey }) { result ->
-                val poi = result.poi
+            items(results, key = { it.poiKey }) { poi ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -344,7 +394,7 @@ private fun SearchResultList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.md)
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = SMapTheme.colors.primary)
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = ColorTokens.poiPin)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = poi.name,

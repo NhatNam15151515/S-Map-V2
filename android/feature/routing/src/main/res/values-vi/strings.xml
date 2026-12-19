@@ -15,7 +15,7 @@
     <string name="route_saved">Đã lưu tuyến</string>
     <string name="route_error">Không thể cập nhật tuyến</string>
     <string name="route_unavailable">Chưa thể dẫn đường ngoại tuyến</string>
-    <string name="route_draft">Phác thảo · nối thẳng</string>
+    <string name="route_draft">Không tìm được tuyến. Hãy đặt điểm sát đường hoặc kiểm tra vùng đã tải.</string>
     <string name="route_empty">Chưa có tuyến đã lưu</string>
     <string name="route_discard">Bỏ các thay đổi chưa lưu?</string>
     <string name="route_confirm">Xóa %1$s?</string>

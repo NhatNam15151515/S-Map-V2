@@ -15,7 +15,7 @@
     <string name="route_saved">Route saved</string>
     <string name="route_error">Could not update routes</string>
     <string name="route_unavailable">Offline navigation unavailable</string>
-    <string name="route_draft">Sketch · straight lines</string>
+    <string name="route_draft">No road route found. Move a point closer to a road or check the installed region.</string>
     <string name="route_empty">No saved routes</string>
     <string name="route_discard">Discard unsaved changes?</string>
     <string name="route_confirm">Delete %1$s?</string>

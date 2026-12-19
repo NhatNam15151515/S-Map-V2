@@ -77,6 +77,17 @@ class RouteDrawingViewModelTest {
     )
 
     @Test
+    fun missingGraphKeepsWaypointsButNeverInventsARoute() = runTest {
+        val editor = model()
+        editor.change(points)
+        val state = editor.ui.first { !it.calculating }
+        assertTrue(state.line.isEmpty())
+        assertEquals(points, state.points)
+        assertFalse(state.routable)
+        assertTrue(state.isDraft)
+    }
+
+    @Test
     fun saveReopenReorderAndDelete() = runTest {
         val editor = model()
         editor.change(listOf(points.first()))

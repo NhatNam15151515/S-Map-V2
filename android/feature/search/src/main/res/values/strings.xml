@@ -19,4 +19,6 @@
     <string name="voice_search_permission_denied">Microphone permission is required</string>
     <string name="voice_search_unavailable">Voice recognition is unavailable on this device</string>
     <string name="voice_search_stop">Stop listening</string>
+    <string name="search_map_results">Places in this area</string>
+    <string name="search_close_results">Close results</string>
 </resources>

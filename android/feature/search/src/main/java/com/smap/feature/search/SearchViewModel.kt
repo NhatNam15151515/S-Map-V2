@@ -6,6 +6,7 @@ import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.dao.RecentSearchDao
 import com.smap.core.database.entity.RecentSearchEntity
 import com.smap.core.domain.model.GeoBounds
+import com.smap.core.domain.model.PoiItem
 import com.smap.core.location.VoiceRecognitionError
 import com.smap.core.location.VoiceRecognitionState
 import com.smap.core.location.VoiceSearchRecognizer
@@ -14,6 +15,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,6 +31,7 @@ class SearchViewModel @Inject constructor(
     private val mutableUiState = MutableStateFlow(SearchUiState())
     val uiState = mutableUiState.asStateFlow()
 
+    private var mapJob: Job? = null
     private var searchJob: Job? = null
     private var lastViewportBounds: GeoBounds? = null
     private var searchedViewportBounds: GeoBounds? = null
@@ -70,18 +73,7 @@ class SearchViewModel @Inject constructor(
             mutableUiState.update { it.copy(query = normalizedQuery, isLoading = true, isError = false) }
             try {
                 val results = offlineSearchService.search(normalizedQuery)
-                runCatching {
-                    recentSearchDao.upsert(
-                        RecentSearchEntity(
-                            queryKey = normalizedQuery.lowercase(Locale.ROOT),
-                            queryText = normalizedQuery,
-                            poiKey = null,
-                            lat = null,
-                            lon = null,
-                            searchedAtMs = System.currentTimeMillis()
-                        )
-                    )
-                }
+                ensureActive()
                 mutableUiState.update {
                     it.copy(
                         query = normalizedQuery,
@@ -95,6 +87,21 @@ class SearchViewModel @Inject constructor(
             } catch (_: Exception) {
                 mutableUiState.update { it.copy(isLoading = false, isError = true, results = emptyList()) }
             }
+        }
+    }
+
+    private suspend fun rememberQuery(text: String) {
+        runCatching {
+            recentSearchDao.upsert(
+                RecentSearchEntity(
+                    queryKey = text.lowercase(Locale.ROOT),
+                    queryText = text,
+                    poiKey = null,
+                    lat = null,
+                    lon = null,
+                    searchedAtMs = System.currentTimeMillis()
+                )
+            )
         }
     }
 
@@ -141,23 +148,71 @@ class SearchViewModel @Inject constructor(
             return
         }
         mutableUiState.update { state ->
-            state.copy(shouldShowSearchThisArea = bounds != searchedViewportBounds)
+            state.copy(shouldShowSearchThisArea = state.showingMapResults && bounds != searchedViewportBounds)
         }
     }
 
-    fun searchThisArea(category: String) {
+    fun submit(query: String) {
+        val text = query.trim()
+        if (text.isBlank()) return
+        searchJob?.cancel()
+        onQueryChanged(text)
+        showOnMap(text, fit = true) {
+            val matches = offlineSearchService.search(text)
+            rememberQuery(text)
+            matches.map { it.poi }
+        }
+    }
+
+    fun searchThisArea(category: String, repeatQuery: Boolean = false) {
         val bounds = lastViewportBounds ?: return
-        searchedViewportBounds = bounds
-        mutableUiState.update { it.copy(isViewportSearchLoading = true, shouldShowSearchThisArea = false) }
-        viewModelScope.launch {
-            runCatching {
+        val keyword = mutableUiState.value.mapQuery.takeIf { repeatQuery }
+        showOnMap(keyword, fit = false) {
+            if (keyword != null) {
+                offlineSearchService.search(keyword).map { it.poi }.filter { bounds.contains(it.point) }
+            } else {
                 offlineSearchService.searchInViewport(bounds, category.takeUnless { it == SearchCategoryId.ALL })
-            }.onSuccess { results ->
-                mutableUiState.update {
-                    it.copy(isViewportSearchLoading = false, viewportResults = results)
-                }
-            }.onFailure {
-                mutableUiState.update { it.copy(isViewportSearchLoading = false) }
+            }
+        }
+    }
+
+    fun dismissMapResults() {
+        mapJob?.cancel()
+        mutableUiState.update {
+            it.copy(
+                viewportResults = emptyList(),
+                showingMapResults = false,
+                isViewportSearchLoading = false,
+                mapQuery = null,
+                fitResults = false,
+                shouldShowSearchThisArea = false
+            )
+        }
+    }
+
+    private fun showOnMap(query: String?, fit: Boolean, fetch: suspend () -> List<PoiItem>) {
+        mapJob?.cancel()
+        searchedViewportBounds = lastViewportBounds
+        mutableUiState.update {
+            it.copy(
+                mapQuery = query,
+                showingMapResults = true,
+                isViewportSearchLoading = true,
+                mapError = false,
+                viewportResults = emptyList(),
+                fitResults = fit,
+                shouldShowSearchThisArea = false
+            )
+        }
+        mapJob = viewModelScope.launch {
+            try {
+                val results = fetch().distinctBy(PoiItem::poiKey)
+                ensureActive()
+                mutableUiState.update { it.copy(isViewportSearchLoading = false, viewportResults = results) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableUiState.update { it.copy(isViewportSearchLoading = false, mapError = true) }
             }
         }
     }
