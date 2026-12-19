@@ -15,8 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -40,21 +40,15 @@ import com.smap.core.domain.model.GeoPoint
 @Composable
 fun BoxScope.DrawingControls(
     model: RouteDrawingViewModel,
-    center: GeoPoint?,
     hasMap: Boolean,
+    onSearch: () -> Unit,
     onMapRequired: (() -> Unit)? = null
 ) {
     val state by model.ui.collectAsState()
     val leave = model::requestExit
     BackHandler(state.active, leave)
     if (state.active && !state.navigating && hasMap) {
-        Icon(
-            Icons.Default.GpsFixed,
-            stringResource(R.string.route_target),
-            Modifier.align(Alignment.Center),
-            tint = SMapTheme.colors.primary
-        )
-        RouteToolbar(model, state, center, leave)
+        RouteToolbar(model, state, onSearch, leave)
     }
     if (!state.navigating) {
         Column(
@@ -68,7 +62,7 @@ fun BoxScope.DrawingControls(
             LiquidGlassPill {
                 when {
                     !state.active -> {
-                        DrawRouteAction(model, center, hasMap, onMapRequired)
+                        DrawRouteAction(model, hasMap, onMapRequired)
                         Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
                     }
                     else -> {
@@ -80,18 +74,36 @@ fun BoxScope.DrawingControls(
             }
         }
     }
-    DrawingSheet(model, state)
+    DrawingSheet(model, state, onSearch)
+}
+
+@Composable
+fun BoxScope.DrawingTarget(center: GeoPoint?, model: RouteDrawingViewModel) {
+    val state by model.ui.collectAsState()
+    if (!state.active || state.navigating) return
+    Icon(
+        Icons.Default.GpsFixed,
+        stringResource(R.string.route_target),
+        Modifier.align(Alignment.Center),
+        tint = SMapTheme.colors.primary
+    )
+    LiquidGlassPill(
+        Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2)
+    ) {
+        Action(R.string.route_add, center != null && center != state.points.lastOrNull()) {
+            center?.let(model::append)
+        }
+    }
 }
 
 @Composable
 private fun DrawRouteAction(
     model: RouteDrawingViewModel,
-    center: GeoPoint?,
     hasMap: Boolean,
     onMapRequired: (() -> Unit)?
 ) {
-    Action(R.string.route_draw, if (hasMap) center != null else onMapRequired != null) {
-        if (hasMap) center?.let { model.change(listOf(it), null) } else onMapRequired?.invoke()
+    Action(R.string.route_draw, hasMap || onMapRequired != null) {
+        if (hasMap) model.change(emptyList(), null) else onMapRequired?.invoke()
     }
 }
 
@@ -99,16 +111,15 @@ private fun DrawRouteAction(
 private fun BoxScope.RouteToolbar(
     model: RouteDrawingViewModel,
     state: DrawingState,
-    center: GeoPoint?,
+    onSearch: () -> Unit,
     leave: () -> Unit
 ) {
     LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.sm)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             LiquidGlassIconButton(
-                { center?.let(model::append) },
-                stringResource(R.string.route_add),
-                Icons.Default.Add,
-                enabled = center != null
+                onSearch,
+                stringResource(R.string.route_search),
+                Icons.Default.Search
             )
             LiquidGlassIconButton(
                 { model.change(state.points.dropLast(1)) },
@@ -125,14 +136,17 @@ private fun BoxScope.RouteToolbar(
 }
 
 @Composable
-private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState) {
+private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState, onSearch: () -> Unit) {
     if (state.panel == RoutePanel.MAP) return
     val dismiss = { model.panel(RoutePanel.MAP) }
     LiquidGlassBottomSheet(onDismissRequest = dismiss) {
         state.message?.let { Message(it) }
         when (state.panel) {
             RoutePanel.LIBRARY -> Library(model, state)
-            RoutePanel.POINTS -> Waypoints(state.points) {
+            RoutePanel.POINTS -> Waypoints(state, {
+                dismiss()
+                onSearch()
+            }) {
                 model.change(it, state.current)
                 model.panel(RoutePanel.POINTS)
             }

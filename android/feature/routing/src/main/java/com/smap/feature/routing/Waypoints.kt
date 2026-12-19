@@ -38,17 +38,27 @@ internal fun List<GeoPoint>.movePoint(index: Int, delta: Int): List<GeoPoint> = 
 }
 
 @Composable
-internal fun Waypoints(points: List<GeoPoint>, change: (List<GeoPoint>) -> Unit) {
-    Action(R.string.route_reverse, points.size >= 2) { change(points.reversed()) }
+internal fun Waypoints(state: DrawingState, search: () -> Unit, change: (List<GeoPoint>) -> Unit) {
+    val points = state.points
+    Row {
+        Action(R.string.route_search, onClick = search)
+        Action(R.string.route_reverse, points.size >= 2) { change(points.reversed()) }
+    }
     LazyColumn {
         itemsIndexed(points) { index, point ->
-            Waypoint(points, index, point, change)
+            Waypoint(points, index, point, state.labels[point], change)
         }
     }
 }
 
 @Composable
-private fun Waypoint(points: List<GeoPoint>, index: Int, point: GeoPoint, change: (List<GeoPoint>) -> Unit) {
+private fun Waypoint(
+    points: List<GeoPoint>,
+    index: Int,
+    point: GeoPoint,
+    label: String?,
+    change: (List<GeoPoint>) -> Unit
+) {
     val height = remember { androidx.compose.runtime.mutableIntStateOf(1) }
     val up = stringResource(R.string.route_up)
     val down = stringResource(R.string.route_down)
@@ -96,7 +106,8 @@ private fun Waypoint(points: List<GeoPoint>, index: Int, point: GeoPoint, change
             }.padding(SMapTheme.spacing.sm)
         )
         Text(
-            stringResource(R.string.route_coords, index + 1, point.lat, point.lon),
+            label?.let { stringResource(R.string.route_label, index + 1, it) }
+                ?: stringResource(R.string.route_coords, index + 1, point.lat, point.lon),
             Modifier.weight(1f),
             color = SMapTheme.colors.content
         )

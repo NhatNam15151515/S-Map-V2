@@ -8,6 +8,7 @@ import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
 import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.location.LocationSource
 import com.smap.core.location.SimulatedLocationSource
@@ -88,6 +89,26 @@ class RouteDrawingViewModelTest {
     }
 
     @Test
+    fun searchAppendsNamedStopAndKeepsAddressAfterReverseAndReload() = runTest {
+        val editor = model()
+        val stop = PoiItem("market", "Market", "market", points[1], address = "12 Main Street")
+        editor.append(points.first())
+        editor.addPlace(stop)
+        editor.addPlace(stop)
+        assertEquals(points.take(2), editor.ui.value.points)
+        assertEquals(stop.point, editor.ui.value.focus)
+        editor.change(editor.ui.value.points.reversed())
+        editor.ui.first { !it.calculating }
+        editor.save("Market trip")
+        editor.ui.first { !it.busy }
+        val saved = editor.saved.first().single()
+        assertEquals(stop.point, saved.points.first())
+        assertEquals("Market\n12 Main Street", saved.labels[stop.point])
+        editor.change(saved.points.drop(1))
+        assertFalse(editor.ui.value.labels.containsKey(stop.point))
+    }
+
+    @Test
     fun saveReopenReorderAndDelete() = runTest {
         val editor = model()
         editor.change(listOf(points.first()))
@@ -160,6 +181,7 @@ class RouteDrawingViewModelTest {
         assertTrue(started.navigating)
         assertTrue(runner.isRunning())
         assertEquals(points.reversed(), started.markers)
+        assertEquals("Main Street", started.labels[points.first()])
         assertEquals(points, controller.state.value.activeRoute?.polyline)
         gpsTicks.tryEmit(GpsTick(points[1], TEST_SPEED_MPS, 0.0, TEST_ACCURACY_METERS, TEST_TIMESTAMP_MS))
         assertEquals(points[1], editor.ui.first { it.bearing != null }.position)
@@ -172,7 +194,11 @@ class RouteDrawingViewModelTest {
     private inner class TestAdapter : GraphHopperAdapter {
         override fun load(graphDirectory: File) = Unit
         override fun close() = Unit
-        override fun snap(point: GeoPoint) = SnappedRoadPoint(points.reversed()[points.indexOf(point)], 1.0)
+        override fun snap(point: GeoPoint) = SnappedRoadPoint(
+            points.reversed()[points.indexOf(point)],
+            1.0,
+            "Main Street"
+        )
 
         override fun route(
             waypoints: List<GeoPoint>,

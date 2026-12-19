@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
 import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
@@ -32,6 +33,8 @@ data class DrawingState(
     val navigation: NavigationState = NavigationState(),
     val active: Boolean = false,
     val points: List<GeoPoint> = emptyList(),
+    val labels: Map<GeoPoint, String> = emptyMap(),
+    val focus: GeoPoint? = null,
     val line: List<GeoPoint> = emptyList(),
     val markers: List<GeoPoint> = points,
     val calculating: Boolean = false,
@@ -47,6 +50,11 @@ data class DrawingState(
     val isDraft get() = active && !calculating && !routable && points.size >= 2
     val canSave get() = points.size >= 2 && !calculating
     val dirty get() = points != current?.points.orEmpty()
+}
+
+fun RouteDrawingViewModel.append(point: GeoPoint) {
+    val points = ui.value.points
+    if (points.lastOrNull() != point) change(points + point)
 }
 
 @HiltViewModel
@@ -101,16 +109,25 @@ class RouteDrawingViewModel @Inject constructor(
         if (!state.value.busy) state.update { it.copy(panel = value, message = null) }
     }
 
-    fun append(point: GeoPoint) {
-        val points = state.value.points
-        if (points.lastOrNull() != point) change(points + point)
+    fun addPlace(poi: PoiItem, newRoute: Boolean = false) {
+        val before = if (newRoute) DrawingState() else state.value
+        val address = poi.address.ifBlank { listOf(poi.houseNumber, poi.street).joinToString(" ").trim() }
+        val label = listOf(poi.name, address).filter(String::isNotBlank).distinct().joinToString("\n")
+        val points = if (before.points.lastOrNull() == poi.point) before.points else before.points + poi.point
+        change(points, before.current, labels = before.labels + (poi.point to label))
+        state.update { it.copy(focus = poi.point) }
     }
 
     fun change(
         points: List<GeoPoint>,
         current: SavedRoute? = state.value.current,
         start: Boolean = false,
-        profile: VehicleProfile = VehicleProfile.MOTORCYCLE
+        profile: VehicleProfile = VehicleProfile.MOTORCYCLE,
+        labels: Map<GeoPoint, String> = if (current === state.value.current) {
+            state.value.labels
+        } else {
+            current?.labels.orEmpty()
+        }
     ) {
         if (state.value.navigating || state.value.busy) return
         job?.cancel()
@@ -118,37 +135,38 @@ class RouteDrawingViewModel @Inject constructor(
         state.value = DrawingState(
             active = true,
             points = points,
+            focus = current?.takeUnless { it === state.value.current }?.points?.firstOrNull(),
+            labels = labels.filterKeys { it in points }.filterValues(String::isNotBlank),
             current = current,
             line = emptyList(),
             calculating = points.size >= 2
         )
-        if (points.size < 2) return
+        if (points.isEmpty()) return
         val province = provinceCode
         job = viewModelScope.launch {
             try {
-                val (route, markers) = withContext(Dispatchers.IO) {
-                    val result = manager.calculateRoute(
-                        points,
-                        profile = profile,
-                        includeAlternatives = false,
-                        preferredProvinceCode = province
-                    )
-                    val primary = (result as? RoutingOutcome.Success)?.primary
-                    val snapped = if (primary == null) {
-                        points
+                val (route, snaps) = withContext(Dispatchers.IO) {
+                    val result = if (points.size < 2) {
+                        null
                     } else {
-                        points.map {
-                            manager.snapToRoad(it, province)?.snappedPoint ?: it
-                        }
+                        manager.calculateRoute(
+                            points,
+                            profile = profile,
+                            includeAlternatives = false,
+                            preferredProvinceCode = province
+                        )
                     }
-                    primary to snapped
+                    val primary = (result as? RoutingOutcome.Success)?.primary
+                    primary to points.associateWith { manager.snapToRoad(it, province) }
                 }
                 ensureActive()
                 calculated = route
                 state.update {
                     it.copy(
                         line = route?.polyline.orEmpty(),
-                        markers = markers,
+                        markers = points.map { point -> snaps[point]?.snappedPoint ?: point },
+                        labels = snaps.mapValues { entry -> entry.value?.streetName.orEmpty() }
+                            .filterValues(String::isNotBlank) + it.labels,
                         calculating = false,
                         routable = route != null
                     )
@@ -223,7 +241,7 @@ class RouteDrawingViewModel @Inject constructor(
         val snapshot = state.value
         if (!snapshot.canSave || name.isBlank()) return
         write {
-            val row = storage.save(name.trim(), snapshot.points, calculated, snapshot.current)
+            val row = storage.save(name.trim(), snapshot.points, calculated, snapshot.current, snapshot.labels)
             state.update { it.copy(current = row, panel = RoutePanel.MAP, message = R.string.route_saved) }
         }
     }
