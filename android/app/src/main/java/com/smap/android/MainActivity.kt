@@ -50,8 +50,10 @@ import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
 import com.smap.feature.routing.DrawingControls
+import com.smap.feature.routing.DrawingTarget
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.routing.RoutePreviewViewModel
+import com.smap.feature.routing.append
 import com.smap.feature.search.MapResultsSheet
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
@@ -171,7 +173,7 @@ internal fun MapTabScreen(
             fitSearchResults = showResults && searchUiState.fitResults,
             onViewportChanged = home.search::onViewportChanged,
             viewportPois = (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey),
-            focus = placeState.selected?.point ?: drawing.current?.points?.firstOrNull(),
+            focus = placeState.selected?.point ?: drawing.focus,
             initialCenter = home.tiles?.initialFocus(location.location),
             sketch = drawing.markers,
             navigationPosition = simulatedPosition ?: drawing.position,
@@ -188,7 +190,8 @@ internal fun MapTabScreen(
             viewModel = mapModel
         )
         PoiContributionOverlay(places, location.location, routePreviewModel, routes, poiInteraction)
-        MapBottomControls(home, routes, center, showResults, selectPoi)
+        DrawingTarget(center, routes)
+        MapBottomControls(home, routes, showResults, selectPoi)
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places)
         if (canSearch) {
             MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
@@ -200,7 +203,6 @@ internal fun MapTabScreen(
 private fun MapBottomControls(
     home: HomeMapUi,
     routes: RouteDrawingViewModel,
-    center: GeoPoint?,
     showResults: Boolean,
     selectPoi: (PoiItem) -> Unit
 ) {
@@ -216,7 +218,7 @@ private fun MapBottomControls(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         } else {
-            DrawingControls(routes, center, home.tiles != null, onMapRequired = home.requestMap)
+            DrawingControls(routes, home.tiles != null, home.openSearch, onMapRequired = home.requestMap)
         }
         NavigationOverlay(routes, hiltViewModel(), drawing.navigation)
     }
@@ -250,7 +252,7 @@ private fun PoiContributionOverlay(
             if (!interaction.offlineMapAvailable) {
                 interaction.requestMap()
             } else {
-                routes.change(listOf(poi.point), current = null)
+                routes.addPlace(poi, newRoute = true)
                 places.select(null)
             }
         }

@@ -130,6 +130,26 @@ private fun HomeSearch(
     close: () -> Unit
 ) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val entry = navController.currentBackStackEntry
+    if (entry != null && entry.destination.route == AppRoute.HOME) {
+        val routes: RouteDrawingViewModel = hiltViewModel(entry)
+        val drawing by routes.ui.collectAsState()
+        if (drawing.active && !drawing.navigating) {
+            SearchRoute(
+                viewModel = search,
+                onResultSelected = {
+                    routes.addPlace(it)
+                    close()
+                },
+                onSubmit = {
+                    keyboard?.hide()
+                    search.search(it)
+                },
+                onBack = close
+            )
+            return
+        }
+    }
     SearchRoute(
         viewModel = search,
         onResultSelected = { poi ->

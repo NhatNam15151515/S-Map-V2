@@ -31,7 +31,12 @@ internal fun RoutePreviewOverlay(
             places.select(null)
         },
         onDrawRoute = { origin, destination, profile ->
-            routes.change(listOf(origin, destination), current = null, profile = profile)
+            routes.change(
+                listOf(origin, destination),
+                current = null,
+                profile = profile,
+                labels = mapOf(destination to state.destinationName.orEmpty())
+            )
             previewModel.dismiss()
             places.select(null)
         }
