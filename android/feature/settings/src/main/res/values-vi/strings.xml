@@ -16,4 +16,5 @@
     <string name="dark">Tối</string>
     <string name="system_theme">Hệ thống</string>
     <string name="province_boundary_attribution">Ranh giới tinh giản: Tổng cục Thống kê Việt Nam, OCHA / HDX · CC BY 3.0 IGO</string>
+    <string name="province_manifest_retry">Thử tải lại danh sách</string>
 </resources>

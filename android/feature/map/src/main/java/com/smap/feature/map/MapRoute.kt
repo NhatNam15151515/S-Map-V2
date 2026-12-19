@@ -17,6 +17,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 @Suppress("LongParameterList")
@@ -40,7 +41,8 @@ fun MapRoute(
     onViewportChanged: (GeoBounds) -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
     modifier: Modifier = Modifier,
-    viewModel: MapViewModel = hiltViewModel()
+    viewModel: MapViewModel = hiltViewModel(),
+    hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
     val locationState by viewModel.uiState.collectAsState()
@@ -97,6 +99,7 @@ fun MapRoute(
         onSketchPoint = onSketchPoint,
         onCenter = onCenter,
         onViewportChanged = onViewportChanged,
-        modifier = modifier
+        modifier = modifier,
+        hazeState = hazeState
     )
 }

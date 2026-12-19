@@ -5,10 +5,13 @@ package com.smap.feature.settings
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -21,17 +24,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferences
+import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 
 @Composable
-fun SettingsScreen(model: SettingsViewModel, activity: Activity, url: String, clientId: String) {
-    val provinceMap: ProvinceMapViewModel = hiltViewModel()
+fun SettingsScreen(
+    model: SettingsViewModel,
+    activity: Activity,
+    url: String,
+    clientId: String,
+    provinceMap: ProvinceMapViewModel = hiltViewModel()
+) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
     LaunchedEffect(model) { model.refreshPacks() }
     LazyColumn(
-        modifier = Modifier.padding(SMapTheme.spacing.md),
+        contentPadding = PaddingValues(SMapTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }
@@ -67,6 +76,23 @@ fun SettingsScreen(model: SettingsViewModel, activity: Activity, url: String, cl
     }
 }
 
+@Composable
+fun OfflineMapDownloadScreen(model: ProvinceMapViewModel, apiBaseUrl: String, onBack: () -> Unit) {
+    LazyColumn(
+        contentPadding = PaddingValues(SMapTheme.spacing.md),
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
+    ) {
+        item {
+            LiquidGlassIconButton(
+                onBack,
+                stringResource(com.smap.core.designsystem.R.string.common_back),
+                Icons.AutoMirrored.Filled.ArrowBack
+            )
+        }
+        item { ProvinceMapPanel(model, apiBaseUrl) }
+    }
+}
+
 private const val VI = "vi"
 private const val EN = "en"
 
@@ -83,7 +109,10 @@ private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
 
 @Composable
 private fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
+    ) {
         Text(stringResource(label), modifier = Modifier.weight(1f))
         Switch(checked = value, onCheckedChange = change)
     }

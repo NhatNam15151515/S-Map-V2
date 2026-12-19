@@ -14,7 +14,8 @@ data class SpacingTokens(
     val iconButtonSize: Dp,
     val glassElevation: Dp,
     val sheetHandleWidth: Dp,
-    val sheetHandleHeight: Dp
+    val sheetHandleHeight: Dp,
+    val splashLogoSize: Dp
 )
 
 val SMapSpacing = SpacingTokens(
@@ -28,5 +29,6 @@ val SMapSpacing = SpacingTokens(
     iconButtonSize = 48.dp,
     glassElevation = 8.dp,
     sheetHandleWidth = 32.dp,
-    sheetHandleHeight = 4.dp
+    sheetHandleHeight = 4.dp,
+    splashLogoSize = 112.dp
 )

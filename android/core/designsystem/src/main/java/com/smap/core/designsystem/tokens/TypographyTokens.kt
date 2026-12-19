@@ -13,7 +13,8 @@ data class SMapTypography(
     val display: TextStyle,
     val title: TextStyle,
     val body: TextStyle,
-    val label: TextStyle
+    val label: TextStyle,
+    val navigationLabel: TextStyle
 )
 
 private val Montserrat = FontFamily(
@@ -27,5 +28,6 @@ val SMapTypographyTokens = SMapTypography(
     display = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Bold, fontSize = 28.sp),
     title = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
     body = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Normal, fontSize = 16.sp),
-    label = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+    label = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.Medium, fontSize = 14.sp),
+    navigationLabel = TextStyle(fontFamily = Montserrat, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
 )

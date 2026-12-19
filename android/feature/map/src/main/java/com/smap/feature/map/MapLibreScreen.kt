@@ -55,7 +55,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
@@ -63,6 +62,8 @@ import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -71,6 +72,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
@@ -101,7 +103,8 @@ fun MapLibreScreen(
     onCenter: (GeoPoint?) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val theme = SMapTheme.colors
     val dark = theme == ColorTokens.mapOverlayDark || theme == ColorTokens.dark
@@ -282,8 +285,10 @@ fun MapLibreScreen(
         isFollowingUser = true
     }
 
-    DisposableEffect(lifecycleOwner) {
-        val nativeMapView = MapView(context).apply { onCreate(Bundle()) }
+    val captureBackdrop = hazeState != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+    DisposableEffect(lifecycleOwner, captureBackdrop) {
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(captureBackdrop)
+        val nativeMapView = MapView(context, options).apply { onCreate(Bundle()) }
         mapView = nativeMapView
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -331,23 +336,11 @@ fun MapLibreScreen(
         if (pmtilesUri != null && nativeView != null) {
             AndroidView(
                 factory = { nativeView },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(
+                    if (captureBackdrop && hazeState != null) Modifier.hazeSource(hazeState) else Modifier
+                ),
                 update = { }
             )
-        } else {
-            LiquidGlassSurface(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(spacing.xl),
-                tone = com.smap.core.designsystem.component.LiquidGlassTone.MapOverlay
-            ) {
-                Text(
-                    text = stringResource(R.string.map_download_required),
-                    modifier = Modifier.padding(spacing.lg),
-                    color = colors.content,
-                    style = SMapTheme.typography.body
-                )
-            }
         }
 
         if (styleReady && (drawing || uiState.replay)) {

@@ -16,4 +16,5 @@
     <string name="dark">Dark</string>
     <string name="system_theme">System</string>
     <string name="province_boundary_attribution">Adapted boundaries: General Statistics Office of Vietnam, OCHA / HDX · CC BY 3.0 IGO</string>
+    <string name="province_manifest_retry">Retry loading downloads</string>
 </resources>

@@ -7,4 +7,8 @@
     <string name="tab_search_description">Tìm kiếm</string>
     <string name="tab_activity_description">Hoạt động</string>
     <string name="tab_settings_description">Cài đặt</string>
+    <string name="offline_notice_title">Tải bản đồ ngoại tuyến</string>
+    <string name="offline_notice_message">Tải một tỉnh để xem bản đồ, tìm địa điểm và chỉ đường.</string>
+    <string name="offline_notice_download">Đến trang tải bản đồ</string>
+    <string name="offline_notice_later">Để sau</string>
 </resources>
