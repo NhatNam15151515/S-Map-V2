@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.smap.core.database.codec.recordedLegs
 import com.smap.core.database.codec.recordedPolyline
 import com.smap.core.database.entity.TripEntity
@@ -44,17 +46,28 @@ internal fun TripDetails(
     model: ActivityViewModel,
     id: String,
     map: @Composable (List<GeoPoint>) -> Unit,
-    back: () -> Unit
+    back: () -> Unit,
+    bottomContentPadding: Dp = 0.dp
 ) {
     BackHandler(onBack = back)
     val record by remember(model, id) { model.trip(id) }.collectAsState(null)
-    TripDetailsContent(record, map, back)
+    TripDetailsContent(record, map, back, bottomContentPadding)
 }
 
 @Composable
-fun TripDetailsContent(record: TripEntity?, map: @Composable (List<GeoPoint>) -> Unit, back: () -> Unit) {
+fun TripDetailsContent(
+    record: TripEntity?,
+    map: @Composable (List<GeoPoint>) -> Unit,
+    back: () -> Unit,
+    bottomContentPadding: Dp = 0.dp
+) {
     LazyColumn(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(SMapTheme.spacing.md),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = SMapTheme.spacing.md,
+            top = SMapTheme.spacing.md,
+            end = SMapTheme.spacing.md,
+            bottom = SMapTheme.spacing.md + bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { TextButton(onClick = back) { Text(stringResource(R.string.back)) } }

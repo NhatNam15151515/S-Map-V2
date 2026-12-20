@@ -25,6 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferences
@@ -41,6 +43,7 @@ fun SettingsScreen(
     url: String,
     clientId: String,
     provinceMap: ProvinceMapViewModel = hiltViewModel(),
+    bottomContentPadding: Dp = 0.dp,
     onOpenSpeedAlerts: () -> Unit
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
@@ -48,7 +51,12 @@ fun SettingsScreen(
     val mapGate by provinceMap.mapGate.collectAsState()
     LaunchedEffect(model, mapGate) { model.refreshPacks() }
     LazyColumn(
-        contentPadding = PaddingValues(SMapTheme.spacing.md),
+        contentPadding = PaddingValues(
+            start = SMapTheme.spacing.md,
+            top = SMapTheme.spacing.md,
+            end = SMapTheme.spacing.md,
+            bottom = SMapTheme.spacing.md + bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }

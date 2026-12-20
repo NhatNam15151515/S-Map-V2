@@ -133,8 +133,8 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-internal fun TripHistoryTab() {
-    ActivityScreen(hiltViewModel()) { points ->
+internal fun TripHistoryTab(bottomContentPadding: Dp) {
+    ActivityScreen(hiltViewModel(), bottomContentPadding) { points ->
         val context = LocalContext.current
         val tiles = remember(context) { findInstalledTiles(context)?.uri }
         MapLibreScreen(uiState = MapUiState(tiles, line = points, replay = true), onAddPlace = {})

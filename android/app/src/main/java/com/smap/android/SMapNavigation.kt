@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
@@ -77,6 +78,7 @@ private data class BottomTab(
 private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.SETTINGS)
 
 @Composable
+@Suppress("LongMethod")
 internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: SpeedAlertPreferences) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
@@ -126,16 +128,51 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         },
         onMapResultSelected = { restoreMapResultsAfterPoiClose = true }
     )
-    SMapScaffold(
+    SMapNavigationContent(
         currentRoute,
         haze,
         homeMap,
         searchUiState.showingMapResults,
-        navController::selectTab
-    ) { map, modifier ->
-        SMapNavHost(navController, places, settings, provinceMap, activity, map, modifier)
-    }
+        navController,
+        places,
+        settings,
+        provinceMap,
+        activity
+    )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun SMapNavigationContent(
+    currentRoute: String?,
+    haze: HazeState,
+    homeMap: HomeMapUi,
+    showingMapResults: Boolean,
+    navController: NavHostController,
+    places: PoiContributionViewModel,
+    settings: SettingsViewModel,
+    provinceMap: ProvinceMapViewModel,
+    activity: Activity
+) {
+    SMapScaffold(
+        currentRoute,
+        haze,
+        homeMap,
+        showingMapResults,
+        navController::selectTab
+    ) { map, modifier, bottomBarContentPadding ->
+        SMapNavHost(
+            navController,
+            places,
+            settings,
+            provinceMap,
+            activity,
+            map,
+            modifier,
+            bottomBarContentPadding
+        )
+    }
 }
 
 @Composable
@@ -159,7 +196,7 @@ private fun SMapScaffold(
     homeMap: HomeMapUi,
     showingMapResults: Boolean,
     selectTab: (String) -> Unit,
-    content: @Composable (HomeMapUi, Modifier) -> Unit
+    content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
     Scaffold(
         containerColor = SMapTheme.colors.surface,
@@ -171,10 +208,15 @@ private fun SMapScaffold(
             }
         }
     ) { paddingValues ->
-        val contentPadding = if (currentRoute == AppRoute.HOME) {
+        val contentPadding = if (currentRoute in bottomBarRoutes) {
             Modifier.padding(top = paddingValues.calculateTopPadding())
         } else {
             Modifier.padding(paddingValues)
+        }
+        val bottomBarContentPadding = if (currentRoute in bottomBarRoutes) {
+            paddingValues.calculateBottomPadding()
+        } else {
+            0.dp
         }
         val sourceModifier = if (currentRoute == AppRoute.HOME && homeMap.tiles != null) {
             Modifier
@@ -182,7 +224,11 @@ private fun SMapScaffold(
             Modifier.hazeSource(haze)
         }
         Box(Modifier.fillMaxSize().then(sourceModifier)) {
-            content(homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()), contentPadding)
+            content(
+                homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()),
+                contentPadding,
+                bottomBarContentPadding
+            )
         }
     }
 }
@@ -348,7 +394,8 @@ private fun SMapNavHost(
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
     homeMap: HomeMapUi,
-    modifier: Modifier
+    modifier: Modifier,
+    bottomBarContentPadding: Dp
 ) {
     NavHost(navController, startDestination = AppRoute.SPLASH, modifier = modifier) {
         composable(AppRoute.SPLASH) {
@@ -368,7 +415,7 @@ private fun SMapNavHost(
             SideEffect { routes.speedAlertsEnabled = homeMap.speedAlerts.voiceEnabled }
             LocationControls(routes) { point -> MapTabScreen(places, routes, point, homeMap) }
         }
-        composable(AppRoute.ACTIVITY) { TripHistoryTab() }
+        composable(AppRoute.ACTIVITY) { TripHistoryTab(bottomBarContentPadding) }
         composable(AppRoute.SETTINGS) {
             SettingsScreen(
                 settings,
@@ -376,6 +423,7 @@ private fun SMapNavHost(
                 BuildConfig.API_BASE_URL,
                 BuildConfig.GOOGLE_WEB_CLIENT_ID,
                 provinceMap,
+                bottomContentPadding = bottomBarContentPadding,
                 onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) }
             )
         }
