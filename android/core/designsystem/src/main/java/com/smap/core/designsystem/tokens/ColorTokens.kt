@@ -37,6 +37,7 @@ data class SMapColors(
     val surface: Color,
     val glassSurface: Color,
     val glassFallback: Color,
+    val glassTint: Color,
     val rimHighlight: Color,
     val rimLowlight: Color,
     val shadow: Color
@@ -132,6 +133,7 @@ object ColorTokens {
         // Kính sáng bán trong suốt nhẹ.
         glassSurface = Color(0xD9FFFFFF),
         glassFallback = Color(0xFFF8F9FA),
+        glassTint = Color(0xFFFFF0F5),
         rimHighlight = Color(0xFFFFFFFF),
         rimLowlight = Color(0xFFDADCE0),
         shadow = Color(0xFF202124)
@@ -147,6 +149,7 @@ object ColorTokens {
         // Kính tối bán trong suốt để giữ hiệu ứng liquid glass (không bị đặc như 0xFF242D39).
         glassSurface = Color(0xA6202124),
         glassFallback = Color(0xFF2D2E30),
+        glassTint = Color(0xFF202124),
         rimHighlight = Color(0x40FFFFFF),
         rimLowlight = Color(0x26000000),
         shadow = Color(0xFF000000)
@@ -157,7 +160,8 @@ object ColorTokens {
         content = Color(0xFF202124),
         mutedContent = Color(0xFF3C4043),
         glassSurface = Color(0xE0FFFFFF),
-        glassFallback = Color(0xFFF8F9FA)
+        glassFallback = Color(0xFFF8F9FA),
+        glassTint = Color(0xFFFFEAF1)
     )
 
     // Lớp phủ trên bản đồ tối.
