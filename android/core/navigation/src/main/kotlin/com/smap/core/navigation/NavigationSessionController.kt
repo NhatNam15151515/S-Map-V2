@@ -22,11 +22,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private const val MILLIS_PER_SECOND = 1_000.0
+
 /**
  * Core Navigation State Machine coordinating GPS ticks, polyline snapping, turn-by-turn progression,
  * off-route detection, unified incremental rerouting, speed-limit contribution matching, route +
  * community hazards, and trip metrics.
  */
+@Suppress("TooManyFunctions")
 class NavigationSessionController(
     private val routingEngine: OfflineRoutingEngine,
     private val vehicleProfile: VehicleProfile = VehicleProfile.MOTORCYCLE,
@@ -49,6 +52,7 @@ class NavigationSessionController(
     private var requestedSkips: Set<Int> = emptySet()
     private var activeProfile = vehicleProfile
 
+    @Suppress("LongParameterList")
     fun startNavigation(
         route: CalculatedRoute,
         hazards: List<TrafficHazard> = emptyList(),
@@ -161,6 +165,7 @@ class NavigationSessionController(
         _state.value = NavigationState(status = NavigationStatus.IDLE)
     }
 
+    @Suppress("ReturnCount")
     suspend fun onGpsTick(tick: GpsTick, speedAlertsEnabled: Boolean = true): NavigationState {
         val current = _state.value
         val route = current.activeRoute
@@ -198,6 +203,7 @@ class NavigationSessionController(
         return buildProgressedState(tick, progress, route, projection, routeBearing, speedAlertsEnabled)
     }
 
+    @Suppress("ReturnCount")
     private fun projectNavigationPosition(
         tick: GpsTick,
         current: NavigationState,
@@ -209,13 +215,20 @@ class NavigationSessionController(
         val elapsed = tick.timestampMs - lastFix
         if (elapsed !in 1..NavigationConfig.ROUTE_PROGRESS_FIX_GAP_MS) return closest
         val previousAlong = MapGeometryUtils.polylineLengthMeters(route.polyline) - current.remainingDistanceMeters
-        val travel = maxOf(tick.speedMps, current.currentSpeedKmh / GpsTick.MPS_TO_KMH) * elapsed / 1_000.0
+        val travel = maxOf(tick.speedMps, current.currentSpeedKmh / GpsTick.MPS_TO_KMH) * elapsed / MILLIS_PER_SECOND
         val window = travel + NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
         val nearby = (previousAlong - window)..(previousAlong + window)
         if (closest.alongTrackMeters in nearby) return closest
         return MapGeometryUtils.projectPointOntoPolyline(tick.point, route.polyline, nearby)
             ?.takeIf { it.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS }
             ?: closest
+    }
+
+    private fun arrivalStatus(remainingMeters: Double, crossTrackMeters: Double): NavigationStatus {
+        val arrived = pendingWaypointIndices.isEmpty() &&
+            remainingMeters <= ARRIVAL_THRESHOLD_METERS &&
+            crossTrackMeters <= ARRIVAL_THRESHOLD_METERS
+        return if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
     }
 
     @Suppress("LongParameterList")
@@ -260,12 +273,8 @@ class NavigationSessionController(
             hazards = activeHazards
         )
         val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters, turn.currentStreetName)
-        val arrived = pendingWaypointIndices.isEmpty() &&
-            remainingMeters <= ARRIVAL_THRESHOLD_METERS &&
-            projection.crossTrackMeters <= ARRIVAL_THRESHOLD_METERS
-        val status = if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
         val next = current.copy(
-            status = status,
+            status = arrivalStatus(remainingMeters, projection.crossTrackMeters),
             snappedPosition = projection.snappedPoint,
             routeSegmentIndex = projection.segmentIndex,
             cameraBearingDeg = routeBearing ?: tick.bearingDeg,

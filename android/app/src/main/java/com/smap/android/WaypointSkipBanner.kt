@@ -33,6 +33,7 @@ import com.smap.core.navigation.WaypointSkipProposal
 import dev.chrisbanes.haze.HazeState
 
 @Composable
+@Suppress("LongParameterList")
 internal fun WaypointSkipBanner(
     proposal: WaypointSkipProposal,
     labels: List<String>,

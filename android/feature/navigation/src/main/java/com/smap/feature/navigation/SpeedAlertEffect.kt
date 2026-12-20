@@ -22,30 +22,15 @@ import androidx.compose.ui.platform.LocalContext
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
-import com.smap.core.navigation.NavigationState
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-internal enum class SpeedBand { UNKNOWN, BELOW, NEAR, OVER }
-
-internal fun speedBand(state: NavigationState): SpeedBand {
-    val limit = state.activeSpeedLimitKmh ?: return SpeedBand.UNKNOWN
-    val margin = limit - state.currentSpeedKmh
-    return when {
-        margin < 0.0 -> SpeedBand.OVER
-        margin <= NEAR_LIMIT_MARGIN_KMH -> SpeedBand.NEAR
-        else -> SpeedBand.BELOW
-    }
-}
 
 @Composable
 internal fun SpeedAlertEffect(band: SpeedBand, settings: SpeedAlertPreferences, speak: (String) -> Unit) {
     val context = LocalContext.current
     val latestSpeak = rememberUpdatedState(speak)
     val alpha = remember(band, settings) { Animatable(0f) }
-    val flashColor = if (band == SpeedBand.OVER) ColorTokens.light.danger else ColorTokens.speedNearLimit
-    val border = SMapTheme.spacing.sm
     LaunchedEffect(band, context, settings) {
         when (band) {
             SpeedBand.NEAR -> {
@@ -84,6 +69,13 @@ internal fun SpeedAlertEffect(band: SpeedBand, settings: SpeedAlertPreferences, 
         }
     }
 
+    SpeedAlertBorder(band, alpha)
+}
+
+@Composable
+private fun SpeedAlertBorder(band: SpeedBand, alpha: Animatable<Float, *>) {
+    val flashColor = if (band == SpeedBand.OVER) ColorTokens.light.danger else ColorTokens.speedNearLimit
+    val border = SMapTheme.spacing.sm
     Box(
         Modifier.fillMaxSize().drawBehind {
             val width = border.toPx()
@@ -115,7 +107,6 @@ private suspend fun Animatable<Float, *>.pulse(durationMs: Int) {
     animateTo(0f, tween(durationMs / 2))
 }
 
-private const val NEAR_LIMIT_MARGIN_KMH = 5.0
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val MILLIS_PER_SECOND = 1_000L
 private const val NEAR_LIMIT_PULSE_MS = 2_000

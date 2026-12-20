@@ -29,6 +29,7 @@ import dev.chrisbanes.haze.HazeState
 import java.util.concurrent.TimeUnit
 
 @Composable
+@Suppress("LongParameterList")
 fun RoutePreviewBottomSheet(
     state: RoutePreviewUiState,
     onDismiss: () -> Unit,

@@ -18,6 +18,7 @@ import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 
 @Composable
+@Suppress("LongParameterList")
 fun SearchRoute(
     onResultSelected: (PoiItem) -> Unit,
     onBack: () -> Unit,

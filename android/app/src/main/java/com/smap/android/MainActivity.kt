@@ -142,7 +142,7 @@ internal fun TripHistoryTab() {
 }
 
 @Composable
-@Suppress("CyclomaticComplexMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 internal fun MapTabScreen(
     places: PoiContributionViewModel,
     routes: RouteDrawingViewModel,
@@ -277,6 +277,7 @@ private fun MapBottomControls(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun PoiContributionOverlay(
     places: PoiContributionViewModel,
     location: GeoPoint?,

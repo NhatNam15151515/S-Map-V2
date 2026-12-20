@@ -130,6 +130,7 @@ private fun DraggableSpeedSigns(state: NavigationState, openPicker: () -> Unit) 
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun SpeedLimitPickerSheet(
     state: NavigationState,
     uiState: SpeedometerUiState,

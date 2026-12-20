@@ -42,10 +42,28 @@ data class SpeedAlertPreferences(
     val repeatSeconds: Int = SpeedAlertTiming.OVERSPEED_REPEAT.defaultValue
 )
 
+private const val SHORT_ALERT_INTERVAL = 3
+private const val STANDARD_ALERT_INTERVAL = 5
+private const val LONG_ALERT_INTERVAL = 10
+private const val DEFAULT_INITIAL_WARNING_SECONDS = 7
+private const val MAX_REPEAT_SECONDS = 15
+
 enum class SpeedAlertTiming(val defaultValue: Int, val options: List<Int>, key: String) {
-    NEAR_WAIT(5, listOf(1, 3, 5, 10), "speed_alert_near_minutes"),
-    INITIAL_WARNING(7, listOf(3, 5, 7, 10), "speed_alert_initial_seconds"),
-    OVERSPEED_REPEAT(5, listOf(3, 5, 10, 15), "speed_alert_repeat_seconds");
+    NEAR_WAIT(
+        STANDARD_ALERT_INTERVAL,
+        listOf(1, SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, LONG_ALERT_INTERVAL),
+        "speed_alert_near_minutes"
+    ),
+    INITIAL_WARNING(
+        DEFAULT_INITIAL_WARNING_SECONDS,
+        listOf(SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, DEFAULT_INITIAL_WARNING_SECONDS, LONG_ALERT_INTERVAL),
+        "speed_alert_initial_seconds"
+    ),
+    OVERSPEED_REPEAT(
+        STANDARD_ALERT_INTERVAL,
+        listOf(SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, LONG_ALERT_INTERVAL, MAX_REPEAT_SECONDS),
+        "speed_alert_repeat_seconds"
+    );
 
     internal val preferenceKey = intPreferencesKey(key)
 

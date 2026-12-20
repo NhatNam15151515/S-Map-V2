@@ -21,6 +21,7 @@ import com.smap.feature.routing.RouteDrawingViewModel
 import dev.chrisbanes.haze.HazeState
 
 @Composable
+@Suppress("LongParameterList")
 internal fun NavigationOverlay(
     routes: RouteDrawingViewModel,
     mapModel: MapViewModel,

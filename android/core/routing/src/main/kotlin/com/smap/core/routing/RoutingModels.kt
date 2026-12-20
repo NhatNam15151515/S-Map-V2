@@ -36,9 +36,8 @@ data class SnappedRoadPoint(
 ) {
     fun speedLimitForHeading(headingDeg: Double?): Int? {
         if (forwardLimitKmh == reverseLimitKmh) return forwardLimitKmh
-        val bearing = forwardBearingDeg ?: return null
-        val heading = headingDeg ?: return null
-        val angle = MapGeometryUtils.angularDiffDegrees(bearing, heading)
+        if (headingDeg == null || forwardBearingDeg == null) return null
+        val angle = MapGeometryUtils.angularDiffDegrees(forwardBearingDeg, headingDeg)
         val tolerance = NavigationConfig.SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG
         return when {
             angle <= tolerance -> forwardLimitKmh

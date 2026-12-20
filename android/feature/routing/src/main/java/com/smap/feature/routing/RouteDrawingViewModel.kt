@@ -67,6 +67,7 @@ fun RouteDrawingViewModel.append(point: GeoPoint) {
 }
 
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class RouteDrawingViewModel @Inject constructor(
     private val storage: RouteStorage,
     private val manager: MultiProvinceRoutingManager,

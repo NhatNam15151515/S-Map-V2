@@ -34,6 +34,7 @@ import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 
 @Composable
+@Suppress("LongParameterList")
 fun SettingsScreen(
     model: SettingsViewModel,
     activity: Activity,
