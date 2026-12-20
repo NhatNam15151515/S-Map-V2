@@ -94,6 +94,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val navigating = isHomeNavigating(backStackEntry.takeIf { currentRoute == AppRoute.HOME })
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
     val tiles = activeMap(activity, currentRoute, provinceMap, places, navController)
     val haze = remember { HazeState() }
@@ -105,6 +106,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     val requestMap = { showMapNotice = true }
     val openSearch = { if (tiles == null) requestMap() else showSearch = true }
     PromptForOfflineMap(currentRoute, tiles, requestMap)
+    NavigationWindowEffect(activity, navigating && !showSearch && !(showMapNotice && tiles == null))
 
     if (showSearch) {
         HomeSearch(
@@ -140,7 +142,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         currentRoute,
         haze,
         homeMap,
-        searchUiState.showingMapResults,
+        searchUiState.showingMapResults || navigating,
         navController,
         places,
         settings,
@@ -156,7 +158,7 @@ private fun SMapNavigationContent(
     currentRoute: String?,
     haze: HazeState,
     homeMap: HomeMapUi,
-    showingMapResults: Boolean,
+    hideHomeBottomBar: Boolean,
     navController: NavHostController,
     places: PoiContributionViewModel,
     settings: SettingsViewModel,
@@ -167,7 +169,7 @@ private fun SMapNavigationContent(
         currentRoute,
         haze,
         homeMap,
-        showingMapResults,
+        hideHomeBottomBar,
         navController::selectTab
     ) { map, modifier, bottomBarContentPadding ->
         SMapNavHost(
@@ -202,7 +204,7 @@ private fun SMapScaffold(
     currentRoute: String?,
     haze: HazeState,
     homeMap: HomeMapUi,
-    showingMapResults: Boolean,
+    hideHomeBottomBar: Boolean,
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
@@ -212,7 +214,7 @@ private fun SMapScaffold(
         containerColor = Color.Transparent,
         bottomBar = {
             if (currentRoute in bottomBarRoutes &&
-                !(currentRoute == AppRoute.HOME && showingMapResults)
+                !(currentRoute == AppRoute.HOME && hideHomeBottomBar)
             ) {
                 SMapBottomBar(currentRoute, haze, homeMap.openSearch, selectTab)
             }
