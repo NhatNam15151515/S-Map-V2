@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
@@ -36,22 +39,42 @@ internal const val SECONDS_PER_MINUTE = 60
 
 @Composable
 fun ActivityScreen(model: ActivityViewModel, map: @Composable (List<GeoPoint>) -> Unit) {
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val id = selected
-    if (id != null) {
-        TripDetails(model, id, map) { selected = null }
-        return
-    }
-    ActivityHistory(model) { selected = it }
+    ActivityScreen(model, 0.dp, map)
 }
 
 @Composable
-private fun ActivityHistory(model: ActivityViewModel, open: (String) -> Unit) {
+fun ActivityScreen(
+    model: ActivityViewModel,
+    bottomContentPadding: Dp,
+    map: @Composable (List<GeoPoint>) -> Unit
+) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val id = selected
+    if (id != null) {
+        TripDetails(
+            model = model,
+            id = id,
+            map = map,
+            back = { selected = null },
+            bottomContentPadding = bottomContentPadding
+        )
+        return
+    }
+    ActivityHistory(model, bottomContentPadding) { selected = it }
+}
+
+@Composable
+private fun ActivityHistory(
+    model: ActivityViewModel,
+    bottomContentPadding: Dp,
+    open: (String) -> Unit
+) {
     val snapshot by model.state.collectAsState()
     val state = snapshot ?: return
     val stats = state.stats
     LazyColumn(
         modifier = Modifier.padding(SMapTheme.spacing.md),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.title), style = SMapTheme.typography.title) }
