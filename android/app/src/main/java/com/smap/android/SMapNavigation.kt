@@ -78,6 +78,7 @@ private data class BottomTab(
 private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.SETTINGS)
 
 @Composable
+@Suppress("LongMethod")
 internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: SpeedAlertPreferences) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
@@ -127,11 +128,38 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         },
         onMapResultSelected = { restoreMapResultsAfterPoiClose = true }
     )
-    SMapScaffold(
+    SMapNavigationContent(
         currentRoute,
         haze,
         homeMap,
         searchUiState.showingMapResults,
+        navController,
+        places,
+        settings,
+        provinceMap,
+        activity
+    )
+    MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun SMapNavigationContent(
+    currentRoute: String?,
+    haze: HazeState,
+    homeMap: HomeMapUi,
+    showingMapResults: Boolean,
+    navController: NavHostController,
+    places: PoiContributionViewModel,
+    settings: SettingsViewModel,
+    provinceMap: ProvinceMapViewModel,
+    activity: Activity
+) {
+    SMapScaffold(
+        currentRoute,
+        haze,
+        homeMap,
+        showingMapResults,
         navController::selectTab
     ) { map, modifier, bottomBarContentPadding ->
         SMapNavHost(
@@ -145,7 +173,6 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
             bottomBarContentPadding
         )
     }
-    MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
 }
 
 @Composable
