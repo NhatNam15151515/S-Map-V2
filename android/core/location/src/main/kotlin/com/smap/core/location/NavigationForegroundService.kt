@@ -2,6 +2,7 @@ package com.smap.core.location
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -39,6 +40,7 @@ class NavigationForegroundService : Service() {
             .setSmallIcon(iconResId)
             .setContentTitle(title)
             .setContentText(content)
+            .setContentIntent(appLaunchPendingIntent())
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -58,6 +60,12 @@ class NavigationForegroundService : Service() {
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    private fun appLaunchPendingIntent(): PendingIntent? {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(this, NOTIFICATION_ID, launchIntent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun ensureNotificationChannel(channelName: String) {
