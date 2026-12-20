@@ -100,7 +100,6 @@ private fun PeriodFilter(selectedPeriod: Period, onSelect: (Period) -> Unit) {
                         role = Role.RadioButton,
                         onClick = { onSelect(period) }
                     )
-                    .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
             ) {
                 Text(
                     stringResource(period.label),

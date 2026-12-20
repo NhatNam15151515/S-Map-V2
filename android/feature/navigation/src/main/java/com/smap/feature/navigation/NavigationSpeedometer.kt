@@ -6,18 +6,20 @@ package com.smap.feature.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -26,27 +28,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
-import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSurface
-import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.HazardType
-import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.navigation.NavigationState
+import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
 @Composable
@@ -54,12 +60,11 @@ internal fun NavigationSpeedometer(
     state: NavigationState,
     uiState: SpeedometerUiState,
     onLimitSelected: (Int, GeoPoint, Double) -> Unit,
-    modifier: Modifier = Modifier
+    hazeState: HazeState? = null
 ) {
     var showPicker by remember { mutableStateOf(false) }
     var awaitingSave by remember { mutableStateOf(false) }
     val canSaveLimit = state.snappedPosition != null && state.cameraBearingDeg != null
-    val ringColor = speedRingColor(state)
     LaunchedEffect(awaitingSave, uiState.isSaving, uiState.lastSavedLimitKmh, uiState.saveFailed) {
         if (awaitingSave && !uiState.isSaving) {
             if (uiState.saveFailed) {
@@ -71,18 +76,13 @@ internal fun NavigationSpeedometer(
         }
     }
 
-    LiquidGlassSurface(
-        modifier = modifier,
-        shape = SMapTheme.radius.card,
-        tone = LiquidGlassTone.MapOverlay
-    ) {
-        SpeedometerContent(state, uiState, ringColor) { showPicker = true }
-    }
+    DraggableSpeedSigns(state) { showPicker = true }
     if (showPicker) {
         SpeedLimitPickerSheet(
             state = state,
             uiState = uiState,
             canSaveLimit = canSaveLimit,
+            hazeState = hazeState,
             onDismiss = { showPicker = false },
             onLimitSelected = { limit, point, heading ->
                 awaitingSave = true
@@ -93,68 +93,53 @@ internal fun NavigationSpeedometer(
 }
 
 @Composable
-private fun SpeedometerContent(
-    state: NavigationState,
-    uiState: SpeedometerUiState,
-    ringColor: Color,
-    openPicker: () -> Unit
-) {
-    Column(
-        modifier = Modifier.padding(SMapTheme.spacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+private fun DraggableSpeedSigns(state: NavigationState, openPicker: () -> Unit) {
+    var horizontal by rememberSaveable { mutableFloatStateOf(0f) }
+    var vertical by rememberSaveable { mutableFloatStateOf(DEFAULT_VERTICAL_POSITION) }
+    var scale by rememberSaveable { mutableFloatStateOf(1f) }
+    val dialSize = SMapTheme.radius.speedometerDialSize
+    val signSize = SMapTheme.radius.speedLimitSignSize
+    val gap = SMapTheme.spacing.xs
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize().padding(SMapTheme.spacing.sm)) {
+        val availableWidth = maxWidth
+        val availableHeight = maxHeight
+        val travelX = (availableWidth - dialSize * scale).coerceAtLeast(Dp(0f))
+        val travelY = (availableHeight - (dialSize + signSize + gap) * scale)
+            .coerceAtLeast(Dp(0f))
+        Column(
+            modifier = Modifier
+                .absoluteOffset(x = travelX * horizontal, y = travelY * vertical)
+                .pointerInput(availableWidth, availableHeight, density) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val width = (availableWidth - dialSize * scale).toPx().coerceAtLeast(1f)
+                        val height = (availableHeight - (dialSize + signSize + gap) * scale)
+                            .toPx().coerceAtLeast(1f)
+                        horizontal = (horizontal + pan.x / width).coerceIn(0f, 1f)
+                        vertical = (vertical + pan.y / height).coerceIn(0f, 1f)
+                        scale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+                    }
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(gap * scale)
         ) {
-            SpeedRing(state, ringColor)
-            SpeedLimitControl(state.activeSpeedLimitKmh, openPicker)
-        }
-        if (state.matchedHazards.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                state.matchedHazards.take(MAX_VISIBLE_HAZARDS).forEach { matched ->
-                    HazardBadge(matched.hazard.type, matched.aheadMeters)
-                }
-            }
-        }
-        uiState.lastSavedLimitKmh?.let { limit ->
-            Text(
-                text = stringResource(R.string.navigation_speed_saved, limit),
-                style = SMapTheme.typography.label,
-                color = SMapTheme.colors.primary
-            )
+            SpeedLimitSign(state.activeSpeedLimitKmh, scale, openPicker)
+            SpeedRing(state, speedRingColor(state), scale)
         }
     }
 }
 
 @Composable
-private fun SpeedLimitControl(speedLimitKmh: Int?, openPicker: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = stringResource(R.string.navigation_speed_sign_label),
-            style = SMapTheme.typography.label,
-            color = SMapTheme.colors.mutedContent
-        )
-        SpeedLimitSign(speedLimitKmh, openPicker)
-        LiquidGlassIconButton(
-            onClick = openPicker,
-            contentDescription = stringResource(R.string.navigation_speed_picker_open),
-            icon = Icons.Default.Edit,
-            modifier = Modifier.size(SMapTheme.spacing.iconButtonSize)
-        )
-    }
-}
-
-@Composable
+@Suppress("LongParameterList")
 private fun SpeedLimitPickerSheet(
     state: NavigationState,
     uiState: SpeedometerUiState,
     canSaveLimit: Boolean,
+    hazeState: HazeState?,
     onDismiss: () -> Unit,
     onLimitSelected: (Int, GeoPoint, Double) -> Unit
 ) {
-    LiquidGlassBottomSheet(onDismissRequest = onDismiss) {
+    LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
         Text(
             text = stringResource(R.string.navigation_speed_picker_title),
             style = SMapTheme.typography.title,
@@ -168,6 +153,7 @@ private fun SpeedLimitPickerSheet(
         )
         if (!canSaveLimit) WaitingForLocation()
         SpeedLimitOptions(
+            originalLimit = state.originalSpeedLimitKmh,
             enabled = canSaveLimit && !uiState.isSaving,
             onLimitSelected = { limit ->
                 val point = state.snappedPosition
@@ -184,12 +170,12 @@ private fun SpeedLimitPickerSheet(
 }
 
 @Composable
-private fun SpeedRing(state: NavigationState, ringColor: Color) {
+private fun SpeedRing(state: NavigationState, ringColor: Color, scale: Float) {
     Column(
         modifier = Modifier
-            .size(SMapTheme.radius.speedometerDialSize)
+            .size(SMapTheme.radius.speedometerDialSize * scale)
             .clip(CircleShape)
-            .background(SMapTheme.colors.glassSurface)
+            .background(Color.White)
             .border(SMapTheme.spacing.xxs, ringColor, CircleShape)
             .padding(SMapTheme.spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,39 +183,42 @@ private fun SpeedRing(state: NavigationState, ringColor: Color) {
     ) {
         Text(
             text = stringResource(R.string.navigation_speed_value, state.currentSpeedKmh.roundToInt()),
-            style = SMapTheme.typography.title,
-            color = ringColor
-        )
-        Text(
-            text = stringResource(R.string.navigation_speed_unit),
-            style = SMapTheme.typography.label,
-            color = SMapTheme.colors.mutedContent
+            style = SMapTheme.typography.title.let { it.copy(fontSize = it.fontSize * scale) },
+            color = Color.Black
         )
     }
 }
 
 @Composable
-private fun SpeedLimitSign(speedLimitKmh: Int?, onClick: () -> Unit) {
+private fun SpeedLimitSign(speedLimitKmh: Int?, scale: Float, onClick: () -> Unit) {
     val label = speedLimitKmh?.toString() ?: stringResource(R.string.navigation_speed_limit_unknown)
     val description = stringResource(R.string.navigation_speed_limit_content_description, label)
+    val actionLabel = stringResource(R.string.navigation_speed_picker_open)
     Box(
         modifier = Modifier
-            .size(SMapTheme.radius.speedLimitSignSize)
+            .size(SMapTheme.radius.speedLimitSignSize * scale)
             .clip(CircleShape)
-            .background(SMapTheme.colors.glassSurface)
-            .border(SMapTheme.spacing.xxs, SMapTheme.colors.danger, CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
+            .background(Color.White)
+            .border(SMapTheme.spacing.xxs, ColorTokens.light.danger, CircleShape)
+            .clickable(onClickLabel = actionLabel, onClick = onClick)
+            .semantics {
+                contentDescription = actionLabel
+                stateDescription = description
+            },
         contentAlignment = Alignment.Center
     ) {
-        Text(text = label, style = SMapTheme.typography.title, color = SMapTheme.colors.content)
+        Text(
+            text = label,
+            style = SMapTheme.typography.title.let { it.copy(fontSize = it.fontSize * scale) },
+            color = Color.Black
+        )
     }
 }
 
 @Composable
-private fun HazardBadge(type: HazardType, aheadMeters: Double) {
+internal fun HazardBadge(type: HazardType, aheadMeters: Double, hazeState: HazeState? = null) {
     val (icon, label) = hazardContent(type)
-    LiquidGlassPill {
+    LiquidGlassPill(hazeState = hazeState) {
         Icon(
             imageVector = icon,
             contentDescription = null,
@@ -260,14 +249,13 @@ private fun hazardContent(type: HazardType): Pair<ImageVector, Int> = when (type
     HazardType.U_TURN -> Icons.Default.Warning to R.string.navigation_hazard_u_turn
 }
 
-@Composable
-private fun speedRingColor(state: NavigationState): Color = if (
-    state.speedAlert.kind == SpeedAlertKind.OVERSPEED &&
-    state.speedAlert.limitKmh == state.activeSpeedLimitKmh
-) {
-    SMapTheme.colors.danger
-} else {
-    SMapTheme.colors.primary
+private fun speedRingColor(state: NavigationState): Color = when (speedBand(state)) {
+    SpeedBand.UNKNOWN -> ColorTokens.locationDot
+    SpeedBand.BELOW -> ColorTokens.speedBelowLimit
+    SpeedBand.NEAR -> ColorTokens.speedNearLimit
+    SpeedBand.OVER -> ColorTokens.light.danger
 }
 
-private const val MAX_VISIBLE_HAZARDS = 2
+private const val DEFAULT_VERTICAL_POSITION = 0.52f
+private const val MIN_SCALE = 0.9f
+private const val MAX_SCALE = 1.6f

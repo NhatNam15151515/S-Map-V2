@@ -4,6 +4,7 @@ package com.smap.android
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -30,12 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
@@ -50,7 +53,9 @@ import com.smap.feature.settings.OfflineMapDownloadScreen
 import com.smap.feature.settings.ProvinceMapViewModel
 import com.smap.feature.settings.SettingsScreen
 import com.smap.feature.settings.SettingsViewModel
+import com.smap.feature.settings.SpeedAlertSettingsScreen
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 private object AppRoute {
     const val SPLASH = "splash"
@@ -59,6 +64,7 @@ private object AppRoute {
     const val SEARCH = "search"
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
+    const val SPEED_ALERT_SETTINGS = "speed_alert_settings"
     const val MAP_DOWNLOADS = "map_downloads"
 }
 
@@ -71,7 +77,7 @@ private data class BottomTab(
 private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.SETTINGS)
 
 @Composable
-internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: Boolean) {
+internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: SpeedAlertPreferences) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
     val searchUiState by search.uiState.collectAsState()
@@ -81,12 +87,60 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
     val tiles = activeMap(activity, currentRoute, provinceMap, places, navController)
     val haze = remember { HazeState() }
-    val backdrop = haze.takeIf { currentRoute == AppRoute.HOME && tiles != null }
+    val backdrop = haze.takeIf { tiles != null }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    var restoreSearchAfterPoiClose by rememberSaveable { mutableStateOf(false) }
+    var restoreMapResultsAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var showMapNotice by rememberSaveable { mutableStateOf(false) }
-    var promptedForMaps by rememberSaveable { mutableStateOf(false) }
     val requestMap = { showMapNotice = true }
     val openSearch = { if (tiles == null) requestMap() else showSearch = true }
+    PromptForOfflineMap(currentRoute, tiles, requestMap)
+
+    if (showSearch) {
+        HomeSearch(
+            search = search,
+            places = places,
+            navController = navController,
+            hazeState = backdrop,
+            onResultSelectedFromSearch = { restoreSearchAfterPoiClose = true }
+        ) { showSearch = false }
+    }
+    CompletedTripSheet(hiltViewModel())
+    val homeMap = HomeMapUi(
+        tiles = tiles,
+        backdrop = backdrop,
+        bottomPadding = 0.dp,
+        openSearch = openSearch,
+        search = search,
+        requestMap = requestMap,
+        speedAlerts = alerts,
+        restoreSearchResults = {
+            if (restoreSearchAfterPoiClose) {
+                restoreSearchAfterPoiClose = false
+                showSearch = true
+            }
+            if (restoreMapResultsAfterPoiClose) {
+                restoreMapResultsAfterPoiClose = false
+                search.restoreMapResultsAfterPoi()
+            }
+        },
+        onMapResultSelected = { restoreMapResultsAfterPoiClose = true }
+    )
+    SMapScaffold(
+        currentRoute,
+        haze,
+        homeMap,
+        searchUiState.showingMapResults,
+        navController::selectTab
+    ) { map, modifier ->
+        SMapNavHost(navController, places, settings, provinceMap, activity, map, modifier)
+    }
+    MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
+}
+
+@Composable
+private fun PromptForOfflineMap(currentRoute: String?, tiles: InstalledTiles?, requestMap: () -> Unit) {
+    var promptedForMaps by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(currentRoute, tiles) {
         if (tiles != null) promptedForMaps = false
         if (tiles == null && currentRoute == AppRoute.HOME && !promptedForMaps) {
@@ -94,42 +148,53 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
             requestMap()
         }
     }
+}
 
-    if (showSearch) HomeSearch(search, places, navController) { showSearch = false }
-    CompletedTripSheet(hiltViewModel())
+// The scaffold receives independent navigation, layout, and content inputs.
+@Suppress("LongParameterList")
+@Composable
+private fun SMapScaffold(
+    currentRoute: String?,
+    haze: HazeState,
+    homeMap: HomeMapUi,
+    showingMapResults: Boolean,
+    selectTab: (String) -> Unit,
+    content: @Composable (HomeMapUi, Modifier) -> Unit
+) {
     Scaffold(
         containerColor = SMapTheme.colors.surface,
         bottomBar = {
             if (currentRoute in bottomBarRoutes &&
-                !(currentRoute == AppRoute.HOME && searchUiState.showingMapResults)
+                !(currentRoute == AppRoute.HOME && showingMapResults)
             ) {
-                SMapBottomBar(currentRoute, backdrop, openSearch, navController::selectTab)
+                SMapBottomBar(currentRoute, haze, homeMap.openSearch, selectTab)
             }
         }
     ) { paddingValues ->
-        val homeMap = HomeMapUi(
-            tiles,
-            haze.takeIf { tiles != null },
-            paddingValues.calculateBottomPadding(),
-            openSearch,
-            search,
-            requestMap
-        )
         val contentPadding = if (currentRoute == AppRoute.HOME) {
             Modifier.padding(top = paddingValues.calculateTopPadding())
         } else {
             Modifier.padding(paddingValues)
         }
-        SMapNavHost(navController, places, settings, provinceMap, activity, alerts, homeMap, contentPadding)
+        val sourceModifier = if (currentRoute == AppRoute.HOME && homeMap.tiles != null) {
+            Modifier
+        } else {
+            Modifier.hazeSource(haze)
+        }
+        Box(Modifier.fillMaxSize().then(sourceModifier)) {
+            content(homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()), contentPadding)
+        }
     }
-    MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun HomeSearch(
     search: SearchViewModel,
     places: PoiContributionViewModel,
     navController: NavHostController,
+    hazeState: HazeState?,
+    onResultSelectedFromSearch: () -> Unit,
     close: () -> Unit
 ) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -140,6 +205,7 @@ private fun HomeSearch(
         if (drawing.active && !drawing.navigating) {
             SearchRoute(
                 viewModel = search,
+                hazeState = hazeState,
                 onResultSelected = {
                     routes.addPlace(it)
                     close()
@@ -155,8 +221,9 @@ private fun HomeSearch(
     }
     SearchRoute(
         viewModel = search,
+        hazeState = hazeState,
         onResultSelected = { poi ->
-            search.dismissMapResults()
+            onResultSelectedFromSearch()
             places.select(poi)
             navController.selectTab(AppRoute.HOME)
             close()
@@ -280,7 +347,6 @@ private fun SMapNavHost(
     settings: SettingsViewModel,
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
-    alerts: Boolean,
     homeMap: HomeMapUi,
     modifier: Modifier
 ) {
@@ -299,7 +365,7 @@ private fun SMapNavHost(
         }
         composable(AppRoute.HOME) {
             val routes: RouteDrawingViewModel = hiltViewModel()
-            SideEffect { routes.speedAlertsEnabled = alerts }
+            SideEffect { routes.speedAlertsEnabled = homeMap.speedAlerts.voiceEnabled }
             LocationControls(routes) { point -> MapTabScreen(places, routes, point, homeMap) }
         }
         composable(AppRoute.ACTIVITY) { TripHistoryTab() }
@@ -309,8 +375,12 @@ private fun SMapNavHost(
                 activity,
                 BuildConfig.API_BASE_URL,
                 BuildConfig.GOOGLE_WEB_CLIENT_ID,
-                provinceMap
+                provinceMap,
+                onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) }
             )
+        }
+        composable(AppRoute.SPEED_ALERT_SETTINGS) {
+            SpeedAlertSettingsScreen(settings) { navController.popBackStack() }
         }
         composable(AppRoute.MAP_DOWNLOADS) {
             OfflineMapDownloadScreen(provinceMap) { navController.popBackStack() }

@@ -47,4 +47,6 @@
     <string name="navigation_hazard_u_turn">U-turn</string>
     <string name="navigation_hazard_badge">%1$s · %2$d m</string>
     <string name="navigation_voice_instruction">In %1$s, %2$s.</string>
+    <string name="navigation_speed_original">%1$d km/h · Original limit</string>
+    <string name="navigation_speed_voice_overspeed">You are over the speed limit. Slow down.</string>
 </resources>

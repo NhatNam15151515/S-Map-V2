@@ -21,6 +21,10 @@ object NavigationConfig {
     const val OFF_ROUTE_THRESHOLD_METERS: Double = 35.0
     const val REROUTE_ANCHOR_MIN_AHEAD_METERS: Double = 120.0
     const val REROUTE_ANCHOR_MAX_AHEAD_METERS: Double = 450.0
+    const val WAYPOINT_VISIT_RADIUS_METERS: Double = 35.0
+    const val FREE_DRIVE_MIN_SPEED_KMH: Double = 15.0
+    const val FREE_DRIVE_FIX_TIMEOUT_MS: Long = 5_000L
+    const val ROUTE_PROGRESS_FIX_GAP_MS: Long = 3_000L
 
     // Speed limit alerts & contribution matching
     const val SPEED_CONTRIBUTION_RADIUS_METERS: Double = 45.0

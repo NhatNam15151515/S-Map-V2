@@ -4,6 +4,7 @@ import com.smap.core.database.codec.TripPayloadCodec
 import com.smap.core.database.dao.TripDao
 import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.database.entity.TripEntity
+import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
 import com.smap.core.domain.safety.SpeedAlertKind
@@ -14,6 +15,7 @@ import com.smap.core.navigation.NavigationSessionController
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
+import com.smap.core.routing.VehicleProfile
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -43,6 +46,10 @@ class LiveNavigationRunner(
     private val tripDao: TripDao? = null
 ) {
     val state: StateFlow<NavigationState> = sessionController.state
+
+    val locationTicks get() = locationSource.ticks
+
+    fun observeLocalSpeedLimits() = safetyDataProvider?.observeLocalSpeedLimitContributions() ?: flowOf(emptyList())
 
     private val _lastCompletedTripId = MutableStateFlow<String?>(null)
     val lastCompletedTripId: StateFlow<String?> = _lastCompletedTripId.asStateFlow()
@@ -71,7 +78,10 @@ class LiveNavigationRunner(
         speedAlertsEnabled: Boolean = true,
         notificationConfig: NavigationNotificationConfig? = null,
         originName: String = "",
-        destinationName: String = ""
+        destinationName: String = "",
+        waypoints: List<GeoPoint> = emptyList(),
+        profile: VehicleProfile = VehicleProfile.MOTORCYCLE,
+        handleOverspeedInHud: Boolean = false
     ) {
         cancelJobs()
         lastPersistedSnapshotMs = NO_SNAPSHOT_MS
@@ -81,7 +91,9 @@ class LiveNavigationRunner(
             route = route,
             hazards = hazards,
             originName = originName,
-            destinationName = destinationName
+            destinationName = destinationName,
+            waypoints = waypoints,
+            profile = profile
         )
         startSafetyDataSync(route, hazards, scope)
 
@@ -95,11 +107,17 @@ class LiveNavigationRunner(
         }
         val activeSource: LocationSource = simulator ?: locationSource
         collectionJob = scope.launch {
+            var voiceEnabled = speedAlertsEnabled
+            if (handleOverspeedInHud && preferencesDataStore != null) {
+                launch {
+                    preferencesDataStore.preferencesFlow.collect { voiceEnabled = it.speedAlerts.voiceEnabled }
+                }
+            }
             activeSource.ticks.collect { tick ->
-                val next = sessionController.onGpsTick(tick, speedAlertsEnabled = speedAlertsEnabled)
+                val next = sessionController.onGpsTick(tick, speedAlertsEnabled = voiceEnabled)
                 persistSnapshotIfUpdated(next.latestSnapshot)
-                if (speedAlertsEnabled) {
-                    dispatchVoiceAlerts(next)
+                if (voiceEnabled) {
+                    dispatchVoiceAlerts(next, handleOverspeedInHud)
                 }
                 if (next.status == NavigationStatus.ARRIVED) {
                     persistCompletedTripRecord(sessionController.buildCompletedTripRecord(tick.timestampMs))
@@ -174,11 +192,11 @@ class LiveNavigationRunner(
         }
     }
 
-    private fun dispatchVoiceAlerts(state: NavigationState) {
+    private fun dispatchVoiceAlerts(state: NavigationState, handleOverspeedInHud: Boolean) {
         val speaker = voiceAlertSpeaker ?: return
         val formatter = voiceFormatter ?: return
         val speedDecision = state.speedAlert
-        if (speedDecision.shouldSpeak) {
+        if (speedDecision.shouldSpeak && !(handleOverspeedInHud && speedDecision.kind == SpeedAlertKind.OVERSPEED)) {
             val prompt = formatter.formatSpeedAlert(speedDecision)
             if (!prompt.isNullOrBlank()) {
                 val priority = if (speedDecision.kind == SpeedAlertKind.OVERSPEED) {

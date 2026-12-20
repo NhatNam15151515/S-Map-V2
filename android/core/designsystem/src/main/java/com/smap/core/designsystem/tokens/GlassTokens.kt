@@ -21,14 +21,14 @@ data class GlassTokens(
 object GlassTokenValues {
     val light = GlassTokens(
         blurRadius = 20.dp,
-        surfaceTintAlpha = 0.44f,
-        fallbackTintAlpha = 0.72f,
-        specularTopLeftAlpha = 0.92f,
-        specularBottomRightAlpha = 0.42f,
-        borderWidth = 1.5.dp,
-        highlightAlpha = 0.44f,
-        edgeDepthAlpha = 0.12f,
-        selectionSurfaceAlpha = 0.92f,
+        surfaceTintAlpha = 0.36f,
+        fallbackTintAlpha = 0.64f,
+        specularTopLeftAlpha = 0.68f,
+        specularBottomRightAlpha = 0.20f,
+        borderWidth = 1.dp,
+        highlightAlpha = 0.24f,
+        edgeDepthAlpha = 0.06f,
+        selectionSurfaceAlpha = 0.90f,
         selectionLightenFraction = 0f,
         sheetTintAlpha = 0.985f,
         scrimAlpha = 0.38f

@@ -59,7 +59,8 @@ object MapGeometryUtils {
      */
     fun projectPointOntoPolyline(
         point: GeoPoint,
-        polyline: List<GeoPoint>
+        polyline: List<GeoPoint>,
+        alongTrackRange: ClosedFloatingPointRange<Double>? = null
     ): PolylineProjection? {
         if (polyline.isEmpty()) return null
         if (polyline.size == 1) {
@@ -80,7 +81,8 @@ object MapGeometryUtils {
             val snapped = closestPointOnSegment(point, segStart, segEnd)
             val crossTrack = haversineMeters(point, snapped)
             val alongTrack = cumulative + haversineMeters(segStart, snapped)
-            if (bestProjection == null || crossTrack < bestProjection.crossTrackMeters) {
+            val inRange = alongTrackRange == null || alongTrack in alongTrackRange
+            if (inRange && (bestProjection == null || crossTrack < bestProjection.crossTrackMeters)) {
                 bestProjection = PolylineProjection(
                     snappedPoint = snapped,
                     segmentIndex = i,

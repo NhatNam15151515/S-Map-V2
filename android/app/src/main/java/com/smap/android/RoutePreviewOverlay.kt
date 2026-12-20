@@ -9,16 +9,19 @@ import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.routing.RoutePreviewBottomSheet
 import com.smap.feature.routing.RoutePreviewUiState
 import com.smap.feature.routing.RoutePreviewViewModel
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 internal fun RoutePreviewOverlay(
     state: RoutePreviewUiState,
     previewModel: RoutePreviewViewModel,
     routes: RouteDrawingViewModel,
-    places: PoiContributionViewModel
+    places: PoiContributionViewModel,
+    hazeState: HazeState? = null
 ) {
     RoutePreviewBottomSheet(
         state = state,
+        hazeState = hazeState,
         onDismiss = previewModel::dismiss,
         onAlternativeSelected = previewModel::selectAlternative,
         onStartNavigation = { route ->

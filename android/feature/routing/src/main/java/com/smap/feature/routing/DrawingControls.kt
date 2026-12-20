@@ -36,19 +36,21 @@ import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun BoxScope.DrawingControls(
     model: RouteDrawingViewModel,
     hasMap: Boolean,
     onSearch: () -> Unit,
-    onMapRequired: (() -> Unit)? = null
+    onMapRequired: (() -> Unit)? = null,
+    hazeState: HazeState? = null
 ) {
     val state by model.ui.collectAsState()
     val leave = model::requestExit
     BackHandler(state.active, leave)
     if (state.active && !state.navigating && hasMap) {
-        RouteToolbar(model, state, onSearch, leave)
+        RouteToolbar(model, state, onSearch, leave, hazeState)
     }
     if (!state.navigating) {
         Column(
@@ -56,10 +58,10 @@ fun BoxScope.DrawingControls(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
         ) {
-            if (state.panel == RoutePanel.MAP) state.message?.let { Message(it) }
-            if (state.calculating) Message(R.string.route_calculating)
-            if (state.isDraft) Message(R.string.route_draft)
-            LiquidGlassPill {
+            if (state.panel == RoutePanel.MAP) state.message?.let { Message(it, hazeState) }
+            if (state.calculating) Message(R.string.route_calculating, hazeState)
+            if (state.isDraft) Message(R.string.route_draft, hazeState)
+            LiquidGlassPill(hazeState = hazeState) {
                 when {
                     !state.active -> {
                         DrawRouteAction(model, hasMap, onMapRequired)
@@ -74,11 +76,15 @@ fun BoxScope.DrawingControls(
             }
         }
     }
-    DrawingSheet(model, state, onSearch)
+    DrawingSheet(model, state, onSearch, hazeState)
 }
 
 @Composable
-fun BoxScope.DrawingTarget(center: GeoPoint?, model: RouteDrawingViewModel) {
+fun BoxScope.DrawingTarget(
+    center: GeoPoint?,
+    model: RouteDrawingViewModel,
+    hazeState: HazeState? = null
+) {
     val state by model.ui.collectAsState()
     if (!state.active || state.navigating) return
     Icon(
@@ -88,7 +94,8 @@ fun BoxScope.DrawingTarget(center: GeoPoint?, model: RouteDrawingViewModel) {
         tint = SMapTheme.colors.primary
     )
     LiquidGlassPill(
-        Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2)
+        modifier = Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2),
+        hazeState = hazeState
     ) {
         Action(R.string.route_add, center != null && center != state.points.lastOrNull()) {
             center?.let(model::append)
@@ -112,19 +119,25 @@ private fun BoxScope.RouteToolbar(
     model: RouteDrawingViewModel,
     state: DrawingState,
     onSearch: () -> Unit,
-    leave: () -> Unit
+    leave: () -> Unit,
+    hazeState: HazeState?
 ) {
-    LiquidGlassPill(Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.sm)) {
+    LiquidGlassPill(
+        modifier = Modifier.align(Alignment.TopCenter).padding(SMapTheme.spacing.sm),
+        hazeState = hazeState
+    ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             LiquidGlassIconButton(
                 onSearch,
                 stringResource(R.string.route_search),
-                Icons.Default.Search
+                Icons.Default.Search,
+                hazeState = hazeState
             )
             LiquidGlassIconButton(
                 { model.change(state.points.dropLast(1)) },
                 stringResource(R.string.route_undo),
                 Icons.Default.Undo,
+                hazeState = hazeState,
                 enabled = state.points.isNotEmpty()
             )
             TextButton(onClick = { model.panel(RoutePanel.POINTS) }) {
@@ -136,13 +149,18 @@ private fun BoxScope.RouteToolbar(
 }
 
 @Composable
-private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState, onSearch: () -> Unit) {
+private fun DrawingSheet(
+    model: RouteDrawingViewModel,
+    state: DrawingState,
+    onSearch: () -> Unit,
+    hazeState: HazeState?
+) {
     if (state.panel == RoutePanel.MAP) return
     val dismiss = { model.panel(RoutePanel.MAP) }
-    LiquidGlassBottomSheet(onDismissRequest = dismiss) {
-        state.message?.let { Message(it) }
+    LiquidGlassBottomSheet(onDismissRequest = dismiss, hazeState = hazeState) {
+        state.message?.let { Message(it, hazeState) }
         when (state.panel) {
-            RoutePanel.LIBRARY -> Library(model, state)
+            RoutePanel.LIBRARY -> Library(model, state, hazeState)
             RoutePanel.POINTS -> Waypoints(state, {
                 dismiss()
                 onSearch()
@@ -163,7 +181,7 @@ private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState, onSe
                 Action(R.string.route_save, name.isNotBlank() && !state.busy) { model.save(name) }
             }
             RoutePanel.EXIT -> {
-                Message(R.string.route_discard)
+                Message(R.string.route_discard, hazeState)
                 Action(R.string.route_exit) { model.exit() }
             }
             RoutePanel.MAP -> Unit
@@ -173,11 +191,11 @@ private fun DrawingSheet(model: RouteDrawingViewModel, state: DrawingState, onSe
 }
 
 @Composable
-private fun Library(model: RouteDrawingViewModel, state: DrawingState) {
+private fun Library(model: RouteDrawingViewModel, state: DrawingState, hazeState: HazeState?) {
     val rows by model.saved.collectAsState(initial = emptyList())
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     Text(stringResource(R.string.route_library), style = SMapTheme.typography.title, color = SMapTheme.colors.content)
-    if (rows.isEmpty()) Message(R.string.route_empty)
+    if (rows.isEmpty()) Message(R.string.route_empty, hazeState)
     LazyColumn {
         items(rows, key = SavedRoute::id) { row ->
             if (deleteId == row.id) {
@@ -194,7 +212,7 @@ private fun Library(model: RouteDrawingViewModel, state: DrawingState) {
                 TextButton(onClick = { model.change(row.points, row) }, enabled = valid && !state.busy) {
                     Text(row.name, color = SMapTheme.colors.content, style = SMapTheme.typography.title)
                 }
-                if (!valid) Message(R.string.route_invalid)
+                if (!valid) Message(R.string.route_invalid, hazeState)
                 Row {
                     Action(R.string.route_start, valid && !state.busy) {
                         model.change(row.points, row, true)
@@ -214,6 +232,6 @@ internal fun Action(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Message(label: Int) {
-    LiquidGlassPill { Text(stringResource(label), color = SMapTheme.colors.content) }
+private fun Message(label: Int, hazeState: HazeState? = null) {
+    LiquidGlassPill(hazeState = hazeState) { Text(stringResource(label), color = SMapTheme.colors.content) }
 }

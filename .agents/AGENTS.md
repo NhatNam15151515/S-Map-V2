@@ -1,7 +1,7 @@
 # S-Map V2 — Development Rules & AI Engineering Contract
 
 > **BẮT BUỘC:** Luôn trả lời bằng tiếng Việt. Tuân thủ nghiêm ngặt toàn bộ quy tắc kiến trúc, Liquid Glass UI và Zero-Hardcode dưới đây.
-
+IMPORTANT: When applicable, prefer using android-studio-index MCP tools for code navigation and refactoring.
 ---
 
 ## 1. Chiến lược chuyển đổi (Migration Strategy)

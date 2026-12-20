@@ -26,6 +26,7 @@ import com.smap.core.designsystem.tokens.SpacingTokens
 
 private val LocalSMapColors = staticCompositionLocalOf { ColorTokens.light }
 private val LocalSMapGlass = staticCompositionLocalOf { GlassTokenValues.light }
+private val LocalSMapDarkTheme = staticCompositionLocalOf { false }
 private val LocalSMapSpacing = staticCompositionLocalOf { SMapSpacing }
 private val LocalSMapRadius = staticCompositionLocalOf { SMapRadius }
 private val LocalSMapRouteLines = staticCompositionLocalOf { SMapRouteLines }
@@ -33,6 +34,11 @@ private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyToken
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 
 object SMapTheme {
+    val isDarkTheme: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapDarkTheme.current
+
     val colors: SMapColors
         @Composable
         @ReadOnlyComposable
@@ -87,6 +93,7 @@ fun SMapTheme(
     CompositionLocalProvider(
         LocalSMapColors provides colors,
         LocalSMapGlass provides glass,
+        LocalSMapDarkTheme provides darkTheme,
         LocalSMapSpacing provides SMapSpacing,
         LocalSMapRadius provides SMapRadius,
         LocalSMapRouteLines provides SMapRouteLines,

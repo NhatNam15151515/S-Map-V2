@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.AppThemeMode
+import com.smap.core.database.datastore.SpeedAlertTiming
 import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,6 +54,18 @@ class SettingsViewModel @Inject constructor(
 
     fun alerts(value: Boolean) {
         viewModelScope.launch { store.setSpeedAlertVoiceEnabled(value) }
+    }
+
+    fun alertVibration(value: Boolean) {
+        viewModelScope.launch { store.setSpeedAlertVibrationEnabled(value) }
+    }
+
+    fun alertFlash(value: Boolean) {
+        viewModelScope.launch { store.setSpeedAlertFlashEnabled(value) }
+    }
+
+    fun alertTiming(timing: SpeedAlertTiming, value: Int) {
+        viewModelScope.launch { store.setSpeedAlertTiming(timing, value) }
     }
 
     fun camera(value: Boolean) {

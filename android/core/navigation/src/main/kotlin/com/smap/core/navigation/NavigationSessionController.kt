@@ -22,11 +22,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private const val MILLIS_PER_SECOND = 1_000.0
+
 /**
  * Core Navigation State Machine coordinating GPS ticks, polyline snapping, turn-by-turn progression,
  * off-route detection, unified incremental rerouting, speed-limit contribution matching, route +
  * community hazards, and trip metrics.
  */
+@Suppress("TooManyFunctions")
 class NavigationSessionController(
     private val routingEngine: OfflineRoutingEngine,
     private val vehicleProfile: VehicleProfile = VehicleProfile.MOTORCYCLE,
@@ -42,14 +45,29 @@ class NavigationSessionController(
     private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
     private var originLabel: String = ""
     private var destinationLabel: String = ""
+    private var sessionVersion = 0L
+    private var routeWaypoints: List<GeoPoint> = emptyList()
+    private var pendingWaypointIndices: List<Int> = emptyList()
+    private var lastOfferedWaypoints: List<Int> = emptyList()
+    private var requestedSkips: Set<Int> = emptySet()
+    private var activeProfile = vehicleProfile
 
+    @Suppress("LongParameterList")
     fun startNavigation(
         route: CalculatedRoute,
         hazards: List<TrafficHazard> = emptyList(),
         speedLimitContributions: List<SpeedLimitContribution> = emptyList(),
         originName: String = "",
-        destinationName: String = ""
+        destinationName: String = "",
+        waypoints: List<GeoPoint> = emptyList(),
+        profile: VehicleProfile = vehicleProfile
     ) {
+        sessionVersion++
+        routeWaypoints = waypoints.toList()
+        pendingWaypointIndices = (1 until waypoints.lastIndex).toList()
+        lastOfferedWaypoints = emptyList()
+        requestedSkips = emptySet()
+        activeProfile = profile
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
         metricsTracker.reset()
@@ -64,6 +82,7 @@ class NavigationSessionController(
         _state.value = NavigationState(
             status = NavigationStatus.NAVIGATING,
             activeRoute = route,
+            originalSpeedLimitKmh = firstStep?.maxSpeedKmh,
             snappedPosition = route.polyline.firstOrNull(),
             currentStepIndex = 0,
             currentStreetName = firstStep?.streetName.orEmpty(),
@@ -122,7 +141,19 @@ class NavigationSessionController(
         )
     }
 
+    fun dismissWaypointSkip() {
+        _state.value = _state.value.copy(waypointSkipProposal = null)
+    }
+
+    fun requestWaypointSkip(indices: Set<Int>) {
+        val proposal = _state.value.waypointSkipProposal ?: return
+        requestedSkips = indices.intersect(proposal.waypointIndices.toSet())
+        dismissWaypointSkip()
+    }
+
     fun stopNavigation() {
+        sessionVersion++
+        requestedSkips = emptySet()
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
         metricsTracker.reset()
@@ -134,6 +165,7 @@ class NavigationSessionController(
         _state.value = NavigationState(status = NavigationStatus.IDLE)
     }
 
+    @Suppress("ReturnCount")
     suspend fun onGpsTick(tick: GpsTick, speedAlertsEnabled: Boolean = true): NavigationState {
         val current = _state.value
         val route = current.activeRoute
@@ -143,7 +175,7 @@ class NavigationSessionController(
             tick.accuracyMeters > NavigationConfig.MAX_ACCEPTABLE_ACCURACY_METERS
         if (invalidTick) return current
 
-        val projection = MapGeometryUtils.projectPointOntoPolyline(tick.point, route!!.polyline) ?: return current
+        val projection = projectNavigationPosition(tick, current, route!!) ?: return current
         val routeBearing = MapGeometryUtils.lookaheadBearingDegrees(route.polyline, projection.alongTrackMeters)
         val shouldReroute = offRouteDetector.evaluate(
             crossTrackMeters = projection.crossTrackMeters,
@@ -152,11 +184,51 @@ class NavigationSessionController(
             userBearingDeg = tick.bearingDeg,
             routeBearingDeg = routeBearing
         )
-        return if (shouldReroute) {
-            performUnifiedIncrementalReroute(tick, current, route)
-        } else {
-            buildProgressedState(tick, current, route, projection, routeBearing, speedAlertsEnabled)
+        val skipped = requestedSkips.intersect(pendingWaypointIndices.toSet())
+        requestedSkips = emptySet()
+        if (skipped.isNotEmpty()) return applyWaypointSkip(tick, current, skipped)
+        val nextWaypoint = pendingWaypointIndices.firstOrNull()
+        val reached = nextWaypoint != null &&
+            MapGeometryUtils.haversineMeters(tick.point, routeWaypoints[nextWaypoint]) <=
+            NavigationConfig.WAYPOINT_VISIT_RADIUS_METERS
+        if (reached) pendingWaypointIndices = pendingWaypointIndices.drop(1)
+        val progress = if (reached) current.copy(waypointSkipProposal = null) else current
+        if (shouldReroute) {
+            return if (routeWaypoints.size >= 2) {
+                rerouteViaWaypoints(tick, progress)
+            } else {
+                performUnifiedIncrementalReroute(tick, progress, route)
+            }
         }
+        return buildProgressedState(tick, progress, route, projection, routeBearing, speedAlertsEnabled)
+    }
+
+    @Suppress("ReturnCount")
+    private fun projectNavigationPosition(
+        tick: GpsTick,
+        current: NavigationState,
+        route: CalculatedRoute
+    ): PolylineProjection? {
+        val closest = MapGeometryUtils.projectPointOntoPolyline(tick.point, route.polyline) ?: return null
+        if (current.routeSegmentIndex == null) return closest
+        val lastFix = metricsTracker.lastTimestampMs() ?: return closest
+        val elapsed = tick.timestampMs - lastFix
+        if (elapsed !in 1..NavigationConfig.ROUTE_PROGRESS_FIX_GAP_MS) return closest
+        val previousAlong = MapGeometryUtils.polylineLengthMeters(route.polyline) - current.remainingDistanceMeters
+        val travel = maxOf(tick.speedMps, current.currentSpeedKmh / GpsTick.MPS_TO_KMH) * elapsed / MILLIS_PER_SECOND
+        val window = travel + NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
+        val nearby = (previousAlong - window)..(previousAlong + window)
+        if (closest.alongTrackMeters in nearby) return closest
+        return MapGeometryUtils.projectPointOntoPolyline(tick.point, route.polyline, nearby)
+            ?.takeIf { it.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS }
+            ?: closest
+    }
+
+    private fun arrivalStatus(remainingMeters: Double, crossTrackMeters: Double): NavigationStatus {
+        val arrived = pendingWaypointIndices.isEmpty() &&
+            remainingMeters <= ARRIVAL_THRESHOLD_METERS &&
+            crossTrackMeters <= ARRIVAL_THRESHOLD_METERS
+        return if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
     }
 
     @Suppress("LongParameterList")
@@ -201,11 +273,10 @@ class NavigationSessionController(
             hazards = activeHazards
         )
         val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters, turn.currentStreetName)
-        val arrived = remainingMeters <= ARRIVAL_THRESHOLD_METERS
-        val status = if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
         val next = current.copy(
-            status = status,
+            status = arrivalStatus(remainingMeters, projection.crossTrackMeters),
             snappedPosition = projection.snappedPoint,
+            routeSegmentIndex = projection.segmentIndex,
             cameraBearingDeg = routeBearing ?: tick.bearingDeg,
             currentStepIndex = turn.stepIndex,
             currentStreetName = turn.currentStreetName,
@@ -214,6 +285,7 @@ class NavigationSessionController(
             remainingDurationSeconds = route.durationSeconds * remainingFraction,
             currentSpeedKmh = tick.speedKmh,
             activeSpeedLimitKmh = activeLimit,
+            originalSpeedLimitKmh = route.steps.getOrNull(turn.stepIndex)?.maxSpeedKmh,
             speedAlert = speedAlert,
             matchedHazards = hazards,
             tripMetrics = metrics,
@@ -251,20 +323,121 @@ class NavigationSessionController(
         )?.speedLimitKmh ?: osmLimit
     }
 
+    private suspend fun rerouteViaWaypoints(tick: GpsTick, current: NavigationState): NavigationState {
+        val version = sessionVersion
+        _state.value = current.copy(status = NavigationStatus.REROUTING, waypointSkipProposal = null)
+        val pending = pendingWaypointIndices
+        val baseline = routeVia(tick.point, pending)
+        if (version != sessionVersion) return _state.value
+        val proposal = if (baseline != null && pending.isNotEmpty() && lastOfferedWaypoints != pending) {
+            findFasterWaypointSkip(tick.point, pending, baseline.durationSeconds, version)
+        } else {
+            null
+        }
+        if (version != sessionVersion) return _state.value
+        if (proposal != null) lastOfferedWaypoints = pending
+        offRouteDetector.reset()
+        return publishReplacement(current, baseline, proposal)
+    }
+
+    private suspend fun findFasterWaypointSkip(
+        position: GeoPoint,
+        pending: List<Int>,
+        baselineSeconds: Double,
+        version: Long
+    ): WaypointSkipProposal? {
+        val rankedRejoins = (1..pending.size).sortedWith(
+            compareBy<Int> { offset ->
+                val rejoin = pending.getOrNull(offset) ?: routeWaypoints.lastIndex
+                MapGeometryUtils.haversineMeters(position, routeWaypoints[rejoin])
+            }.thenByDescending { it }
+        )
+        for (offset in rankedRejoins) {
+            if (version != sessionVersion) return null
+            val alternative = routeVia(position, pending.drop(offset)) ?: continue
+            if (alternative.durationSeconds < baselineSeconds) return WaypointSkipProposal(pending.take(offset))
+        }
+        return null
+    }
+
+    private suspend fun applyWaypointSkip(
+        tick: GpsTick,
+        current: NavigationState,
+        skipped: Set<Int>
+    ): NavigationState {
+        val version = sessionVersion
+        val kept = pendingWaypointIndices.filterNot { it in skipped }
+        _state.value = current.copy(status = NavigationStatus.REROUTING)
+        val replacement = routeVia(tick.point, kept)
+        if (version != sessionVersion) return _state.value
+        if (replacement != null) pendingWaypointIndices = kept
+        offRouteDetector.reset()
+        val progress = if (replacement == null) {
+            current
+        } else {
+            current.copy(
+                skippedWaypointIndices = current.skippedWaypointIndices + skipped
+            )
+        }
+        return publishReplacement(progress, replacement, null)
+    }
+
+    private suspend fun routeVia(position: GeoPoint, indices: List<Int>): CalculatedRoute? {
+        val points = listOf(position) + indices.map { routeWaypoints[it] } + routeWaypoints.last()
+        val result = routingEngine.calculateRoute(points, activeProfile, includeAlternatives = false)
+        return (result as? RoutingOutcome.Success)?.primary
+    }
+
+    private fun publishReplacement(
+        current: NavigationState,
+        route: CalculatedRoute?,
+        proposal: WaypointSkipProposal?
+    ): NavigationState {
+        val next = if (route == null) {
+            current.copy(status = NavigationStatus.NAVIGATING, waypointSkipProposal = proposal)
+        } else {
+            activeHazards = mergeHazards(RouteHazardExtractor.extract(route), externalHazards)
+            val step = route.steps.firstOrNull()
+            val following = route.steps.getOrNull(1)
+            current.copy(
+                status = NavigationStatus.NAVIGATING,
+                activeRoute = route,
+                snappedPosition = route.polyline.firstOrNull(),
+                routeSegmentIndex = null,
+                currentStepIndex = 0,
+                currentStreetName = step?.streetName.orEmpty(),
+                distanceToNextTurnMeters = step?.distanceMeters ?: 0.0,
+                remainingDistanceMeters = route.distanceMeters,
+                remainingDurationSeconds = route.durationSeconds,
+                originalSpeedLimitKmh = step?.maxSpeedKmh,
+                activeSpeedLimitKmh = step?.maxSpeedKmh,
+                currentManeuver = step?.maneuver ?: TurnManeuver.STRAIGHT,
+                nextManeuver = following?.maneuver,
+                nextStreetName = following?.streetName.orEmpty(),
+                rerouteCount = current.rerouteCount + 1,
+                waypointSkipProposal = proposal
+            )
+        }
+        _state.value = next
+        return next
+    }
+
     private suspend fun performUnifiedIncrementalReroute(
         tick: GpsTick,
         current: NavigationState,
         existingRoute: CalculatedRoute
     ): NavigationState {
+        val version = sessionVersion
         _state.value = current.copy(status = NavigationStatus.REROUTING)
         val anchor = IncrementalRerouteHelper.findRejoinAnchor(tick.point, existingRoute.polyline)
         val targetPoint = anchor?.anchorPoint ?: existingRoute.polyline.last()
         val outcome = routingEngine.calculateRoute(
             waypoints = listOf(tick.point, targetPoint),
-            profile = vehicleProfile,
+            profile = activeProfile,
             includeAlternatives = false
         )
 
+        if (version != sessionVersion) return _state.value
         offRouteDetector.reset()
         val updatedRoute = if (outcome is RoutingOutcome.Success && anchor != null) {
             val spliced = IncrementalRerouteHelper.spliceRoute(
@@ -287,7 +460,8 @@ class NavigationSessionController(
         val next = current.copy(
             status = NavigationStatus.NAVIGATING,
             activeRoute = updatedRoute,
-            snappedPosition = tick.point,
+            routeSegmentIndex = if (updatedRoute === existingRoute) current.routeSegmentIndex else null,
+            snappedPosition = if (updatedRoute === existingRoute) current.snappedPosition else tick.point,
             remainingDistanceMeters = updatedRoute.distanceMeters,
             rerouteCount = current.rerouteCount + 1
         )

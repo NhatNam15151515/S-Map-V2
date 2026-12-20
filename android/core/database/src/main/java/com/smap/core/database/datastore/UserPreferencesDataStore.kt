@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.smap.core.database.db.DatabaseSchema
@@ -20,14 +21,53 @@ enum class AppThemeMode {
 data class UserPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val locale: String = DEFAULT_LOCALE,
-    val speedAlertVoiceEnabled: Boolean = true,
+    val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences(),
     val aiSpeedSignCameraEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val activeTripSnapshotJson: String? = null
 ) {
+    val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
+
     companion object {
         const val DEFAULT_LOCALE: String = "vi"
     }
+}
+
+data class SpeedAlertPreferences(
+    val voiceEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true,
+    val flashEnabled: Boolean = true,
+    val nearMinutes: Int = SpeedAlertTiming.NEAR_WAIT.defaultValue,
+    val initialSeconds: Int = SpeedAlertTiming.INITIAL_WARNING.defaultValue,
+    val repeatSeconds: Int = SpeedAlertTiming.OVERSPEED_REPEAT.defaultValue
+)
+
+private const val SHORT_ALERT_INTERVAL = 3
+private const val STANDARD_ALERT_INTERVAL = 5
+private const val LONG_ALERT_INTERVAL = 10
+private const val DEFAULT_INITIAL_WARNING_SECONDS = 7
+private const val MAX_REPEAT_SECONDS = 15
+
+enum class SpeedAlertTiming(val defaultValue: Int, val options: List<Int>, key: String) {
+    NEAR_WAIT(
+        STANDARD_ALERT_INTERVAL,
+        listOf(1, SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, LONG_ALERT_INTERVAL),
+        "speed_alert_near_minutes"
+    ),
+    INITIAL_WARNING(
+        DEFAULT_INITIAL_WARNING_SECONDS,
+        listOf(SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, DEFAULT_INITIAL_WARNING_SECONDS, LONG_ALERT_INTERVAL),
+        "speed_alert_initial_seconds"
+    ),
+    OVERSPEED_REPEAT(
+        STANDARD_ALERT_INTERVAL,
+        listOf(SHORT_ALERT_INTERVAL, STANDARD_ALERT_INTERVAL, LONG_ALERT_INTERVAL, MAX_REPEAT_SECONDS),
+        "speed_alert_repeat_seconds"
+    );
+
+    internal val preferenceKey = intPreferencesKey(key)
+
+    internal fun read(prefs: Preferences): Int = prefs[preferenceKey]?.takeIf { it in options } ?: defaultValue
 }
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -45,7 +85,14 @@ class UserPreferencesDataStore(
         UserPreferences(
             themeMode = theme,
             locale = prefs[KEY_LOCALE] ?: UserPreferences.DEFAULT_LOCALE,
-            speedAlertVoiceEnabled = prefs[KEY_SPEED_ALERT_VOICE] ?: true,
+            speedAlerts = SpeedAlertPreferences(
+                voiceEnabled = prefs[KEY_SPEED_ALERT_VOICE] ?: true,
+                vibrationEnabled = prefs[KEY_SPEED_ALERT_VIBRATION] ?: true,
+                flashEnabled = prefs[KEY_SPEED_ALERT_FLASH] ?: true,
+                nearMinutes = SpeedAlertTiming.NEAR_WAIT.read(prefs),
+                initialSeconds = SpeedAlertTiming.INITIAL_WARNING.read(prefs),
+                repeatSeconds = SpeedAlertTiming.OVERSPEED_REPEAT.read(prefs)
+            ),
             aiSpeedSignCameraEnabled = prefs[KEY_AI_SPEED_SIGN_CAMERA] ?: false,
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
             activeTripSnapshotJson = prefs[KEY_ACTIVE_TRIP_SNAPSHOT]
@@ -62,6 +109,19 @@ class UserPreferencesDataStore(
 
     suspend fun setSpeedAlertVoiceEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_SPEED_ALERT_VOICE] = enabled }
+    }
+
+    suspend fun setSpeedAlertVibrationEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_SPEED_ALERT_VIBRATION] = enabled }
+    }
+
+    suspend fun setSpeedAlertFlashEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_SPEED_ALERT_FLASH] = enabled }
+    }
+
+    suspend fun setSpeedAlertTiming(timing: SpeedAlertTiming, value: Int) {
+        require(value in timing.options)
+        dataStore.edit { it[timing.preferenceKey] = value }
     }
 
     suspend fun setAiSpeedSignCameraEnabled(enabled: Boolean) {
@@ -86,6 +146,8 @@ class UserPreferencesDataStore(
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_LOCALE = stringPreferencesKey("locale")
         val KEY_SPEED_ALERT_VOICE = booleanPreferencesKey("speed_alert_voice_enabled")
+        val KEY_SPEED_ALERT_VIBRATION = booleanPreferencesKey("speed_alert_vibration_enabled")
+        val KEY_SPEED_ALERT_FLASH = booleanPreferencesKey("speed_alert_flash_enabled")
         val KEY_AI_SPEED_SIGN_CAMERA = booleanPreferencesKey("ai_speed_sign_camera_enabled")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val KEY_ACTIVE_TRIP_SNAPSHOT = stringPreferencesKey("active_trip_snapshot")

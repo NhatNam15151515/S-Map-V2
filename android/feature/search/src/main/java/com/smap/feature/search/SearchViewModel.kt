@@ -65,18 +65,18 @@ class SearchViewModel @Inject constructor(
     fun search(query: String) {
         val normalizedQuery = query.trim()
         if (normalizedQuery.isEmpty()) {
-            onQueryChanged("")
             return
         }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            mutableUiState.update { it.copy(query = normalizedQuery, isLoading = true, isError = false) }
+            // Keep the exact text in the input. Trimming is only for the search backend,
+            // otherwise a debounced search removes a trailing space while the user is typing.
+            mutableUiState.update { it.copy(isLoading = true, isError = false) }
             try {
                 val results = offlineSearchService.search(normalizedQuery)
                 ensureActive()
                 mutableUiState.update {
                     it.copy(
-                        query = normalizedQuery,
                         isLoading = false,
                         isError = false,
                         results = results
@@ -187,6 +187,20 @@ class SearchViewModel @Inject constructor(
                 fitResults = false,
                 shouldShowSearchThisArea = false
             )
+        }
+    }
+
+    fun suspendMapResultsForPoi(): Boolean {
+        val wasVisible = mutableUiState.value.showingMapResults
+        if (wasVisible) {
+            mutableUiState.update { it.copy(showingMapResults = false, fitResults = false) }
+        }
+        return wasVisible
+    }
+
+    fun restoreMapResultsAfterPoi() {
+        if (mutableUiState.value.viewportResults.isNotEmpty()) {
+            mutableUiState.update { it.copy(showingMapResults = true) }
         }
     }
 

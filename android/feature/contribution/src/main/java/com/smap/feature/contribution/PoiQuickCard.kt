@@ -36,6 +36,7 @@ import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import dev.chrisbanes.haze.HazeState
 
 data class PoiQuickCardState(
     val poi: PoiItem,
@@ -60,19 +61,25 @@ data class PoiQuickCardActions(
 fun PoiQuickCard(
     state: PoiQuickCardState,
     actions: PoiQuickCardActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     LiquidGlassBottomSheet(
         onDismissRequest = actions.onClose,
-        modifier = modifier
+        modifier = modifier,
+        hazeState = hazeState
     ) {
-        PoiQuickCardContent(state, actions)
+        PoiQuickCardContent(state, actions, hazeState)
     }
 }
 
 @Composable
 @Suppress("LongMethod")
-private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardActions) {
+private fun PoiQuickCardContent(
+    state: PoiQuickCardState,
+    actions: PoiQuickCardActions,
+    hazeState: HazeState? = null
+) {
     val poi = state.poi
     val coordinateText = stringResource(R.string.poi_quick_coordinates_format, poi.point.lat, poi.point.lon)
     Column(
@@ -101,18 +108,20 @@ private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardA
                 contentDescription = stringResource(
                     if (state.isFavorite) R.string.poi_quick_unfavorite else R.string.poi_quick_favorite
                 ),
-                icon = if (state.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder
+                icon = if (state.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                hazeState = hazeState
             )
             LiquidGlassIconButton(
                 onClick = actions.onClose,
                 contentDescription = stringResource(R.string.poi_quick_close),
-                icon = Icons.Default.Close
+                icon = Icons.Default.Close,
+                hazeState = hazeState
             )
         }
 
         state.error?.let { Text(stringResource(it), color = SMapTheme.colors.danger) }
         if (state.isLocalUpdate) {
-            LiquidGlassPill {
+            LiquidGlassPill(hazeState = hazeState) {
                 Text(
                     text = stringResource(R.string.poi_quick_local_update),
                     color = SMapTheme.colors.primary,
@@ -144,7 +153,8 @@ private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardA
             )
         }
         LiquidGlassPill(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            hazeState = hazeState
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, tint = SMapTheme.colors.primary)
             Text(
@@ -168,19 +178,22 @@ private fun PoiQuickCardContent(state: PoiQuickCardState, actions: PoiQuickCardA
                 modifier = Modifier.fillMaxWidth(),
                 text = stringResource(R.string.poi_quick_edit),
                 icon = Icons.Default.EditLocationAlt,
-                onClick = actions.onEdit
+                onClick = actions.onEdit,
+                hazeState = hazeState
             )
             PoiActionPill(
                 modifier = Modifier.fillMaxWidth(),
                 text = stringResource(R.string.poi_quick_directions),
                 icon = Icons.Default.Directions,
-                onClick = actions.onDirections
+                onClick = actions.onDirections,
+                hazeState = hazeState
             )
             PoiActionPill(
                 modifier = Modifier.fillMaxWidth(),
                 text = stringResource(R.string.poi_quick_route),
                 icon = Icons.Default.Route,
-                onClick = actions.onDrawRoute
+                onClick = actions.onDrawRoute,
+                hazeState = hazeState
             )
         }
     }
@@ -202,9 +215,10 @@ private fun PoiActionPill(
     modifier: Modifier,
     text: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    hazeState: HazeState?
 ) {
-    LiquidGlassPill(modifier = modifier) {
+    LiquidGlassPill(modifier = modifier, hazeState = hazeState) {
         androidx.compose.material3.TextButton(onClick = onClick) {
             Icon(icon, contentDescription = null, tint = SMapTheme.colors.primary)
             Text(text, color = SMapTheme.colors.content, style = SMapTheme.typography.label)

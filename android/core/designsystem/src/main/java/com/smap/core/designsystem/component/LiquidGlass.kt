@@ -55,6 +55,9 @@ fun LiquidGlassSelectionSurface(
     selected: Boolean,
     modifier: Modifier = Modifier,
     shape: Shape = SMapTheme.radius.pill,
+    horizontalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md,
+    verticalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.sm,
+    includeContentPadding: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = SMapTheme.colors
@@ -75,7 +78,14 @@ fun LiquidGlassSelectionSurface(
                     .border(BorderStroke(glass.borderWidth, rim), shape)
             )
         }
-        content()
+        if (includeContentPadding) {
+            Box(
+                Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                content = content
+            )
+        } else {
+            content()
+        }
     }
 }
 
@@ -153,21 +163,38 @@ fun LiquidGlassPill(
     horizontalPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md,
     tone: LiquidGlassTone = LiquidGlassTone.MapOverlay,
     selected: Boolean = false,
+    selectionOnly: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
-    LiquidGlassSurface(
-        modifier = modifier,
-        hazeState = hazeState,
-        shape = SMapTheme.radius.pill,
-        tone = tone
-    ) {
-        LiquidGlassSelectionSurface(selected = selected, shape = SMapTheme.radius.pill) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(horizontal = horizontalPadding, vertical = SMapTheme.spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
+    val pillContent: @Composable BoxScope.() -> Unit = {
+        Row(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(horizontal = horizontalPadding, vertical = SMapTheme.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+    if (selectionOnly) {
+        LiquidGlassSelectionSurface(
+            selected = selected,
+            modifier = modifier,
+            shape = SMapTheme.radius.pill,
+            includeContentPadding = false,
+            content = pillContent
+        )
+    } else {
+        LiquidGlassSurface(
+            modifier = modifier,
+            hazeState = hazeState,
+            shape = SMapTheme.radius.pill,
+            tone = tone
+        ) {
+            LiquidGlassSelectionSurface(
+                selected = selected,
+                shape = SMapTheme.radius.pill,
+                includeContentPadding = false,
+                content = pillContent
             )
         }
     }

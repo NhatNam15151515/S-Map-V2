@@ -15,14 +15,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.domain.model.PoiItem
+import dev.chrisbanes.haze.HazeState
 
 @Composable
+@Suppress("LongParameterList")
 fun SearchRoute(
     onResultSelected: (PoiItem) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
-    onSubmit: (String) -> Unit = viewModel::search
+    onSubmit: (String) -> Unit = viewModel::search,
+    hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -60,6 +63,7 @@ fun SearchRoute(
             onRetryVoiceSearch = requestVoiceSearch,
             onDismissVoiceSearch = viewModel::dismissVoiceSearch
         ),
-        modifier = modifier
+        modifier = modifier,
+        hazeState = hazeState
     )
 }

@@ -45,6 +45,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.haze)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
     testImplementation(libs.junit)

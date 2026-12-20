@@ -17,4 +17,12 @@
     <string name="system_theme">System</string>
     <string name="province_boundary_attribution">Adapted boundaries: General Statistics Office of Vietnam, OCHA / HDX · CC BY 3.0 IGO</string>
     <string name="province_manifest_retry">Retry loading downloads</string>
+    <string name="speed_alert_settings">Speed and road sign alerts</string>
+    <string name="speed_alert_vibration">Overspeed vibration</string>
+    <string name="speed_alert_flash">Screen flash</string>
+    <string name="speed_alert_near_wait">Time near speed limit before flashing</string>
+    <string name="speed_alert_initial_warning">Initial overspeed warning duration</string>
+    <string name="speed_alert_overspeed_repeat">Overspeed flash interval</string>
+    <string name="speed_alert_minutes">%1$d min</string>
+    <string name="speed_alert_seconds">%1$d s</string>
 </resources>

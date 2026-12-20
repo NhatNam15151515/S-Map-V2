@@ -43,6 +43,9 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val speedBelowLimit = Color(0xFF188038)
+    val speedNearLimit = Color(0xFFE5A600)
+
     // Màu đỏ đặc trưng của ghim POI Google Maps.
     val poiPin = Color(0xFFEA4335)
 
