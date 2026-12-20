@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
@@ -26,6 +25,7 @@ import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.VehicleProfile
+import dev.chrisbanes.haze.HazeState
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -34,10 +34,11 @@ fun RoutePreviewBottomSheet(
     onDismiss: () -> Unit,
     onAlternativeSelected: (Int) -> Unit,
     onStartNavigation: (CalculatedRoute) -> Unit,
-    onDrawRoute: (GeoPoint, GeoPoint, VehicleProfile) -> Unit
+    onDrawRoute: (GeoPoint, GeoPoint, VehicleProfile) -> Unit,
+    hazeState: HazeState? = null
 ) {
     if (!state.visible) return
-    LiquidGlassBottomSheet(onDismissRequest = onDismiss) {
+    LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
         RoutePreviewContent(
             state = state,
             onAlternativeSelected = onAlternativeSelected,
@@ -96,8 +97,7 @@ private fun RouteAlternatives(state: RoutePreviewUiState, onSelect: (Int) -> Uni
                         selected = selected,
                         role = Role.RadioButton,
                         onClick = { onSelect(index) }
-                    )
-                    .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+                    ),
                 shape = SMapTheme.radius.card
             ) {
                 Column {

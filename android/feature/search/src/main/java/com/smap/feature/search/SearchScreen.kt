@@ -101,10 +101,11 @@ private fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
     val currentSearchQuery = rememberUpdatedState(onSearchQuery)
     val debounceMillis = SMapTheme.motion.searchDebounceMillis.toLong()
     LaunchedEffect(text) {
-        val query = text.trim()
-        if (query.isNotEmpty()) {
+        if (text.isNotBlank()) {
             delay(debounceMillis)
-            currentSearchQuery.value(query)
+            // Forward the user's text unchanged. Input normalization belongs to
+            // the ViewModel search boundary, not to the Compose input layer.
+            currentSearchQuery.value(text)
         }
     }
 }
@@ -114,7 +115,8 @@ private fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
 fun SearchScreen(
     uiState: SearchUiState,
     actions: SearchScreenActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     DebouncedSearch(uiState.query, actions.onSearchQuery)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -137,13 +139,14 @@ fun SearchScreen(
         onDismissRequest = actions.onBack,
         modifier = modifier,
         sheetState = sheet,
-        heightFraction = SEARCH_SHEET_HEIGHT_FRACTION
+        heightFraction = SEARCH_SHEET_HEIGHT_FRACTION,
+        hazeState = hazeState
     ) {
         SearchInputBar(
             query = uiState.query,
             onQueryChanged = actions.onQueryChanged,
             onSearch = {
-                if (!closing) uiState.query.trim().takeIf(String::isNotEmpty)?.let(actions.onSubmit)
+                if (!closing) actions.onSubmit(uiState.query)
             },
             onVoiceSearch = actions.onStartVoiceSearch,
             onBack = { close(actions.onBack) },
@@ -341,7 +344,8 @@ fun MapResultsSheet(
     state: SearchUiState,
     onSelected: (PoiItem) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val spacing = SMapTheme.spacing
     var sheetFraction by remember { mutableFloatStateOf(RESULT_SHEET_INITIAL) }
@@ -369,7 +373,8 @@ fun MapResultsSheet(
                 )
             },
         shape = SMapTheme.radius.sheet,
-        tone = com.smap.core.designsystem.component.LiquidGlassTone.Sheet
+        tone = com.smap.core.designsystem.component.LiquidGlassTone.Sheet,
+        hazeState = hazeState
     ) {
         Column(Modifier.fillMaxSize().padding(bottom = spacing.sm)) {
             Box(

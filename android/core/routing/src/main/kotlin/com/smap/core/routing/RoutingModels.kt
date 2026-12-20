@@ -1,5 +1,7 @@
 package com.smap.core.routing
 
+import com.smap.core.domain.config.NavigationConfig
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
 
@@ -27,8 +29,24 @@ data class CalculatedRoute(
 data class SnappedRoadPoint(
     val snappedPoint: GeoPoint,
     val distanceMeters: Double,
-    val streetName: String = ""
-)
+    val streetName: String = "",
+    val forwardLimitKmh: Int? = null,
+    val reverseLimitKmh: Int? = null,
+    val forwardBearingDeg: Double? = null
+) {
+    fun speedLimitForHeading(headingDeg: Double?): Int? {
+        if (forwardLimitKmh == reverseLimitKmh) return forwardLimitKmh
+        val bearing = forwardBearingDeg ?: return null
+        val heading = headingDeg ?: return null
+        val angle = MapGeometryUtils.angularDiffDegrees(bearing, heading)
+        val tolerance = NavigationConfig.SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG
+        return when {
+            angle <= tolerance -> forwardLimitKmh
+            angle >= NavigationConfig.HALF_CIRCLE_DEGREES - tolerance -> reverseLimitKmh
+            else -> null
+        }
+    }
+}
 
 enum class RoutingErrorCode {
     NOT_INITIALIZED,

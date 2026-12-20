@@ -425,6 +425,7 @@ fun MapLibreScreen(
                 },
                 contentDescription = stringResource(R.string.map_recenter),
                 icon = Icons.Default.MyLocation,
+                hazeState = hazeState,
                 enabled = styleReady && uiState.location != null
             )
             LiquidGlassIconButton(
@@ -434,6 +435,7 @@ fun MapLibreScreen(
                 },
                 contentDescription = stringResource(R.string.map_zoom_in),
                 icon = Icons.Default.Add,
+                hazeState = hazeState,
                 enabled = styleReady
             )
             LiquidGlassIconButton(
@@ -443,12 +445,14 @@ fun MapLibreScreen(
                 },
                 contentDescription = stringResource(R.string.map_zoom_out),
                 icon = Icons.Default.Remove,
+                hazeState = hazeState,
                 enabled = styleReady
             )
             LiquidGlassIconButton(
                 onClick = { isDarkMap = !isDarkMap },
                 contentDescription = stringResource(R.string.map_toggle_style),
                 icon = Icons.Default.Layers,
+                hazeState = hazeState,
                 enabled = styleReady
             )
             LiquidGlassIconButton(
@@ -470,6 +474,7 @@ fun MapLibreScreen(
                 contentDescription = stringResource(R.string.map_compass),
                 icon = Icons.Default.Explore,
                 modifier = Modifier.graphicsLayer { rotationZ = -cameraBearing },
+                hazeState = hazeState,
                 enabled = styleReady
             )
             LiquidGlassIconButton(
@@ -480,6 +485,7 @@ fun MapLibreScreen(
                 },
                 contentDescription = stringResource(R.string.map_add_place),
                 icon = Icons.Default.AddLocationAlt,
+                hazeState = hazeState,
                 enabled = (styleReady || uiState.location != null) && !drawing
             )
         }

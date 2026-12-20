@@ -36,6 +36,7 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
+import dev.chrisbanes.haze.HazeState
 
 private data class SearchCategoryOption(
     val id: String,
@@ -67,7 +68,8 @@ object SearchCategoryId {
 fun SearchCategoryChips(
     selectedCategory: String,
     onCategorySelected: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
@@ -82,7 +84,8 @@ fun SearchCategoryChips(
                     role = Role.RadioButton,
                     onClick = { onCategorySelected(category.id) }
                 ),
-                selected = selected
+                selected = selected,
+                hazeState = hazeState
             ) {
                 category.icon?.let { icon ->
                     Icon(
@@ -109,7 +112,8 @@ fun SearchThisAreaButton(
     isVisible: Boolean,
     isLoading: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     if (isVisible) {
         LiquidGlassPill(
@@ -117,7 +121,8 @@ fun SearchThisAreaButton(
                 enabled = !isLoading,
                 role = Role.Button,
                 onClick = onClick
-            )
+            ),
+            hazeState = hazeState
         ) {
             if (isLoading) {
                 CircularProgressIndicator(

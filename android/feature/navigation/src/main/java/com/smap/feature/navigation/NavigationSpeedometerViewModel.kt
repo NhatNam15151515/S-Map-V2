@@ -31,8 +31,8 @@ class NavigationSpeedometerViewModel @Inject constructor(
     private val state = MutableStateFlow(SpeedometerUiState())
     val uiState = state.asStateFlow()
 
-    fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?) {
-        if (limitKmh !in SUPPORTED_SPEED_LIMITS || point == null || headingDeg == null) {
+    fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?, originalLimit: Int? = null) {
+        if ((limitKmh !in SUPPORTED_SPEED_LIMITS && limitKmh != originalLimit) || point == null || headingDeg == null) {
             state.update { it.copy(saveFailed = true) }
             return
         }
@@ -61,6 +61,10 @@ class NavigationSpeedometerViewModel @Inject constructor(
 
     fun speakTurnInstruction(message: String) {
         voiceAlertSpeaker.speak(message, VoiceAlertPriority.NORMAL)
+    }
+
+    fun speakOverspeed(message: String) {
+        voiceAlertSpeaker.speak(message, VoiceAlertPriority.URGENT)
     }
 
     companion object {

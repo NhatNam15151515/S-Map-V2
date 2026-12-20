@@ -11,4 +11,10 @@
     <string name="offline_notice_message">Download a province to see its map, search for places, and get directions.</string>
     <string name="offline_notice_download">Go to map downloads</string>
     <string name="offline_notice_later">Later</string>
+    <string name="waypoint_skip_title">Switch to a faster route?</string>
+    <string name="waypoint_skip_select">Select the stops to skip.</string>
+    <string name="waypoint_skip_number">Stop %1$d</string>
+    <string name="waypoint_skip_named">%1$d. %2$s</string>
+    <string name="waypoint_skip_cancel">Cancel</string>
+    <string name="waypoint_skip_confirm">Change route</string>
 </resources>

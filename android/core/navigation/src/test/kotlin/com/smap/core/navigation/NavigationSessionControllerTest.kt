@@ -54,10 +54,34 @@ class NavigationSessionControllerTest {
         val afterTurn = controller.onGpsTick(tick(10.7712, 106.6500, 8.0, 5_000L))
         assertEquals(1, afterTurn.currentStepIndex)
         assertEquals("Âu Cơ", afterTurn.currentStreetName)
+        assertEquals(60, afterTurn.originalSpeedLimitKmh)
+        assertEquals(listOf(afterTurn.snappedPosition) + sampleRoute.polyline.drop(2), afterTurn.remainingPolyline)
+        assertEquals(sampleRoute.polyline, afterTurn.activeRoute?.polyline)
 
         val arrived = controller.onGpsTick(tick(10.77395, 106.6500, 5.0, 15_000L))
         assertEquals(NavigationStatus.ARRIVED, arrived.status)
         assertEquals(15_000L, arrived.latestSnapshot?.savedAtMs)
+    }
+
+    @Test
+    fun retracingSameRoadDoesNotRestoreAlreadyTravelledLine() = runTest {
+        val west = GeoPoint(10.77, 106.650)
+        val east = GeoPoint(10.77, 106.651)
+        val northEast = GeoPoint(10.771, 106.651)
+        val northWest = GeoPoint(10.771, 106.650)
+        val route = sampleRoute.copy(
+            polyline = listOf(west, east, northEast, northWest, west, east),
+            steps = emptyList()
+        )
+        val controller = NavigationSessionController(FakeRoutingEngine())
+        controller.startNavigation(route)
+
+        controller.onGpsTick(tick(10.7702, 106.650, 8.0, 1_000L))
+        val secondPass = controller.onGpsTick(tick(10.7700, 106.6501, 8.0, 2_000L))
+
+        assertEquals(4, secondPass.routeSegmentIndex)
+        assertEquals(east, secondPass.remainingPolyline?.last())
+        assertEquals(2, secondPass.remainingPolyline?.size)
     }
 
     @Test
@@ -70,6 +94,31 @@ class NavigationSessionControllerTest {
         val state = controller.onGpsTick(tick(10.7705, 106.6505, 0.4, 2_000L, acc = 8.0))
         assertEquals(0, state.rerouteCount)
         assertEquals(0, fakeEngine.routeCallCount)
+    }
+
+    @Test
+    fun waypointProposalKeepsAllStopsUntilSelectedSubsetIsConfirmed() = runTest {
+        val engine = FakeRoutingEngine()
+        val controller = NavigationSessionController(engine)
+        val start = sampleRoute.polyline.first()
+        val destination = sampleRoute.polyline.last()
+        val firstStop = sampleRoute.polyline[1]
+        val secondStop = sampleRoute.polyline[2]
+        val rejoin = sampleRoute.polyline[3]
+        controller.startNavigation(sampleRoute, waypoints = listOf(start, firstStop, secondStop, rejoin, destination))
+
+        controller.onGpsTick(tick(10.7730, 106.65055, 7.0, 1_000L))
+        val offered = controller.onGpsTick(tick(10.7731, 106.65055, 7.0, 2_000L))
+
+        assertEquals(listOf(1, 2), offered.waypointSkipProposal?.waypointIndices)
+        assertEquals(listOf(firstStop, secondStop, rejoin, destination), offered.activeRoute?.polyline?.drop(1))
+        assertTrue(offered.skippedWaypointIndices.isEmpty())
+
+        controller.requestWaypointSkip(setOf(2, 4))
+        val accepted = controller.onGpsTick(tick(10.7732, 106.65055, 7.0, 3_000L))
+
+        assertEquals(setOf(2), accepted.skippedWaypointIndices)
+        assertEquals(listOf(firstStop, rejoin, destination), accepted.activeRoute?.polyline?.drop(1))
     }
 
     @Test
@@ -106,7 +155,7 @@ private class FakeRoutingEngine : OfflineRoutingEngine {
                 polyline = waypoints,
                 steps = listOf(RouteStep("Đoạn nối", 150.0, 25.0, 0, waypoints.lastIndex)),
                 distanceMeters = 150.0,
-                durationSeconds = 25.0
+                durationSeconds = 25.0 * (waypoints.size - 1)
             )
         )
     }

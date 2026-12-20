@@ -7,11 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import com.smap.core.domain.model.TurnManeuver
-import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 
@@ -33,18 +30,6 @@ internal fun NavigationTurnVoiceEffect(state: NavigationState, speak: (String) -
                 instruction
             )
         )
-    }
-}
-
-@Composable
-internal fun SpeedAlertHapticEffect(state: NavigationState) {
-    val haptic = LocalHapticFeedback.current
-    val shouldWarn = state.status == NavigationStatus.NAVIGATING &&
-        state.speedAlert.kind == SpeedAlertKind.OVERSPEED &&
-        state.speedAlert.shouldSpeak &&
-        state.speedAlert.limitKmh == state.activeSpeedLimitKmh
-    LaunchedEffect(state.speedAlert.kind, state.speedAlert.shouldSpeak, state.activeSpeedLimitKmh) {
-        if (shouldWarn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 }
 

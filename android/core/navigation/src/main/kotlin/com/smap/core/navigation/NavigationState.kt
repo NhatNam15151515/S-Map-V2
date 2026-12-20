@@ -54,6 +54,8 @@ data class CompletedTripRecord(
     val legs: List<TripLeg>
 )
 
+data class WaypointSkipProposal(val waypointIndices: List<Int>)
+
 data class NavigationState(
     val status: NavigationStatus = NavigationStatus.IDLE,
     val activeRoute: CalculatedRoute? = null,
@@ -73,5 +75,18 @@ data class NavigationState(
     val latestSnapshot: ActiveTripSnapshot? = null,
     val currentManeuver: TurnManeuver = TurnManeuver.STRAIGHT,
     val nextManeuver: TurnManeuver? = null,
-    val nextStreetName: String = ""
-)
+    val nextStreetName: String = "",
+    val routeSegmentIndex: Int? = null,
+    val originalSpeedLimitKmh: Int? = null,
+    val waypointSkipProposal: WaypointSkipProposal? = null,
+    val skippedWaypointIndices: Set<Int> = emptySet()
+) {
+    val remainingPolyline: List<GeoPoint>?
+        get() {
+            val line = activeRoute?.polyline ?: return null
+            val segment = routeSegmentIndex ?: return line
+            val start = snappedPosition ?: return line
+            val tail = line.subList(segment + 1, line.size)
+            return if (tail.firstOrNull() == start) tail else listOf(start) + tail
+        }
+}

@@ -15,13 +15,15 @@ import androidx.compose.ui.res.stringResource
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun PoiContributionRoute(
     viewModel: PoiContributionViewModel,
     location: GeoPoint?,
     onDirections: (PoiItem) -> Unit,
-    onDrawRoute: (PoiItem) -> Unit
+    onDrawRoute: (PoiItem) -> Unit,
+    hazeState: HazeState? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     val poi = state.selected
@@ -33,7 +35,8 @@ fun PoiContributionRoute(
             onDismiss = { viewModel.select(poi) },
             onSubmit = viewModel::save,
             isSaving = state.isSaving,
-            errorMessage = state.error?.let { stringResource(it) }
+            errorMessage = state.error?.let { stringResource(it) },
+            hazeState = hazeState
         )
     } else if (poi != null) {
         val context = LocalContext.current
@@ -49,6 +52,7 @@ fun PoiContributionRoute(
                 note = poi.note,
                 error = state.error
             ),
+            hazeState = hazeState,
             actions = PoiQuickCardActions(
                 onClose = { viewModel.select(null) },
                 onToggleFavorite = { viewModel.toggleFavorite(poi) },

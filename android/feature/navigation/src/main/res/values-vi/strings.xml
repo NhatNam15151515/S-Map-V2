@@ -47,4 +47,6 @@
     <string name="navigation_hazard_u_turn">Quay đầu</string>
     <string name="navigation_hazard_badge">%1$s · %2$d m</string>
     <string name="navigation_voice_instruction">Trong %1$s, %2$s.</string>
+    <string name="navigation_speed_original">%1$d km/h · Giới hạn gốc</string>
+    <string name="navigation_speed_voice_overspeed">Bạn đang vượt giới hạn tốc độ. Hãy giảm tốc.</string>
 </resources>

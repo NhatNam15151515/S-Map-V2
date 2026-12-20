@@ -17,9 +17,11 @@ import com.graphhopper.routing.weighting.TurnCostProvider
 import com.graphhopper.routing.weighting.custom.CustomWeighting
 import com.graphhopper.routing.weighting.custom.MopedWeighting
 import com.graphhopper.util.CustomModel
+import com.graphhopper.util.FetchMode
 import com.graphhopper.util.Instruction
 import com.graphhopper.util.Parameters
 import com.graphhopper.util.shapes.GHPoint
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
 import com.smap.core.domain.model.TurnManeuver
@@ -91,10 +93,26 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
                 null
             } else {
                 val snapped = snap.snappedPoint
+                val pointOnRoad = GeoPoint(snapped.lat, snapped.lon)
+                val edge = snap.closestEdge
+                val maxSpeed = runCatching {
+                    engine.encodingManager.getDecimalEncodedValue(MaxSpeed.KEY)
+                }.getOrNull()
+                val geometry = edge?.fetchWayGeometry(FetchMode.ALL)
+                val line = geometry?.let { points ->
+                    List(points.size()) { GeoPoint(points.getLat(it), points.getLon(it)) }
+                }.orEmpty()
+                val segment = MapGeometryUtils.projectPointOntoPolyline(pointOnRoad, line)?.segmentIndex
+                val bearing = segment?.takeIf { it < line.lastIndex }?.let {
+                    MapGeometryUtils.bearingDegrees(line[it], line[it + 1])
+                }
                 SnappedRoadPoint(
-                    snappedPoint = GeoPoint(snapped.lat, snapped.lon),
+                    snappedPoint = pointOnRoad,
                     distanceMeters = snap.queryDistance,
-                    streetName = snap.closestEdge?.name.orEmpty()
+                    streetName = edge?.name.orEmpty(),
+                    forwardLimitKmh = maxSpeed?.let { edge?.get(it)?.let(::validSpeedLimit) },
+                    reverseLimitKmh = maxSpeed?.let { edge?.getReverse(it)?.let(::validSpeedLimit) },
+                    forwardBearingDeg = bearing
                 )
             }
         }.getOrNull()
@@ -167,9 +185,14 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
     }
 }
 
+private const val MAX_VALID_SPEED_KMH = 999.0
+
+private fun validSpeedLimit(raw: Double): Int? = raw.takeIf {
+    it.isFinite() && it > 0.0 && it < MAX_VALID_SPEED_KMH
+}?.roundToInt()
+
 private object GraphHopperPathMapper {
     private const val MS_PER_SECOND = 1000.0
-    private const val MAX_VALID_SPEED_KMH = 999.0
 
     fun map(path: ResponsePath, engine: GraphHopper): CalculatedRoute {
         val pointList = path.points
@@ -244,7 +267,7 @@ private object GraphHopperPathMapper {
                     val edge = snap.closestEdge
                     val speedKmh = maxSpeedEnc?.let { enc ->
                         val raw = edge.get(enc)
-                        if (raw.isFinite() && raw > 0.0 && raw < MAX_VALID_SPEED_KMH) raw.roundToInt() else null
+                        validSpeedLimit(raw)
                     }
                     val env = roadEnvEnc?.let { enc -> mapRoadEnvironment(edge.get(enc)) } ?: RoadEnvironment.ROAD
                     Pair(speedKmh, env)

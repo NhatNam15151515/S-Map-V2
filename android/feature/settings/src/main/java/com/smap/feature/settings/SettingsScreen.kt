@@ -4,6 +4,7 @@ package com.smap.feature.settings
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +39,8 @@ fun SettingsScreen(
     activity: Activity,
     url: String,
     clientId: String,
-    provinceMap: ProvinceMapViewModel = hiltViewModel()
+    provinceMap: ProvinceMapViewModel = hiltViewModel(),
+    onOpenSpeedAlerts: () -> Unit
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
@@ -71,9 +75,11 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard {
-                Toggle(R.string.alerts, prefs.speedAlertVoiceEnabled, model::alerts)
-                Toggle(R.string.camera, prefs.aiSpeedSignCameraEnabled, model::camera)
+            SettingsCard(Modifier.clickable(role = Role.Button, onClick = onOpenSpeedAlerts)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(stringResource(R.string.speed_alert_settings), Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                }
             }
         }
     }
@@ -111,7 +117,6 @@ private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
         selected = selected,
         modifier = Modifier
             .selectable(selected = selected, role = Role.RadioButton, onClick = click)
-            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
     ) {
         Text(
             stringResource(label),
@@ -121,7 +126,7 @@ private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
+internal fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
     Row(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
@@ -132,8 +137,8 @@ private fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun SettingsCard(content: @Composable () -> Unit) {
-    LiquidGlassSurface(Modifier.fillMaxWidth()) {
+internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    LiquidGlassSurface(modifier.fillMaxWidth()) {
         Column(
             Modifier.padding(SMapTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)

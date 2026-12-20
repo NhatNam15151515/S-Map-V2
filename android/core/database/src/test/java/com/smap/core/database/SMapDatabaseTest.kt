@@ -160,16 +160,27 @@ class SMapDatabaseTest {
 
         val initial = store.preferencesFlow.first()
         assertTrue(initial.speedAlertVoiceEnabled)
+        assertTrue(initial.speedAlerts.vibrationEnabled)
+        assertTrue(initial.speedAlerts.flashEnabled)
+        assertEquals(5, initial.speedAlerts.nearMinutes)
         assertFalse(initial.aiSpeedSignCameraEnabled)
         assertFalse(initial.onboardingCompleted)
 
         store.setThemeMode(AppThemeMode.DARK)
         store.setAiSpeedSignCameraEnabled(true)
+        store.setSpeedAlertVoiceEnabled(false)
+        store.setSpeedAlertVibrationEnabled(false)
+        store.setSpeedAlertFlashEnabled(false)
+        store.setSpeedAlertTiming(com.smap.core.database.datastore.SpeedAlertTiming.OVERSPEED_REPEAT, 10)
         store.setActiveTripSnapshot("{\"id\":\"trip-9\"}")
 
         val updated = store.preferencesFlow.first()
         assertEquals(AppThemeMode.DARK, updated.themeMode)
         assertTrue(updated.aiSpeedSignCameraEnabled)
+        assertFalse(updated.speedAlertVoiceEnabled)
+        assertFalse(updated.speedAlerts.vibrationEnabled)
+        assertFalse(updated.speedAlerts.flashEnabled)
+        assertEquals(10, updated.speedAlerts.repeatSeconds)
         assertEquals("{\"id\":\"trip-9\"}", updated.activeTripSnapshotJson)
     }
 }

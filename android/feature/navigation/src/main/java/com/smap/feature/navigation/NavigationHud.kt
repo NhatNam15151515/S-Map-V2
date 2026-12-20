@@ -2,6 +2,7 @@
 
 package com.smap.feature.navigation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,43 +15,70 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
+import dev.chrisbanes.haze.HazeState
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-fun BoxScope.NavigationHud(state: NavigationState, actions: NavigationHudActions = NavigationHudActions()) {
-    if (state.status == NavigationStatus.IDLE || state.status == NavigationStatus.ARRIVED) return
-    if (state.activeRoute == null) return
-    NavigationTurnVoiceEffect(state, actions.speakTurnInstruction)
-    SpeedAlertHapticEffect(state)
-    TurnBanner(
-        state,
-        Modifier.align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
-    )
-    BottomEtaPill(
-        state,
-        actions.onStop,
-        actions.onRecenter,
-        Modifier.align(Alignment.BottomCenter).padding(bottom = SMapTheme.spacing.md)
-    )
-    NavigationSpeedometer(
-        state = state,
-        uiState = actions.speedometerState,
-        onLimitSelected = actions.onSpeedLimitSelected,
-        modifier = Modifier.align(Alignment.CenterEnd).padding(end = SMapTheme.spacing.md)
-    )
+fun BoxScope.NavigationHud(
+    state: NavigationState,
+    actions: NavigationHudActions = NavigationHudActions(),
+    freeDrive: NavigationState? = null,
+    hazeState: HazeState? = null
+) {
+    val guiding = state.activeRoute != null &&
+        (state.status == NavigationStatus.NAVIGATING || state.status == NavigationStatus.REROUTING)
+    if (guiding) {
+        NavigationTurnVoiceEffect(state, actions.speakTurnInstruction)
+        Column(
+            Modifier.align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+        ) {
+            TurnBanner(state, Modifier.fillMaxWidth(), hazeState)
+            if (state.matchedHazards.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+                    state.matchedHazards.take(MAX_VISIBLE_HAZARDS).forEach { matched ->
+                        HazardBadge(matched.hazard.type, matched.aheadMeters, hazeState)
+                    }
+                }
+            }
+        }
+        BottomEtaPill(
+            state,
+            actions.onStop,
+            actions.onRecenter,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = SMapTheme.spacing.md),
+            hazeState
+        )
+    }
+    val speedometerPlacement = rememberSaveableStateHolder()
+    val speedState = (if (guiding) state else freeDrive) ?: return
+    if (actions.speedAlertsEnabled) {
+        SpeedAlertEffect(speedBand(speedState), actions.speedAlerts, actions.speakOverspeed)
+    }
+    speedometerPlacement.SaveableStateProvider("navigation-speedometer") {
+        NavigationSpeedometer(
+            state = speedState,
+            uiState = actions.speedometerState,
+            onLimitSelected = actions.onSpeedLimitSelected,
+            hazeState = hazeState
+        )
+    }
 }
 
 data class NavigationHudActions(
@@ -58,12 +86,15 @@ data class NavigationHudActions(
     val onRecenter: () -> Unit = {},
     val speedometerState: SpeedometerUiState = SpeedometerUiState(),
     val onSpeedLimitSelected: (Int, GeoPoint, Double) -> Unit = { _, _, _ -> },
-    val speakTurnInstruction: (String) -> Unit = {}
+    val speakTurnInstruction: (String) -> Unit = {},
+    val speakOverspeed: (String) -> Unit = {},
+    val speedAlertsEnabled: Boolean = true,
+    val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences()
 )
 
 @Composable
-private fun TurnBanner(state: NavigationState, modifier: Modifier) {
-    LiquidGlassPill(modifier) {
+private fun TurnBanner(state: NavigationState, modifier: Modifier, hazeState: HazeState?) {
+    LiquidGlassPill(modifier, hazeState = hazeState) {
         ManeuverIcon(state.currentManeuver)
         Column(Modifier.weight(1f).padding(start = SMapTheme.spacing.sm)) {
             Text(
@@ -105,9 +136,10 @@ private fun BottomEtaPill(
     state: NavigationState,
     onStop: () -> Unit,
     onRecenter: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
-    LiquidGlassPill(modifier) {
+    LiquidGlassPill(modifier, hazeState = hazeState) {
         EtaSummary(state)
         RecenterButton(onRecenter)
         StopButton(onStop)
@@ -185,3 +217,5 @@ private fun arrivalTime(seconds: Double): String {
 private const val METERS_PER_KILOMETER = 1_000.0
 private const val SECONDS_PER_MINUTE = 60.0
 private const val MINUTES_PER_HOUR = 60
+
+private const val MAX_VISIBLE_HAZARDS = 2

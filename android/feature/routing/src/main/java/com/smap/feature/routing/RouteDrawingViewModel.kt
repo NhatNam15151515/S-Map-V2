@@ -6,9 +6,12 @@ import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.MultiProvinceRoutingManager
+import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 import com.smap.core.location.LiveNavigationRunner
+import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
@@ -19,10 +22,16 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +78,8 @@ class RouteDrawingViewModel @Inject constructor(
     val saved = storage.routes
     private var job: Job? = null
     private var calculated: CalculatedRoute? = null
+    private var routeProfile = VehicleProfile.MOTORCYCLE
+    private var navigationMarkers: List<GeoPoint> = emptyList()
 
     var speedAlertsEnabled = true
     var simulatedLocation = false
@@ -84,6 +95,7 @@ class RouteDrawingViewModel @Inject constructor(
                         NavigationStatus.ARRIVED -> current.copy(
                             navigation = session,
                             navigating = false,
+                            line = emptyList(),
                             position = null,
                             bearing = null,
                             message = R.string.route_arrived
@@ -92,7 +104,10 @@ class RouteDrawingViewModel @Inject constructor(
                             navigation = session,
                             position = session.snappedPosition,
                             bearing = session.cameraBearingDeg,
-                            line = session.activeRoute?.polyline ?: current.line
+                            line = session.remainingPolyline ?: current.line,
+                            markers = navigationMarkers.filterIndexed { index, _ ->
+                                index !in session.skippedWaypointIndices
+                            }
                         )
                     }
                 }
@@ -132,6 +147,7 @@ class RouteDrawingViewModel @Inject constructor(
         if (state.value.navigating || state.value.busy) return
         job?.cancel()
         calculated = null
+        routeProfile = profile
         state.value = DrawingState(
             active = true,
             points = points,
@@ -185,6 +201,7 @@ class RouteDrawingViewModel @Inject constructor(
         if (route != null) {
             if (state.value.navigating) return
             calculated = route
+            routeProfile = VehicleProfile.MOTORCYCLE
             state.update {
                 it.copy(
                     active = false,
@@ -205,11 +222,15 @@ class RouteDrawingViewModel @Inject constructor(
                 it.copy(message = R.string.route_permission)
             }
             else -> {
+                navigationMarkers = state.value.markers
                 runner.start(
                     routeToStart,
                     viewModelScope,
                     useDevSimulator = simulatedLocation,
                     speedAlertsEnabled = speedAlertsEnabled,
+                    waypoints = navigationMarkers,
+                    profile = routeProfile,
+                    handleOverspeedInHud = true,
                     originName = routeToStart.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
                     destinationName = routeToStart.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
                 )
@@ -224,6 +245,45 @@ class RouteDrawingViewModel @Inject constructor(
             }
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeFreeDrive(province: String?) = runner.locationTicks
+        .map { tick -> freeDriveState(tick, province) }
+        .transformLatest<NavigationState?, NavigationState?> { fix ->
+            emit(fix)
+            delay(NavigationConfig.FREE_DRIVE_FIX_TIMEOUT_MS)
+            emit(null)
+        }
+        .catch { error ->
+            if (error !is SecurityException) throw error
+            emit(null)
+        }
+        .combine(runner.observeLocalSpeedLimits()) { fix, localLimits ->
+            val state = fix ?: return@combine null
+            val point = state.snappedPosition ?: return@combine state
+            val userLimit = SpeedLimitContributionMatcher.resolveBestMatch(
+                userPosition = point,
+                userHeadingDeg = state.cameraBearingDeg,
+                candidates = localLimits
+            )?.speedLimitKmh
+            state.copy(activeSpeedLimitKmh = userLimit ?: state.originalSpeedLimitKmh)
+        }
+
+    private suspend fun freeDriveState(tick: GpsTick, province: String?): NavigationState? {
+        if (tick.speedKmh < NavigationConfig.FREE_DRIVE_MIN_SPEED_KMH) return null
+        val road = withContext(Dispatchers.IO) { manager.snapToRoad(tick.point, province) }
+            ?.takeIf { it.distanceMeters <= NavigationConfig.MAX_ACCEPTABLE_ACCURACY_METERS }
+        return NavigationState(
+            currentSpeedKmh = tick.speedKmh,
+            snappedPosition = road?.snappedPoint ?: tick.point,
+            cameraBearingDeg = tick.bearingDeg,
+            originalSpeedLimitKmh = road?.speedLimitForHeading(tick.bearingDeg)
+        )
+    }
+
+    fun dismissWaypointSkip() = runner.sessionController.dismissWaypointSkip()
+
+    fun confirmWaypointSkip(indices: Set<Int>) = runner.sessionController.requestWaypointSkip(indices)
 
     override fun onCleared() {
         if (state.value.navigating) runner.stop()

@@ -35,6 +35,7 @@ import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
+import dev.chrisbanes.haze.HazeState
 
 enum class PoiContributionAction {
     CREATE,
@@ -84,7 +85,8 @@ fun PoiContributionSheet(
     onDismiss: () -> Unit,
     onSubmit: (PoiContributionDraft) -> Unit,
     isSaving: Boolean = false,
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    hazeState: HazeState? = null
 ) {
     var name by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.name) }
     var category by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.category) }
@@ -100,7 +102,7 @@ fun PoiContributionSheet(
     var nameError by rememberSaveable { mutableStateOf(false) }
     var coordinateError by rememberSaveable { mutableStateOf(false) }
 
-    LiquidGlassBottomSheet(onDismissRequest = onDismiss) {
+    LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

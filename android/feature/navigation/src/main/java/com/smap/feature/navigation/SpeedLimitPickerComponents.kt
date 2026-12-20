@@ -5,6 +5,7 @@ package com.smap.feature.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -46,8 +47,22 @@ internal fun SpeedLimitSaveStatus(state: SpeedometerUiState) {
 }
 
 @Composable
-internal fun SpeedLimitOptions(enabled: Boolean, onLimitSelected: (Int) -> Unit) {
-    NavigationSpeedometerViewModel.SUPPORTED_SPEED_LIMITS.chunked(OPTIONS_PER_ROW).forEach { row ->
+internal fun SpeedLimitOptions(
+    enabled: Boolean,
+    originalLimit: Int?,
+    onLimitSelected: (Int) -> Unit
+) {
+    originalLimit?.let { limit ->
+        OutlinedButton(
+            onClick = { onLimitSelected(limit) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().padding(top = SMapTheme.spacing.sm)
+        ) {
+            Text(stringResource(R.string.navigation_speed_original, limit))
+        }
+    }
+    val adjustableLimits = NavigationSpeedometerViewModel.SUPPORTED_SPEED_LIMITS.filterNot { it == originalLimit }
+    adjustableLimits.chunked(OPTIONS_PER_ROW).forEach { row ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -41,7 +41,7 @@ internal fun ConfiguredApp(activity: Activity) {
         LocalContext provides localized
     ) {
         SMapTheme(darkTheme = dark, mapOverlay = true) {
-            SMapNavigation(activity, model, prefs.speedAlertVoiceEnabled)
+            SMapNavigation(activity, model, prefs.speedAlerts)
         }
     }
 }

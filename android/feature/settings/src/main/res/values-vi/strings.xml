@@ -17,4 +17,12 @@
     <string name="system_theme">Hệ thống</string>
     <string name="province_boundary_attribution">Ranh giới tinh giản: Tổng cục Thống kê Việt Nam, OCHA / HDX · CC BY 3.0 IGO</string>
     <string name="province_manifest_retry">Thử tải lại danh sách</string>
+    <string name="speed_alert_settings">Cảnh báo tốc độ và biển báo</string>
+    <string name="speed_alert_vibration">Rung khi vượt tốc độ</string>
+    <string name="speed_alert_flash">Nháy viền màn hình</string>
+    <string name="speed_alert_near_wait">Thời gian sát giới hạn trước khi nháy</string>
+    <string name="speed_alert_initial_warning">Thời lượng cảnh báo lúc mới vượt tốc độ</string>
+    <string name="speed_alert_overspeed_repeat">Khoảng lặp nháy khi tiếp tục vượt tốc độ</string>
+    <string name="speed_alert_minutes">%1$d phút</string>
+    <string name="speed_alert_seconds">%1$d giây</string>
 </resources>
