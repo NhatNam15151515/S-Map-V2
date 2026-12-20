@@ -3,6 +3,7 @@
 package com.smap.android
 
 import android.app.Activity
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +81,9 @@ private data class BottomTab(
 )
 
 private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.ACTIVITY, AppRoute.SETTINGS)
+
+private const val BACKGROUND_LOGO_LIGHT_ALPHA = 0.12f
+private const val BACKGROUND_LOGO_DARK_ALPHA = 0.06f
 
 @Composable
 @Suppress("LongMethod")
@@ -198,8 +206,10 @@ private fun SMapScaffold(
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
+    val backgroundLogoAlpha =
+        if (SMapTheme.isDarkTheme) BACKGROUND_LOGO_DARK_ALPHA else BACKGROUND_LOGO_LIGHT_ALPHA
     Scaffold(
-        containerColor = SMapTheme.colors.surface,
+        containerColor = Color.Transparent,
         bottomBar = {
             if (currentRoute in bottomBarRoutes &&
                 !(currentRoute == AppRoute.HOME && showingMapResults)
@@ -224,6 +234,14 @@ private fun SMapScaffold(
             Modifier.hazeSource(haze)
         }
         Box(Modifier.fillMaxSize().then(sourceModifier)) {
+            Image(
+                painter = painterResource(R.drawable.smap_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = backgroundLogoAlpha
+                }
+            )
             content(
                 homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()),
                 contentPadding,

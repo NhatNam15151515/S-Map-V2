@@ -68,7 +68,11 @@ fun LiquidGlassSelectionSurface(
             colors.rimLowlight.copy(alpha = glass.specularBottomRightAlpha)
         )
     )
-    val selectionFill = lerp(colors.glassSurface, colors.content, glass.selectionLightenFraction)
+    val selectionFill = if (SMapTheme.isDarkTheme) {
+        lerp(colors.glassSurface, colors.content, glass.selectionLightenFraction)
+    } else {
+        colors.glassTint
+    }
 
     Box(modifier = modifier.clip(shape)) {
         if (selected) {
@@ -110,6 +114,7 @@ fun LiquidGlassSurface(
         LiquidGlassTone.Surface, LiquidGlassTone.Sheet -> colors.glassSurface
         LiquidGlassTone.MapOverlay -> colors.glassFallback
     }
+    val tintColor = if (SMapTheme.isDarkTheme || tone == LiquidGlassTone.Sheet) fill else colors.glassTint
     val rim = Brush.linearGradient(
         colors = listOf(
             colors.rimHighlight.copy(alpha = glass.specularTopLeftAlpha),
@@ -119,11 +124,11 @@ fun LiquidGlassSurface(
     val hazeModifier = if (blurEnabled) {
         Modifier.hazeEffect(state = hazeState) {
             backgroundColor = fill
-            tints = listOf(dev.chrisbanes.haze.HazeTint(fill.copy(alpha = tint)))
+            tints = listOf(dev.chrisbanes.haze.HazeTint(tintColor.copy(alpha = tint)))
             blurRadius = glass.blurRadius
         }
     } else {
-        Modifier.background(fill.copy(alpha = tint), shape)
+        Modifier.background(tintColor.copy(alpha = tint), shape)
     }
 
     val sheen = Brush.verticalGradient(
