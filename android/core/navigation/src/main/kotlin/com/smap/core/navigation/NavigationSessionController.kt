@@ -189,8 +189,11 @@ class NavigationSessionController(
         if (reached) pendingWaypointIndices = pendingWaypointIndices.drop(1)
         val progress = if (reached) current.copy(waypointSkipProposal = null) else current
         if (shouldReroute) {
-            return if (routeWaypoints.size >= 2) rerouteViaWaypoints(tick, progress)
-            else performUnifiedIncrementalReroute(tick, progress, route)
+            return if (routeWaypoints.size >= 2) {
+                rerouteViaWaypoints(tick, progress)
+            } else {
+                performUnifiedIncrementalReroute(tick, progress, route)
+            }
         }
         return buildProgressedState(tick, progress, route, projection, routeBearing, speedAlertsEnabled)
     }
@@ -258,7 +261,8 @@ class NavigationSessionController(
         )
         val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters, turn.currentStreetName)
         val arrived = pendingWaypointIndices.isEmpty() &&
-            remainingMeters <= ARRIVAL_THRESHOLD_METERS && projection.crossTrackMeters <= ARRIVAL_THRESHOLD_METERS
+            remainingMeters <= ARRIVAL_THRESHOLD_METERS &&
+            projection.crossTrackMeters <= ARRIVAL_THRESHOLD_METERS
         val status = if (arrived) NavigationStatus.ARRIVED else NavigationStatus.NAVIGATING
         val next = current.copy(
             status = status,
@@ -359,9 +363,13 @@ class NavigationSessionController(
         if (version != sessionVersion) return _state.value
         if (replacement != null) pendingWaypointIndices = kept
         offRouteDetector.reset()
-        val progress = if (replacement == null) current else current.copy(
-            skippedWaypointIndices = current.skippedWaypointIndices + skipped
-        )
+        val progress = if (replacement == null) {
+            current
+        } else {
+            current.copy(
+                skippedWaypointIndices = current.skippedWaypointIndices + skipped
+            )
+        }
         return publishReplacement(progress, replacement, null)
     }
 

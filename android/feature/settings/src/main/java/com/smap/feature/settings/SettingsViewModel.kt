@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.AppThemeMode
-import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.database.datastore.SpeedAlertTiming
+import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

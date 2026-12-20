@@ -23,8 +23,8 @@ import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.navigation.NavigationState
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class SpeedBand { UNKNOWN, BELOW, NEAR, OVER }

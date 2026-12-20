@@ -49,8 +49,7 @@ class LiveNavigationRunner(
 
     val locationTicks get() = locationSource.ticks
 
-    fun observeLocalSpeedLimits() =
-        safetyDataProvider?.observeLocalSpeedLimitContributions() ?: flowOf(emptyList())
+    fun observeLocalSpeedLimits() = safetyDataProvider?.observeLocalSpeedLimitContributions() ?: flowOf(emptyList())
 
     private val _lastCompletedTripId = MutableStateFlow<String?>(null)
     val lastCompletedTripId: StateFlow<String?> = _lastCompletedTripId.asStateFlow()

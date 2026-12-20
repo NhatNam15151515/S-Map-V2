@@ -49,8 +49,7 @@ enum class SpeedAlertTiming(val defaultValue: Int, val options: List<Int>, key: 
 
     internal val preferenceKey = intPreferencesKey(key)
 
-    internal fun read(prefs: Preferences): Int =
-        prefs[preferenceKey]?.takeIf { it in options } ?: defaultValue
+    internal fun read(prefs: Preferences): Int = prefs[preferenceKey]?.takeIf { it in options } ?: defaultValue
 }
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
