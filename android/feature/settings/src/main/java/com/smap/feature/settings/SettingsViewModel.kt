@@ -39,6 +39,7 @@ internal fun isConfiguredApiUrl(url: String): Boolean = url.isNotBlank() &&
     !url.contains("example.invalid", ignoreCase = true)
 
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val store: UserPreferencesDataStore,
     private val auth: AuthSyncManager,
@@ -107,5 +108,13 @@ class SettingsViewModel @Inject constructor(
 
     fun camera(value: Boolean) {
         viewModelScope.launch { store.setAiSpeedSignCameraEnabled(value) }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch { store.setOnboardingCompleted(true) }
+    }
+
+    fun cacheMapState(state: com.smap.core.database.datastore.CachedMapState) {
+        viewModelScope.launch { store.setCachedMapState(state) }
     }
 }

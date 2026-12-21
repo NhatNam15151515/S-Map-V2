@@ -44,10 +44,18 @@ fun MapRoute(
     viewportPois: List<PoiItem> = emptyList(),
     fitSearchResults: Boolean = false,
     initialCenter: GeoPoint? = null,
+    destinationPin: GeoPoint? = null,
+    initialCachedCamera: SavedCameraState? = null,
+    initialDarkMap: Boolean? = null,
+    onCameraPersisted: (SavedCameraState) -> Unit = {},
+    onDarkMapPersisted: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
     hazeState: HazeState? = null
 ) {
+    LaunchedEffect(initialCachedCamera, initialDarkMap) {
+        viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
+    }
     val locationState by viewModel.uiState.collectAsState()
     LocationUpdates(viewModel, navigating, simulated)
     MapLibreScreen(
@@ -60,6 +68,9 @@ fun MapRoute(
             fitSearchResults = fitSearchResults,
             focus = focus,
             initialCenter = initialCenter,
+            destinationPin = destinationPin,
+            savedCamera = locationState.savedCamera ?: initialCachedCamera,
+            initialDarkMap = locationState.isDarkMapOverride ?: initialDarkMap,
             sketch = sketch,
             line = line,
             routeLines = routeLines,
@@ -76,6 +87,14 @@ fun MapRoute(
         centerRequest = centerRequest,
         onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
+        onCameraSaved = { camera ->
+            viewModel.saveCamera(camera)
+            onCameraPersisted(camera)
+        },
+        onDarkMapChanged = { isDark ->
+            viewModel.saveDarkMap(isDark)
+            onDarkMapPersisted(isDark)
+        },
         modifier = modifier,
         hazeState = hazeState
     )

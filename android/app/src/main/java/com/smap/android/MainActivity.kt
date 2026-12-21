@@ -54,6 +54,7 @@ import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
+import com.smap.feature.map.SavedCameraState
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
 import com.smap.feature.routing.RouteDrawingViewModel
@@ -191,6 +192,11 @@ internal fun MapTabScreen(
             },
             focus = placeState.selected?.point ?: drawing.focus,
             initialCenter = home.tiles?.initialFocus(location.location),
+            destinationPin = if (routePreview.visible) routePreview.destination else drawing.markers.lastOrNull(),
+            initialCachedCamera = home.initialCachedCamera,
+            initialDarkMap = home.initialDarkMap,
+            onCameraPersisted = home.onCameraPersisted,
+            onDarkMapPersisted = home.onDarkMapPersisted,
             sketch = drawing.markers,
             navigationPosition = simulatedPosition ?: drawing.position,
             simulated = simulatedPosition != null,
@@ -345,7 +351,11 @@ internal data class HomeMapUi(
     val requestMap: () -> Unit,
     val speedAlerts: SpeedAlertPreferences,
     val restoreSearchResults: () -> Unit,
-    val onMapResultSelected: () -> Unit
+    val onMapResultSelected: () -> Unit,
+    val initialCachedCamera: SavedCameraState? = null,
+    val initialDarkMap: Boolean? = null,
+    val onCameraPersisted: (SavedCameraState) -> Unit = {},
+    val onDarkMapPersisted: (Boolean) -> Unit = {}
 ) {
     fun interaction(origin: GeoPoint?) = MapPoiInteraction(origin, tiles?.province, tiles != null, requestMap)
 
@@ -411,6 +421,10 @@ internal data class InstalledTiles(val province: String, val uri: String, val co
     }
 }
 
+private data class InstalledTilesCacheKey(val path: String, val lastModified: Long)
+
+private val installedTilesCache = mutableMapOf<InstalledTilesCacheKey, InstalledTiles>()
+
 private fun findInstalledTiles(context: android.content.Context, preferred: String? = null): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
     return layout.listInstalledProvinceCodes()
@@ -418,7 +432,10 @@ private fun findInstalledTiles(context: android.content.Context, preferred: Stri
         .maxWithOrNull(compareBy<String> { it == preferred }.thenBy { layout.tilesFile(it).lastModified() })
         ?.let {
             val file = layout.tilesFile(it)
-            InstalledTiles(it, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
+            val key = InstalledTilesCacheKey(file.absolutePath, file.lastModified())
+            installedTilesCache.getOrPut(key) {
+                InstalledTiles(it, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
+            }
         }
 }
 

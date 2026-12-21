@@ -235,11 +235,14 @@ class RouteDrawingViewModel @Inject constructor(
                     originName = routeToStart.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty(),
                     destinationName = routeToStart.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
                 )
+                val startedSession = runner.state.value
                 state.update {
                     it.copy(
+                        navigation = startedSession,
                         navigating = true,
                         panel = RoutePanel.MAP,
-                        position = runner.state.value.snappedPosition,
+                        position = startedSession.snappedPosition,
+                        bearing = startedSession.cameraBearingDeg,
                         message = null
                     )
                 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,13 +19,25 @@ enum class AppThemeMode {
     DARK
 }
 
+data class CachedMapState(
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val zoom: Double? = null,
+    val bearing: Double? = null,
+    val isDarkMap: Boolean? = null,
+    val activeProvinceCode: String? = null
+) {
+    val hasCamera: Boolean get() = lat != null && lon != null && zoom != null
+}
+
 data class UserPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val locale: String = DEFAULT_LOCALE,
     val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences(),
     val aiSpeedSignCameraEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
-    val activeTripSnapshotJson: String? = null
+    val activeTripSnapshotJson: String? = null,
+    val cachedMapState: CachedMapState = CachedMapState()
 ) {
     val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
 
@@ -95,7 +108,15 @@ class UserPreferencesDataStore(
             ),
             aiSpeedSignCameraEnabled = prefs[KEY_AI_SPEED_SIGN_CAMERA] ?: false,
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
-            activeTripSnapshotJson = prefs[KEY_ACTIVE_TRIP_SNAPSHOT]
+            activeTripSnapshotJson = prefs[KEY_ACTIVE_TRIP_SNAPSHOT],
+            cachedMapState = CachedMapState(
+                lat = prefs[KEY_LAST_MAP_LAT],
+                lon = prefs[KEY_LAST_MAP_LON],
+                zoom = prefs[KEY_LAST_MAP_ZOOM],
+                bearing = prefs[KEY_LAST_MAP_BEARING],
+                isDarkMap = prefs[KEY_LAST_MAP_DARK],
+                activeProvinceCode = prefs[KEY_LAST_PROVINCE_CODE]
+            )
         )
     }
 
@@ -142,6 +163,17 @@ class UserPreferencesDataStore(
         }
     }
 
+    suspend fun setCachedMapState(state: CachedMapState) {
+        dataStore.edit { prefs ->
+            state.lat?.let { prefs[KEY_LAST_MAP_LAT] = it }
+            state.lon?.let { prefs[KEY_LAST_MAP_LON] = it }
+            state.zoom?.let { prefs[KEY_LAST_MAP_ZOOM] = it }
+            state.bearing?.let { prefs[KEY_LAST_MAP_BEARING] = it }
+            state.isDarkMap?.let { prefs[KEY_LAST_MAP_DARK] = it }
+            state.activeProvinceCode?.let { prefs[KEY_LAST_PROVINCE_CODE] = it }
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_LOCALE = stringPreferencesKey("locale")
@@ -151,5 +183,11 @@ class UserPreferencesDataStore(
         val KEY_AI_SPEED_SIGN_CAMERA = booleanPreferencesKey("ai_speed_sign_camera_enabled")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val KEY_ACTIVE_TRIP_SNAPSHOT = stringPreferencesKey("active_trip_snapshot")
+        val KEY_LAST_MAP_LAT = doublePreferencesKey("last_map_lat")
+        val KEY_LAST_MAP_LON = doublePreferencesKey("last_map_lon")
+        val KEY_LAST_MAP_ZOOM = doublePreferencesKey("last_map_zoom")
+        val KEY_LAST_MAP_BEARING = doublePreferencesKey("last_map_bearing")
+        val KEY_LAST_MAP_DARK = booleanPreferencesKey("last_map_style_dark")
+        val KEY_LAST_PROVINCE_CODE = stringPreferencesKey("last_province_code")
     }
 }

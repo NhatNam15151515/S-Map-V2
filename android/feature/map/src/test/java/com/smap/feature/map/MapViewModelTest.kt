@@ -22,6 +22,22 @@ class MapViewModelTest {
         assertEquals(CLOSE_UP, followZoom(CLOSE_UP), 0.0)
     }
 
+    @Test
+    fun browseZoomPreservesExistingCityZoomAndDefaultsWhenTooFarOut() {
+        assertEquals(CITY_ZOOM, browseZoom(CITY_ZOOM), 0.0)
+        assertEquals(HOME_DEFAULT, browseZoom(COUNTRY), 0.0)
+    }
+
+    @Test
+    fun saveCameraUpdatesInMemoryCacheImmediately() {
+        val viewModel = MapViewModel(FakeLocationSource())
+        val cached = SavedCameraState(GeoPoint(TEST_LATITUDE, TEST_LONGITUDE), zoom = CITY_ZOOM, bearing = 12.0)
+
+        viewModel.saveCamera(cached)
+
+        assertEquals(cached, viewModel.uiState.value.savedCamera)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `location updates populate map location and heading`() = runTest {
@@ -63,6 +79,8 @@ class MapViewModelTest {
 
     private companion object {
         const val COUNTRY = 5.6
+        const val CITY_ZOOM = 12.5
+        const val HOME_DEFAULT = 14.0
         const val STREET = 16.0
         const val CLOSE_UP = 18.0
         const val TEST_LATITUDE = 10.0
