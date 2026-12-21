@@ -2,11 +2,15 @@ package com.smap.android
 
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
@@ -19,12 +23,48 @@ import com.smap.feature.navigation.NavigationHudActions
 import com.smap.feature.navigation.R as NavigationR
 import com.smap.feature.navigation.SpeedometerUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class NavigationHudTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun etaPillCanBeDraggedByItsInfoArea() {
+        val route = CalculatedRoute(
+            polyline = listOf(GeoPoint(10.0, 106.0), GeoPoint(10.1, 106.1)),
+            steps = listOf(RouteStep("Le Loi", 500.0, 60.0, 0, 1)),
+            distanceMeters = 4_200.0,
+            durationSeconds = 1_800.0
+        )
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        NavigationHud(
+                            state = NavigationState(
+                                status = NavigationStatus.NAVIGATING,
+                                activeRoute = route,
+                                remainingDistanceMeters = 4_200.0,
+                                remainingDurationSeconds = 1_800.0
+                            ),
+                            actions = NavigationHudActions(speedAlertsEnabled = false)
+                        )
+                    }
+                }
+            }
+        }
+
+        val eta = compose.onNodeWithText(activity.getString(NavigationR.string.navigation_eta, "30 min"))
+        val topBeforeDrag = eta.fetchSemanticsNode().boundsInRoot.top
+        eta.performTouchInput { swipeUp() }
+        val topAfterDrag = eta.fetchSemanticsNode().boundsInRoot.top
+
+        assertTrue(topAfterDrag < topBeforeDrag)
+    }
 
     @Test
     fun showsTurnEtaAndDispatchesNavigationActions() {
