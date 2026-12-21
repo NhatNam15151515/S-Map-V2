@@ -295,7 +295,7 @@ private fun NavHostController.selectTab(route: String) {
 }
 
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 private fun SMapNavHost(
     navController: NavHostController,
     places: PoiContributionViewModel,
