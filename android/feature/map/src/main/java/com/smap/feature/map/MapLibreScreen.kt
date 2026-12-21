@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -202,9 +203,9 @@ fun MapLibreScreen(
         }
     }
 
-    LaunchedEffect(mapView, pmtilesUri, isDarkMap, colors) {
+    LaunchedEffect(mapView, pmtilesUri, isDarkMap, colors, uiState.replay) {
         val currentMapView = mapView ?: return@LaunchedEffect
-        if (pmtilesUri == null) {
+        if (pmtilesUri == null && !uiState.replay) {
             styleReady = false
             return@LaunchedEffect
         }
@@ -251,8 +252,12 @@ fun MapLibreScreen(
             }
             map = readyMap
             styleReady = false
-            val styleJson = OfflineMapStyle.load(context, pmtilesUri, colors, isDarkMap)
-            readyMap.setStyle(Style.Builder().fromJson(styleJson)) {
+            val styleBuilder = if (pmtilesUri != null) {
+                Style.Builder().fromJson(OfflineMapStyle.load(context, pmtilesUri, colors, isDarkMap))
+            } else {
+                Style.Builder().fromUri(if (isDarkMap) OPENFREEMAP_DARK_STYLE_URL else OPENFREEMAP_LIGHT_STYLE_URL)
+            }
+            readyMap.setStyle(styleBuilder) {
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
                 styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
@@ -309,11 +314,11 @@ fun MapLibreScreen(
         if (styleReady && uiState.replay) {
             val points = uiState.line.map { LatLng(it.lat, it.lon) }.distinct()
             if (points.size > 1) {
-                val bounds = org.maplibre.android.geometry.LatLngBounds.Builder().includes(points).build()
-                map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, with(density) { spacing.md.roundToPx() }))
+                val bounds = LatLngBounds.Builder().includes(points).build()
+                map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, with(density) { spacing.xl.roundToPx() }))
             } else {
                 points.firstOrNull()?.let {
-                    map?.moveCamera(CameraUpdateFactory.newLatLngZoom(it, MapCameraDefaults.NAVIGATION_ZOOM))
+                    map?.moveCamera(CameraUpdateFactory.newLatLngZoom(it, NavigationConfig.NAVIGATION_ZOOM))
                 }
             }
         }
@@ -368,7 +373,11 @@ fun MapLibreScreen(
     val captureBackdrop = hazeState != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     DisposableEffect(lifecycleOwner, captureBackdrop) {
         val options = MapLibreMapOptions.createFromAttributes(context).textureMode(captureBackdrop)
-        val nativeMapView = MapView(context, options).apply { onCreate(Bundle()) }
+        val nativeMapView = if (uiState.replay) {
+            NestedScrollMapView(context, options)
+        } else {
+            MapView(context, options)
+        }.apply { onCreate(Bundle()) }
         mapView = nativeMapView
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -413,7 +422,7 @@ fun MapLibreScreen(
             }
     ) {
         val nativeView = mapView
-        if (pmtilesUri != null && nativeView != null) {
+        if ((pmtilesUri != null || uiState.replay) && nativeView != null) {
             AndroidView(
                 factory = { nativeView },
                 modifier = Modifier.fillMaxSize().then(
@@ -423,7 +432,9 @@ fun MapLibreScreen(
             )
         }
 
-        if (styleReady && (drawing || uiState.replay)) {
+        val showSketchMarkers = (drawing || uiState.replay) && uiState.sketch.isNotEmpty()
+        val showDestinationPin = uiState.isNavigating || uiState.routePreviewActive || uiState.replay
+        if (styleReady && showSketchMarkers) {
             val drawFrame = { cameraFrame }
             uiState.sketch.forEachIndexed { index, point ->
                 Box(
@@ -440,7 +451,7 @@ fun MapLibreScreen(
             }
         } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
             ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }
-        } else if (styleReady && (uiState.isNavigating || uiState.routePreviewActive)) {
+        } else if (styleReady && showDestinationPin) {
             val destination = uiState.destinationPin ?: uiState.sketch.lastOrNull()
             if (destination != null) {
                 DestinationPin(map, destination) { cameraFrame }
@@ -722,6 +733,24 @@ internal object OfflineMapStyle {
 
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MIN_ROUTE_LINE_POINTS = 2
+private const val OPENFREEMAP_LIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+private const val OPENFREEMAP_DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+
+private class NestedScrollMapView(
+    context: Context,
+    options: MapLibreMapOptions
+) : MapView(context, options) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_POINTER_DOWN,
+            MotionEvent.ACTION_MOVE -> parent?.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+}
 
 @Preview(name = "Map overlay light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
 @Composable

@@ -20,4 +20,8 @@
     <string name="unnamed">Đường chưa có tên</string>
     <string name="no_track">Chưa có vệt GPS</string>
     <string name="close">Đóng</string>
+    <string name="trip_time_range">Thời gian: %1$s – %2$s</string>
+    <string name="leg_time_range">Vào đường: %1$s – %2$s</string>
+    <string name="leg_entered_at">Vào lúc: %1$s</string>
+    <string name="leg_paused_minutes">Tạm dừng: %1$d phút</string>
 </resources>

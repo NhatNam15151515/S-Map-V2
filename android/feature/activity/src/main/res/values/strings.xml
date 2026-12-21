@@ -20,4 +20,8 @@
     <string name="unnamed">No street name</string>
     <string name="no_track">No recorded track</string>
     <string name="close">Close</string>
+    <string name="trip_time_range">Time: %1$s – %2$s</string>
+    <string name="leg_time_range">On street: %1$s – %2$s</string>
+    <string name="leg_entered_at">Entered: %1$s</string>
+    <string name="leg_paused_minutes">Paused: %1$d min</string>
 </resources>

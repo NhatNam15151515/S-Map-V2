@@ -22,6 +22,7 @@ class TripMetricsTracker(
     private var lastMetrics: TripMetrics = TripMetrics()
     private val recordedPoints = mutableListOf<GeoPoint>()
     private val recordedSteps = mutableListOf<RouteStep>()
+    private val dwellTracker = DwellPauseTracker()
 
     fun onLocation(
         tick: GpsTick,
@@ -31,13 +32,17 @@ class TripMetricsTracker(
         val start = startedAtMs ?: tick.timestampMs.also { startedAtMs = it }
         val prevTickMs = lastTickAtMs
         val prev = lastPoint
+        val dwell = dwellTracker.onTick(tick, prevTickMs)
+        if (dwell.pauseSeconds > 0.0) {
+            attributePause(dwell.pauseSeconds, dwell.pauseEndMs)
+        }
         if (prev != null) {
             val stepMeters = MapGeometryUtils.haversineMeters(prev, tick.point)
             val isStationaryDrift = tick.speedMps < NavigationConfig.STATIONARY_SPEED_MPS &&
                 stepMeters < NavigationConfig.STATIONARY_DRIFT_METERS
             if (!isStationaryDrift) {
                 distanceMeters += stepMeters
-                appendRecordedSegment(tick, prevTickMs, stepMeters, streetName)
+                appendRecordedSegment(tick, prevTickMs, stepMeters, streetName, dwell.gapWasPause)
                 lastPoint = tick.point
             }
         } else {
@@ -80,20 +85,55 @@ class TripMetricsTracker(
     fun lastTimestampMs(): Long? = lastTickAtMs
     fun currentMetrics(): TripMetrics = lastMetrics
     fun snapshotRecordedPoints(): List<GeoPoint> = recordedPoints.toList()
-    fun snapshotRecordedSteps(): List<RouteStep> = recordedSteps.toList()
+
+    fun snapshotRecordedSteps(): List<RouteStep> {
+        val lastMs = lastTickAtMs
+        val trailingPauseSec = dwellTracker.trailingPauseSeconds(lastMs)
+        if (trailingPauseSec > 0.0 && lastMs != null && recordedSteps.isNotEmpty()) {
+            val copy = recordedSteps.toMutableList()
+            val last = copy.last()
+            copy[copy.lastIndex] = last.copy(
+                endedAtMs = maxOf(last.endedAtMs, lastMs),
+                pausedDurationSeconds = last.pausedDurationSeconds + trailingPauseSec
+            )
+            return copy
+        }
+        return recordedSteps.toList()
+    }
+
+    private fun attributePause(pauseSeconds: Double, pauseEndMs: Long) {
+        if (recordedSteps.isNotEmpty()) {
+            val last = recordedSteps.last()
+            recordedSteps[recordedSteps.lastIndex] = last.copy(
+                endedAtMs = maxOf(last.endedAtMs, pauseEndMs),
+                pausedDurationSeconds = last.pausedDurationSeconds + pauseSeconds
+            )
+        } else {
+            dwellTracker.stashInitialPause(pauseSeconds)
+        }
+    }
 
     private fun appendRecordedSegment(
         tick: GpsTick,
         prevTickMs: Long?,
         stepMeters: Double,
-        streetName: String
+        streetName: String,
+        gapWasPause: Boolean
     ) {
-        val dtSec = if (prevTickMs != null) {
-            ((tick.timestampMs - prevTickMs) / MILLIS_PER_SECOND_DOUBLE).coerceAtLeast(0.0)
-        } else {
-            0.0
+        val dtSec = when {
+            gapWasPause && tick.speedMps > 0.0 -> stepMeters / tick.speedMps
+            gapWasPause -> 0.0
+            prevTickMs != null -> ((tick.timestampMs - prevTickMs) / MILLIS_PER_SECOND_DOUBLE).coerceAtLeast(0.0)
+            else -> 0.0
         }
         val startIdx = (recordedPoints.size - 1).coerceAtLeast(0)
+        val fallbackStartMs = prevTickMs ?: startedAtMs ?: tick.timestampMs
+        val segStartMs = if (gapWasPause) {
+            (tick.timestampMs - (dtSec * MILLIS_PER_SECOND_DOUBLE).toLong()).coerceAtLeast(fallbackStartMs)
+        } else {
+            fallbackStartMs
+        }
+        val segEndMs = tick.timestampMs.coerceAtLeast(segStartMs)
         recordedPoints.add(tick.point)
         recordedSteps.add(
             RouteStep(
@@ -101,7 +141,10 @@ class TripMetricsTracker(
                 distanceMeters = stepMeters,
                 durationSeconds = dtSec,
                 startIndex = startIdx,
-                endIndex = recordedPoints.lastIndex
+                endIndex = recordedPoints.lastIndex,
+                startedAtMs = segStartMs,
+                endedAtMs = segEndMs,
+                pausedDurationSeconds = dwellTracker.drainInitialPause()
             )
         )
     }
@@ -116,6 +159,7 @@ class TripMetricsTracker(
         lastMetrics = TripMetrics()
         recordedPoints.clear()
         recordedSteps.clear()
+        dwellTracker.reset()
     }
 
     companion object {
