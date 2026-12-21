@@ -95,7 +95,10 @@ data class MapUiState(
     val routeFitRequest: Int = 0,
     val drawing: Boolean = false,
     val sketch: List<GeoPoint> = emptyList(),
-    val replay: Boolean = false
+    val replay: Boolean = false,
+    val destinationPin: GeoPoint? = null,
+    val savedCamera: SavedCameraState? = null,
+    val initialDarkMap: Boolean? = null
 )
 
 @Composable
@@ -109,15 +112,17 @@ fun MapLibreScreen(
     onCenterPicked: (GeoPoint) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
+    onCameraSaved: (SavedCameraState) -> Unit = {},
+    onDarkMapChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null
 ) {
     val theme = SMapTheme.colors
     val dark = theme == ColorTokens.mapOverlayDark || theme == ColorTokens.dark
-    var isDarkMap by remember(dark) { mutableStateOf(dark) }
-    var isFollowingUser by remember { mutableStateOf(true) }
+    var isDarkMap by remember(dark, uiState.initialDarkMap) { mutableStateOf(uiState.initialDarkMap ?: dark) }
+    var isFollowingUser by remember { mutableStateOf(uiState.savedCamera?.isFollowingUser ?: true) }
     var manualPanSequence by remember { mutableIntStateOf(0) }
-    var cameraBearing by remember { mutableFloatStateOf(0f) }
+    var cameraBearing by remember { mutableFloatStateOf(uiState.savedCamera?.bearing?.toFloat() ?: 0f) }
     var isHeadingUp by remember { mutableStateOf(uiState.isNavigating) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -132,6 +137,7 @@ fun MapLibreScreen(
     val colors = if (isDarkMap) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
     var positioned by remember(mapView, pmtilesUri) { mutableStateOf(false) }
+    var cameraRestored by remember(mapView, pmtilesUri) { mutableStateOf(false) }
     val panThresholdPx = with(density) { spacing.md.toPx() }
     val routePalette = if (isDarkMap) ColorTokens.routeLineDark else ColorTokens.routeLineLight
     val routeLineTokens = SMapTheme.routeLines
@@ -147,12 +153,31 @@ fun MapLibreScreen(
     val drawing by rememberUpdatedState(uiState.drawing)
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
+    val latestOnCameraSaved by rememberUpdatedState(onCameraSaved)
+    val latestIsFollowing by rememberUpdatedState(isFollowingUser)
+    val latestCameraRestored by rememberUpdatedState(cameraRestored)
     var cameraFrame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(positioned, uiState.initialCenter) {
-        val center = uiState.initialCenter ?: return@LaunchedEffect
-        if (positioned && isFollowingUser && uiState.focus == null) {
-            val target = LatLng(center.lat, center.lon)
-            map?.moveCamera(CameraUpdateFactory.newLatLngZoom(target, MapCameraDefaults.NAVIGATION_ZOOM))
+    LaunchedEffect(positioned, uiState.initialCenter, uiState.savedCamera) {
+        if (!positioned || cameraRestored) return@LaunchedEffect
+        val saved = uiState.savedCamera
+        val currentMap = map ?: return@LaunchedEffect
+        val isFreeBrowse = !uiState.isNavigating && !uiState.routePreviewActive && !uiState.fitSearchResults
+        if (saved != null && isFreeBrowse) {
+            currentMap.moveCamera(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder()
+                        .target(LatLng(saved.target.lat, saved.target.lon))
+                        .zoom(saved.zoom)
+                        .bearing(saved.bearing)
+                        .tilt(saved.tilt)
+                        .build()
+                )
+            )
+            cameraRestored = true
+        } else if (uiState.initialCenter != null && isFollowingUser && uiState.focus == null) {
+            val target = LatLng(uiState.initialCenter.lat, uiState.initialCenter.lon)
+            currentMap.moveCamera(CameraUpdateFactory.newLatLngZoom(target, NavigationConfig.HOME_DEFAULT_ZOOM))
+            cameraRestored = true
         }
     }
 
@@ -169,8 +194,9 @@ fun MapLibreScreen(
         val point = uiState.focus ?: return@LaunchedEffect
         if (positioned) {
             isFollowingUser = false
+            cameraRestored = true
             map?.animateCamera(
-                CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), MapCameraDefaults.NAVIGATION_ZOOM),
+                CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), NavigationConfig.NAVIGATION_ZOOM),
                 motion.mapCameraMillis
             )
         }
@@ -190,8 +216,20 @@ fun MapLibreScreen(
                 }
                 readyMap.addOnCameraMoveStartedListener { onCenter(null) }
                 readyMap.addOnCameraIdleListener {
-                    val target = readyMap.cameraPosition.target
+                    val cam = readyMap.cameraPosition
+                    val target = cam.target
                     onCenter(target?.let { GeoPoint(it.latitude, it.longitude) })
+                    if (latestCameraRestored && target != null) {
+                        latestOnCameraSaved(
+                            SavedCameraState(
+                                target = GeoPoint(target.latitude, target.longitude),
+                                zoom = cam.zoom,
+                                bearing = cam.bearing,
+                                tilt = cam.tilt,
+                                isFollowingUser = latestIsFollowing
+                            )
+                        )
+                    }
                     val bounds = readyMap.projection.visibleRegion.latLngBounds
                     onViewportChanged(
                         GeoBounds(
@@ -306,11 +344,13 @@ fun MapLibreScreen(
     ) {
         val currentMap = map ?: return@LaunchedEffect
         val location = uiState.location ?: return@LaunchedEffect
+        if (!uiState.isNavigating && uiState.savedCamera != null) return@LaunchedEffect
         if (!uiState.isNavigating && uiState.initialCenter != null) return@LaunchedEffect
         if (!uiState.isNavigating && drawing) return@LaunchedEffect
         if (!uiState.isNavigating && (uiState.focus != null || uiState.fitSearchResults)) return@LaunchedEffect
         if (!uiState.isNavigating && uiState.routePreviewActive) return@LaunchedEffect
         if (positioned && isFollowingUser) {
+            cameraRestored = true
             MapCameraController(currentMap, motion.mapCameraMillis).recenter(
                 location,
                 uiState.headingDegrees,
@@ -400,6 +440,11 @@ fun MapLibreScreen(
             }
         } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
             ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }
+        } else if (styleReady && (uiState.isNavigating || uiState.routePreviewActive)) {
+            val destination = uiState.destinationPin ?: uiState.sketch.lastOrNull()
+            if (destination != null) {
+                DestinationPin(map, destination) { cameraFrame }
+            }
         }
 
         if (styleReady) {
@@ -462,7 +507,11 @@ fun MapLibreScreen(
                 enabled = styleReady
             )
             LiquidGlassIconButton(
-                onClick = { isDarkMap = !isDarkMap },
+                onClick = {
+                    val next = !isDarkMap
+                    isDarkMap = next
+                    onDarkMapChanged(next)
+                },
                 contentDescription = stringResource(R.string.map_toggle_style),
                 icon = Icons.Default.Layers,
                 hazeState = hazeState,
@@ -528,9 +577,35 @@ private fun ViewportPoiPins(
     }
 }
 
+@Composable
+private fun DestinationPin(
+    map: MapLibreMap?,
+    point: GeoPoint,
+    frame: () -> Int
+) {
+    val currentMap = map ?: return
+    val size = SMapTheme.spacing.xxl
+    Icon(
+        imageVector = Icons.Default.LocationOn,
+        contentDescription = stringResource(R.string.map_destination),
+        tint = ColorTokens.poiPin,
+        modifier = Modifier.offset {
+            frame()
+            val pixel = currentMap.projection.toScreenLocation(LatLng(point.lat, point.lon))
+            IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
+        }.size(size)
+    )
+}
+
 private const val SEARCH_TOP_ROWS = 3
 
-internal fun followZoom(current: Double): Double = maxOf(current, MapCameraDefaults.NAVIGATION_ZOOM)
+internal fun followZoom(current: Double): Double = maxOf(current, NavigationConfig.NAVIGATION_ZOOM)
+
+internal fun browseZoom(current: Double): Double = if (current >= NavigationConfig.HOME_MIN_PRESERVE_ZOOM) {
+    current
+} else {
+    NavigationConfig.HOME_DEFAULT_ZOOM
+}
 
 private class MapCameraController(
     private val map: MapLibreMap,
@@ -538,8 +613,8 @@ private class MapCameraController(
 ) {
     fun recenter(point: GeoPoint, headingDegrees: Double?, headingUp: Boolean) {
         val bearing = if (headingUp) headingDegrees ?: 0.0 else 0.0
-        val tilt = if (headingUp) MapCameraDefaults.NAVIGATION_TILT else 0.0
-        val zoom = followZoom(map.cameraPosition.zoom)
+        val tilt = if (headingUp) NavigationConfig.NAVIGATION_TILT else 0.0
+        val zoom = if (headingUp) followZoom(map.cameraPosition.zoom) else browseZoom(map.cameraPosition.zoom)
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
@@ -555,8 +630,8 @@ private class MapCameraController(
 }
 
 private object MapCameraDefaults {
-    const val NAVIGATION_ZOOM = 16.0
-    const val NAVIGATION_TILT = 55.0
+    const val NAVIGATION_ZOOM = NavigationConfig.NAVIGATION_ZOOM
+    const val NAVIGATION_TILT = NavigationConfig.NAVIGATION_TILT
 }
 
 internal object OfflineMapStyle {

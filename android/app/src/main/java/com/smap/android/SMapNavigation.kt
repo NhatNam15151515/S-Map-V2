@@ -35,11 +35,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.config.NavigationConfig
+import com.smap.core.domain.model.GeoPoint
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.map.SavedCameraState
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchViewModel
@@ -75,8 +79,14 @@ private const val BACKGROUND_LOGO_LIGHT_ALPHA = 0.12f
 private const val BACKGROUND_LOGO_DARK_ALPHA = 0.06f
 
 @Composable
-@Suppress("LongMethod")
-internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, alerts: SpeedAlertPreferences) {
+@Suppress("LongMethod", "LongParameterList")
+internal fun SMapNavigation(
+    activity: Activity,
+    settings: SettingsViewModel,
+    alerts: SpeedAlertPreferences,
+    onboardingCompleted: Boolean = false,
+    cachedMapState: CachedMapState = CachedMapState()
+) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
     val searchUiState by search.uiState.collectAsState()
@@ -91,6 +101,33 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
     var restoreSearchAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var restoreMapResultsAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var showMapNotice by rememberSaveable { mutableStateOf(false) }
+    var pendingCameraCache by remember { mutableStateOf<SavedCameraState?>(null) }
+    LaunchedEffect(pendingCameraCache) {
+        val pending = pendingCameraCache ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(NavigationConfig.CAMERA_CACHE_DEBOUNCE_MS)
+        settings.cacheMapState(
+            CachedMapState(
+                lat = pending.target.lat,
+                lon = pending.target.lon,
+                zoom = pending.zoom,
+                bearing = pending.bearing,
+                activeProvinceCode = tiles?.province
+            )
+        )
+    }
+    val initialCamera = remember(cachedMapState) {
+        if (cachedMapState.hasCamera) {
+            SavedCameraState(
+                target = GeoPoint(cachedMapState.lat ?: 0.0, cachedMapState.lon ?: 0.0),
+                zoom = cachedMapState.zoom ?: NavigationConfig.HOME_DEFAULT_ZOOM,
+                bearing = cachedMapState.bearing ?: 0.0,
+                tilt = 0.0,
+                isFollowingUser = false
+            )
+        } else {
+            null
+        }
+    }
     val requestMap = { showMapNotice = true }
     val openSearch = { navController.selectTab(AppRoute.SEARCH) }
     PromptForOfflineMap(currentRoute, tiles, requestMap)
@@ -115,7 +152,11 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
                 search.restoreMapResultsAfterPoi()
             }
         },
-        onMapResultSelected = { restoreMapResultsAfterPoiClose = true }
+        onMapResultSelected = { restoreMapResultsAfterPoiClose = true },
+        initialCachedCamera = initialCamera,
+        initialDarkMap = cachedMapState.isDarkMap,
+        onCameraPersisted = { pendingCameraCache = it },
+        onDarkMapPersisted = { isDark -> settings.cacheMapState(CachedMapState(isDarkMap = isDark)) }
     )
     SMapNavigationContent(
         currentRoute,
@@ -128,6 +169,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         settings,
         provinceMap,
         activity,
+        onboardingCompleted = onboardingCompleted,
         onSearchResultSelected = { restoreSearchAfterPoiClose = true }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
@@ -146,6 +188,7 @@ private fun SMapNavigationContent(
     settings: SettingsViewModel,
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
+    onboardingCompleted: Boolean,
     onSearchResultSelected: () -> Unit
 ) {
     SMapScaffold(
@@ -165,6 +208,7 @@ private fun SMapNavigationContent(
             map,
             modifier,
             bottomBarContentPadding,
+            onboardingCompleted,
             onSearchResultSelected
         )
     }
@@ -305,15 +349,18 @@ private fun SMapNavHost(
     homeMap: HomeMapUi,
     modifier: Modifier,
     bottomBarContentPadding: Dp,
+    onboardingCompleted: Boolean,
     onSearchResultSelected: () -> Unit
 ) {
-    NavHost(navController, startDestination = AppRoute.SPLASH, modifier = modifier) {
+    val startRoute = if (onboardingCompleted) AppRoute.HOME else AppRoute.SPLASH
+    NavHost(navController, startDestination = startRoute, modifier = modifier) {
         composable(AppRoute.SPLASH) {
             SplashScreen(onContinue = { navController.navigate(AppRoute.ONBOARDING) })
         }
         composable(AppRoute.ONBOARDING) {
             OnboardingScreen(
                 onContinue = {
+                    settings.completeOnboarding()
                     navController.navigate(AppRoute.HOME) {
                         popUpTo(AppRoute.SPLASH) { inclusive = true }
                     }

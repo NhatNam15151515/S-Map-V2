@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
-import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.settings.SettingsViewModel
 import java.util.Locale
@@ -24,14 +23,17 @@ import java.util.Locale
 @Composable
 internal fun ConfiguredApp(activity: Activity) {
     val model: SettingsViewModel = hiltViewModel()
-    val prefs by model.preferences.collectAsState(UserPreferences())
+    val prefs by model.preferences.collectAsState(initial = null)
+    val currentPrefs = prefs ?: return
     val config = LocalConfiguration.current
-    val localized = remember(config, prefs.locale) {
+    val localized = remember(config, currentPrefs.locale) {
         ContextThemeWrapper(activity, activity.theme).apply {
-            applyOverrideConfiguration(Configuration(config).apply { setLocale(Locale.forLanguageTag(prefs.locale)) })
+            applyOverrideConfiguration(
+                Configuration(config).apply { setLocale(Locale.forLanguageTag(currentPrefs.locale)) }
+            )
         }
     }
-    val dark = when (prefs.themeMode) {
+    val dark = when (currentPrefs.themeMode) {
         AppThemeMode.DARK -> true
         AppThemeMode.LIGHT -> false
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -41,7 +43,13 @@ internal fun ConfiguredApp(activity: Activity) {
         LocalContext provides localized
     ) {
         SMapTheme(darkTheme = dark, mapOverlay = true) {
-            SMapNavigation(activity, model, prefs.speedAlerts)
+            SMapNavigation(
+                activity = activity,
+                settings = model,
+                alerts = currentPrefs.speedAlerts,
+                onboardingCompleted = currentPrefs.onboardingCompleted,
+                cachedMapState = currentPrefs.cachedMapState
+            )
         }
     }
 }
