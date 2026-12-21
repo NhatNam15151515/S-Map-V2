@@ -8,6 +8,15 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+if (
+    file("google-services.json").exists() ||
+    file("src/dev/google-services.json").exists() ||
+    file("src/sta/google-services.json").exists() ||
+    file("src/pro/google-services.json").exists()
+) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
 fun flavorConfig(flavorName: String): Properties {
     val flavorFile = rootProject.file("../.env.$flavorName")
     val configFile = if (flavorFile.exists()) flavorFile else rootProject.file("../.env.example")
