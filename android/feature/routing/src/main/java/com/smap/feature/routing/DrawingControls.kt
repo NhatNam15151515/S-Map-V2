@@ -83,6 +83,7 @@ fun BoxScope.DrawingControls(
 fun BoxScope.DrawingTarget(
     center: GeoPoint?,
     model: RouteDrawingViewModel,
+    onPickCenter: () -> Unit,
     hazeState: HazeState? = null
 ) {
     val state by model.ui.collectAsState()
@@ -97,9 +98,7 @@ fun BoxScope.DrawingTarget(
         modifier = Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2),
         hazeState = hazeState
     ) {
-        Action(R.string.route_add, center != null && center != state.points.lastOrNull()) {
-            center?.let(model::append)
-        }
+        Action(R.string.route_add, center != null && center != state.points.lastOrNull(), onPickCenter)
     }
 }
 

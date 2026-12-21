@@ -4,6 +4,7 @@ package com.smap.feature.map
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.PointF
 import android.os.Bundle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -104,6 +105,8 @@ fun MapLibreScreen(
     onAddPlace: (GeoPoint) -> Unit,
     onPoiSelected: (PoiItem) -> Unit = {},
     onCenter: (GeoPoint?) -> Unit = {},
+    centerRequest: Int = 0,
+    onCenterPicked: (GeoPoint) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -151,6 +154,16 @@ fun MapLibreScreen(
             val target = LatLng(center.lat, center.lon)
             map?.moveCamera(CameraUpdateFactory.newLatLngZoom(target, MapCameraDefaults.NAVIGATION_ZOOM))
         }
+    }
+
+    LaunchedEffect(positioned, centerRequest) {
+        if (!positioned || centerRequest == 0) return@LaunchedEffect
+        val currentMap = map ?: return@LaunchedEffect
+        val currentMapView = mapView ?: return@LaunchedEffect
+        val target = currentMap.projection.fromScreenLocation(
+            PointF(currentMapView.width / 2f, currentMapView.height / 2f)
+        )
+        onCenterPicked(GeoPoint(target.latitude, target.longitude))
     }
     LaunchedEffect(positioned, uiState.focus) {
         val point = uiState.focus ?: return@LaunchedEffect
