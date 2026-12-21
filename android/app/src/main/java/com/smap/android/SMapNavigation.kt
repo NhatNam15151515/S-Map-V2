@@ -122,7 +122,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         haze,
         homeMap,
         searchUiState.showingMapResults || navigating,
-        showSearch,
+        currentRoute == AppRoute.SEARCH,
         navController,
         places,
         settings,
