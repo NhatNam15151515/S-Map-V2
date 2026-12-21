@@ -2,11 +2,16 @@
 
 package com.smap.feature.navigation
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -15,12 +20,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.smap.core.database.datastore.SpeedAlertPreferences
-import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.navigation.NavigationState
@@ -30,6 +46,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun BoxScope.NavigationHud(
@@ -58,13 +75,13 @@ fun BoxScope.NavigationHud(
                 }
             }
         }
-        BottomEtaPill(
-            state,
-            actions.onStop,
-            actions.onRecenter,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = SMapTheme.spacing.md),
-            hazeState
-        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            DraggableBottomEtaPill(
+                state = state,
+                actions = actions,
+                hazeState = hazeState
+            )
+        }
     }
     val speedometerPlacement = rememberSaveableStateHolder()
     val speedState = (if (guiding) state else freeDrive) ?: return
@@ -94,37 +111,49 @@ data class NavigationHudActions(
 
 @Composable
 private fun TurnBanner(state: NavigationState, modifier: Modifier, hazeState: HazeState?) {
-    LiquidGlassPill(modifier, hazeState = hazeState) {
-        ManeuverIcon(state.currentManeuver)
-        Column(Modifier.weight(1f).padding(start = SMapTheme.spacing.sm)) {
-            Text(
-                text = stringResource(
-                    R.string.navigation_turn_distance,
-                    formatDistance(state.distanceToNextTurnMeters)
-                ),
-                style = SMapTheme.typography.title,
-                color = SMapTheme.colors.content
-            )
-            Text(
-                text = state.currentStreetName,
-                style = SMapTheme.typography.body,
-                color = SMapTheme.colors.content,
-                maxLines = 1
-            )
-            state.nextManeuver?.takeIf { state.nextStreetName.isNotBlank() }?.let { nextManeuver ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.navigation_after),
-                        style = SMapTheme.typography.label,
-                        color = SMapTheme.colors.mutedContent
-                    )
-                    ManeuverIcon(nextManeuver, SMapTheme.spacing.md)
-                    Text(
-                        state.nextStreetName,
-                        style = SMapTheme.typography.label,
-                        color = SMapTheme.colors.mutedContent,
-                        maxLines = 1
-                    )
+    LiquidGlassSurface(
+        modifier = modifier,
+        hazeState = hazeState,
+        shape = SMapTheme.radius.card,
+        tone = LiquidGlassTone.MapOverlay
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
+        ) {
+            ManeuverIcon(state.currentManeuver)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        R.string.navigation_turn_distance,
+                        formatDistance(state.distanceToNextTurnMeters)
+                    ),
+                    style = SMapTheme.typography.title,
+                    color = SMapTheme.colors.content
+                )
+                Text(
+                    text = state.currentStreetName,
+                    style = SMapTheme.typography.body,
+                    color = SMapTheme.colors.content,
+                    maxLines = 1
+                )
+                state.nextManeuver?.takeIf { state.nextStreetName.isNotBlank() }?.let { nextManeuver ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.navigation_after),
+                            style = SMapTheme.typography.label,
+                            color = SMapTheme.colors.mutedContent
+                        )
+                        ManeuverIcon(nextManeuver, SMapTheme.spacing.md)
+                        Text(
+                            state.nextStreetName,
+                            style = SMapTheme.typography.label,
+                            color = SMapTheme.colors.mutedContent,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -132,23 +161,69 @@ private fun TurnBanner(state: NavigationState, modifier: Modifier, hazeState: Ha
 }
 
 @Composable
+private fun BoxWithConstraintsScope.DraggableBottomEtaPill(
+    state: NavigationState,
+    actions: NavigationHudActions,
+    hazeState: HazeState?
+) {
+    val containerConstraints = constraints
+    val spacing = SMapTheme.spacing
+    val bottomInsetPx = with(LocalDensity.current) { spacing.md.roundToPx() }
+    var offsetX by remember(state.activeRoute) { mutableFloatStateOf(0f) }
+    var offsetY by remember(state.activeRoute) { mutableFloatStateOf(0f) }
+    var pillSize by remember(state.activeRoute) { mutableStateOf(IntSize.Zero) }
+    val dragModifier = Modifier.pointerInput(state.activeRoute, containerConstraints, pillSize) {
+        detectDragGestures { change, dragAmount ->
+            change.consume()
+            val maxOffsetX = ((containerConstraints.maxWidth - pillSize.width) / 2f).coerceAtLeast(0f)
+            val maxOffsetUp = (containerConstraints.maxHeight - pillSize.height - bottomInsetPx).coerceAtLeast(0)
+            offsetX = (offsetX + dragAmount.x).coerceIn(-maxOffsetX, maxOffsetX)
+            offsetY = (offsetY + dragAmount.y).coerceIn(-maxOffsetUp.toFloat(), bottomInsetPx.toFloat())
+        }
+    }
+    BottomEtaPill(
+        state = state,
+        actions = actions,
+        modifier = Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(horizontal = spacing.md)
+            .padding(bottom = spacing.md)
+            .onSizeChanged { pillSize = it }
+            .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) },
+        dragModifier = dragModifier,
+        hazeState = hazeState
+    )
+}
+
+@Composable
 private fun BottomEtaPill(
     state: NavigationState,
-    onStop: () -> Unit,
-    onRecenter: () -> Unit,
-    modifier: Modifier = Modifier,
+    actions: NavigationHudActions,
+    modifier: Modifier,
+    dragModifier: Modifier,
     hazeState: HazeState? = null
 ) {
-    LiquidGlassPill(modifier, hazeState = hazeState) {
-        EtaSummary(state)
-        RecenterButton(onRecenter)
-        StopButton(onStop)
+    LiquidGlassSurface(
+        modifier = modifier,
+        hazeState = hazeState,
+        shape = SMapTheme.radius.card,
+        tone = LiquidGlassTone.MapOverlay
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EtaSummary(state, Modifier.weight(1f).then(dragModifier))
+            RecenterButton(actions.onRecenter)
+            StopButton(actions.onStop)
+        }
     }
 }
 
 @Composable
-private fun EtaSummary(state: NavigationState) {
-    Column {
+private fun EtaSummary(state: NavigationState, modifier: Modifier) {
+    Column(modifier) {
         Text(
             stringResource(R.string.navigation_eta, formatDuration(state.remainingDurationSeconds)),
             style = SMapTheme.typography.title,
