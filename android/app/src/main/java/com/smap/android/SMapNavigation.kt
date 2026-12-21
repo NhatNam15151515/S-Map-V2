@@ -6,18 +6,12 @@ import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,14 +22,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -46,9 +37,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
-import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
-import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
@@ -75,7 +63,7 @@ private object AppRoute {
     const val MAP_DOWNLOADS = "map_downloads"
 }
 
-private data class BottomTab(
+internal data class BottomTab(
     val route: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val contentDescriptionResource: Int
@@ -134,6 +122,7 @@ internal fun SMapNavigation(activity: Activity, settings: SettingsViewModel, ale
         haze,
         homeMap,
         searchUiState.showingMapResults || navigating,
+        showSearch,
         navController,
         places,
         settings,
@@ -151,6 +140,7 @@ private fun SMapNavigationContent(
     haze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
+    searchSelected: Boolean,
     navController: NavHostController,
     places: PoiContributionViewModel,
     settings: SettingsViewModel,
@@ -163,6 +153,7 @@ private fun SMapNavigationContent(
         haze,
         homeMap,
         hideHomeBottomBar,
+        searchSelected,
         navController::selectTab
     ) { map, modifier, bottomBarContentPadding ->
         SMapNavHost(
@@ -199,6 +190,7 @@ private fun SMapScaffold(
     haze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
+    searchSelected: Boolean,
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
@@ -210,7 +202,19 @@ private fun SMapScaffold(
             if (currentRoute in bottomBarRoutes &&
                 !(currentRoute == AppRoute.HOME && hideHomeBottomBar)
             ) {
-                SMapBottomBar(currentRoute, haze, selectTab)
+                SMapBottomBar(
+                    selectedRoute = if (searchSelected) AppRoute.SEARCH else currentRoute,
+                    hazeState = haze,
+                    onTabSelected = { tab ->
+                        if (tab.route == AppRoute.SEARCH) homeMap.openSearch() else selectTab(tab.route)
+                    },
+                    tabs = listOf(
+                        BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
+                        BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
+                        BottomTab(AppRoute.ACTIVITY, Icons.Default.History, R.string.tab_activity_description),
+                        BottomTab(AppRoute.SETTINGS, Icons.Default.Settings, R.string.tab_settings_description)
+                    )
+                )
             }
         }
     ) { paddingValues ->
@@ -278,60 +282,6 @@ private fun MapDownloadOverlay(visible: Boolean, navController: NavHostControlle
                 navController.navigate(AppRoute.MAP_DOWNLOADS) { launchSingleTop = true }
             }
         )
-    }
-}
-
-@Composable
-private fun SMapBottomBar(
-    currentRoute: String?,
-    hazeState: HazeState?,
-    selectTab: (String) -> Unit
-) {
-    val tabs = listOf(
-        BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
-        BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
-        BottomTab(AppRoute.ACTIVITY, Icons.Default.History, R.string.tab_activity_description),
-        BottomTab(AppRoute.SETTINGS, Icons.Default.Settings, R.string.tab_settings_description)
-    )
-
-    Box(Modifier.fillMaxWidth()) {
-        LiquidGlassPill(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = SMapTheme.spacing.xs, vertical = SMapTheme.spacing.xs),
-            hazeState = hazeState,
-            horizontalPadding = SMapTheme.spacing.xxs,
-            tone = LiquidGlassTone.Surface
-        ) {
-            val colors = SMapTheme.colors
-            tabs.forEach { tab ->
-                val selected = currentRoute == tab.route
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(SMapTheme.spacing.iconButtonSize)
-                        .clip(CircleShape)
-                        .selectable(
-                            selected = selected,
-                            onClick = { selectTab(tab.route) }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LiquidGlassSelectionSurface(
-                        selected = selected,
-                        modifier = Modifier.matchParentSize(),
-                        shape = CircleShape
-                    ) {}
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = stringResource(tab.contentDescriptionResource),
-                        tint = if (selected) colors.content else colors.mutedContent
-                    )
-                }
-            }
-        }
     }
 }
 
