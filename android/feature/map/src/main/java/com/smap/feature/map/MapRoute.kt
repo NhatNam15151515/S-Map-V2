@@ -37,6 +37,8 @@ fun MapRoute(
     navigationPosition: GeoPoint?,
     navigationBearing: Double?,
     onCenter: (GeoPoint?) -> Unit,
+    centerRequest: Int = 0,
+    onCenterPicked: (GeoPoint) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit,
     onViewportChanged: (GeoBounds) -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
@@ -71,6 +73,8 @@ fun MapRoute(
         onPoiSelected = onPoiSelected,
         onSketchPoint = onSketchPoint,
         onCenter = onCenter,
+        centerRequest = centerRequest,
+        onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
         modifier = modifier,
         hazeState = hazeState

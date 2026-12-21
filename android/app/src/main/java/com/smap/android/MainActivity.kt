@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -156,6 +157,7 @@ internal fun MapTabScreen(
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
+    var centerRequest by remember { mutableIntStateOf(0) }
     val searchUiState by home.search.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
     LaunchedEffect(placeState.saved) {
@@ -199,6 +201,8 @@ internal fun MapTabScreen(
             drawing = drawing.active,
             navigating = drawing.navigating,
             onCenter = { center = it },
+            centerRequest = centerRequest,
+            onCenterPicked = routes::append,
             onSketchPoint = routes::append,
             viewModel = mapModel
         )
@@ -210,7 +214,12 @@ internal fun MapTabScreen(
             poiInteraction,
             home.backdrop
         )
-        DrawingTarget(center, routes, home.backdrop)
+        DrawingTarget(
+            center = center,
+            model = routes,
+            onPickCenter = { centerRequest++ },
+            hazeState = home.backdrop
+        )
         MapBottomControls(home, routes, showResults, selectPoi, location.location != null)
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places, home.backdrop)
         if (canSearch && !showResults) {
