@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
 
     kapt(libs.hilt.compiler)

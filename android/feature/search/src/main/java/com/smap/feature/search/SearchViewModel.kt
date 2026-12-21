@@ -90,6 +90,18 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun submitOnMap(query: String): Boolean {
+        val text = query.trim()
+        if (text.isEmpty()) return false
+        onQueryChanged(text)
+        showOnMap(text, fit = true) {
+            val matches = offlineSearchService.search(text)
+            rememberQuery(text)
+            matches.map { it.poi }
+        }
+        return true
+    }
+
     private suspend fun rememberQuery(text: String) {
         runCatching {
             recentSearchDao.upsert(
@@ -149,18 +161,6 @@ class SearchViewModel @Inject constructor(
         }
         mutableUiState.update { state ->
             state.copy(shouldShowSearchThisArea = state.showingMapResults && bounds != searchedViewportBounds)
-        }
-    }
-
-    fun submit(query: String) {
-        val text = query.trim()
-        if (text.isBlank()) return
-        searchJob?.cancel()
-        onQueryChanged(text)
-        showOnMap(text, fit = true) {
-            val matches = offlineSearchService.search(text)
-            rememberQuery(text)
-            matches.map { it.poi }
         }
     }
 
