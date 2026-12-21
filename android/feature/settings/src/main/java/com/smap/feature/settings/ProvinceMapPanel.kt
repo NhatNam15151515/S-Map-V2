@@ -50,6 +50,7 @@ internal fun ProvinceMapPanel(model: ProvinceMapViewModel) {
         } else if (state.boundaries.isNotEmpty()) {
             ProvinceMapCanvas(
                 provinces = state.boundaries,
+                manifest = state.manifest,
                 selectedCode = state.selectedCode,
                 focusedCode = state.focusedCode,
                 installed = state.installed,
