@@ -48,4 +48,11 @@ object NavigationConfig {
 
     // Trip leg extraction
     const val MIN_LEG_DISTANCE_METERS: Double = 15.0
+
+    // Map camera & cache defaults
+    const val HOME_MIN_PRESERVE_ZOOM: Double = 8.0
+    const val HOME_DEFAULT_ZOOM: Double = 14.0
+    const val NAVIGATION_ZOOM: Double = 16.0
+    const val NAVIGATION_TILT: Double = 55.0
+    const val CAMERA_CACHE_DEBOUNCE_MS: Long = 1_000L
 }
