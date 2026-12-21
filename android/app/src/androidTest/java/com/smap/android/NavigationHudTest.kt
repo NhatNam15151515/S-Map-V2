@@ -3,6 +3,7 @@ package com.smap.android
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.RouteStep
@@ -30,6 +32,50 @@ import org.junit.Test
 class NavigationHudTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun speedLimitRemainsVisibleAfterOverspeedWarningFinishesFlashing() {
+        val fix = mutableStateOf(NavigationState(currentSpeedKmh = 35.0, activeSpeedLimitKmh = 50))
+        var voiceWarnings = 0
+        val settings = SpeedAlertPreferences(vibrationEnabled = false)
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        NavigationHud(
+                            state = NavigationState(),
+                            freeDrive = fix.value,
+                            actions = NavigationHudActions(
+                                speedAlertsEnabled = true,
+                                speedAlerts = settings,
+                                speakOverspeed = { voiceWarnings++ }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val limit = compose.onNodeWithText("50")
+        limit.assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { fix.value = fix.value.copy(currentSpeedKmh = 65.0) }
+            compose.mainClock.advanceTimeBy(32)
+            compose.runOnIdle { assertEquals(1, voiceWarnings) }
+            // Allow the initial pulses to finish, including frame boundaries between pulses.
+            compose.mainClock.advanceTimeBy(settings.initialSeconds * 1_200L)
+            limit.assertIsDisplayed()
+
+            compose.runOnIdle { fix.value = fix.value.copy(currentSpeedKmh = 35.0) }
+            compose.mainClock.advanceTimeBy(32)
+            limit.assertIsDisplayed()
+            compose.runOnIdle { assertEquals(1, voiceWarnings) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
 
     @Test
     fun etaPillCanBeDraggedByItsInfoArea() {

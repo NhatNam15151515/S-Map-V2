@@ -5,13 +5,11 @@ import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PolylineProjection
 import com.smap.core.domain.model.SpeedLimitContribution
-import com.smap.core.domain.model.SpeedSource
 import com.smap.core.domain.model.TrafficHazard
 import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.domain.navigation.IncrementalRerouteHelper
 import com.smap.core.domain.safety.SpeedAlertInput
 import com.smap.core.domain.safety.SpeedLimitAlertEvaluator
-import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 import com.smap.core.domain.safety.TrafficHazardRouteMatcher
 import com.smap.core.domain.trip.TripLegExtractor
 import com.smap.core.routing.CalculatedRoute
@@ -43,6 +41,7 @@ class NavigationSessionController(
     private var externalHazards: List<TrafficHazard> = emptyList()
     private var activeHazards: List<TrafficHazard> = emptyList()
     private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
+    private val scopedSpeedLimit = ScopedSpeedLimit<Int>()
     private var originLabel: String = ""
     private var destinationLabel: String = ""
     private var sessionVersion = 0L
@@ -70,6 +69,7 @@ class NavigationSessionController(
         activeProfile = profile
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
+        scopedSpeedLimit.clear()
         metricsTracker.reset()
         externalHazards = hazards
         activeHazards = mergeHazards(RouteHazardExtractor.extract(route), hazards)
@@ -83,6 +83,7 @@ class NavigationSessionController(
             status = NavigationStatus.NAVIGATING,
             activeRoute = route,
             originalSpeedLimitKmh = firstStep?.maxSpeedKmh,
+            activeSpeedLimitKmh = firstStep?.maxSpeedKmh,
             snappedPosition = route.polyline.firstOrNull(),
             currentStepIndex = 0,
             currentStreetName = firstStep?.streetName.orEmpty(),
@@ -156,6 +157,7 @@ class NavigationSessionController(
         requestedSkips = emptySet()
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
+        scopedSpeedLimit.clear()
         metricsTracker.reset()
         externalHazards = emptyList()
         activeHazards = emptyList()
@@ -250,12 +252,7 @@ class NavigationSessionController(
             previousStepIndex = current.currentStepIndex
         )
         val headingDeg = tick.bearingDeg ?: routeBearing
-        val activeLimit = resolveEffectiveSpeedLimit(
-            route = route,
-            stepIndex = turn.stepIndex,
-            snappedPoint = projection.snappedPoint,
-            headingDeg = headingDeg
-        )
+        val activeLimit = resolveEffectiveSpeedLimit(route, turn.stepIndex, projection, tick)
         val speedAlert = speedAlertEvaluator.evaluate(
             SpeedAlertInput(
                 currentSpeedKmh = tick.speedKmh,
@@ -278,6 +275,7 @@ class NavigationSessionController(
             snappedPosition = projection.snappedPoint,
             routeSegmentIndex = projection.segmentIndex,
             cameraBearingDeg = routeBearing ?: tick.bearingDeg,
+            travelBearingDeg = headingDeg,
             currentStepIndex = turn.stepIndex,
             currentStreetName = turn.currentStreetName,
             distanceToNextTurnMeters = turn.distanceToNextTurnMeters,
@@ -301,26 +299,27 @@ class NavigationSessionController(
     private fun resolveEffectiveSpeedLimit(
         route: CalculatedRoute,
         stepIndex: Int,
-        snappedPoint: GeoPoint,
-        headingDeg: Double?
+        projection: PolylineProjection,
+        tick: GpsTick
     ): Int? {
-        val osmLimit = route.steps.getOrNull(stepIndex)?.maxSpeedKmh
-        val candidates = if (osmLimit != null) {
-            speedLimitContributions + SpeedLimitContribution(
-                id = "osm:step:$stepIndex",
-                point = snappedPoint,
-                speedLimitKmh = osmLimit,
-                headingDeg = headingDeg,
-                source = SpeedSource.OSM
-            )
-        } else {
-            speedLimitContributions
+        val step = route.steps.getOrNull(stepIndex)
+        val segment = projection.segmentIndex
+        val roadHeading = MapGeometryUtils.bearingDegrees(route.polyline[segment], route.polyline[segment + 1])
+        val headingError = tick.bearingDeg?.let { MapGeometryUtils.angularDiffDegrees(roadHeading, it) }
+        val reverseThreshold =
+            NavigationConfig.HALF_CIRCLE_DEGREES - NavigationConfig.SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG
+        if (headingError != null && headingError > reverseThreshold) {
+            scopedSpeedLimit.clear()
+            return null
         }
-        return SpeedLimitContributionMatcher.resolveBestMatch(
-            userPosition = snappedPoint,
-            userHeadingDeg = headingDeg,
-            candidates = candidates
-        )?.speedLimitKmh ?: osmLimit
+        val onRoute = projection.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
+        return scopedSpeedLimit.resolve(
+            road = stepIndex.takeIf { step != null && onRoute },
+            tick = tick.copy(bearingDeg = tick.bearingDeg ?: roadHeading),
+            position = if (onRoute) projection.snappedPoint else tick.point,
+            roadLimitKmh = step?.maxSpeedKmh.takeIf { onRoute },
+            signs = speedLimitContributions
+        )
     }
 
     private suspend fun rerouteViaWaypoints(tick: GpsTick, current: NavigationState): NavigationState {
@@ -396,6 +395,7 @@ class NavigationSessionController(
         val next = if (route == null) {
             current.copy(status = NavigationStatus.NAVIGATING, waypointSkipProposal = proposal)
         } else {
+            scopedSpeedLimit.clear()
             activeHazards = mergeHazards(RouteHazardExtractor.extract(route), externalHazards)
             val step = route.steps.firstOrNull()
             val following = route.steps.getOrNull(1)
@@ -457,12 +457,15 @@ class NavigationSessionController(
         }
         activeHazards = mergeHazards(RouteHazardExtractor.extract(updatedRoute), externalHazards)
 
+        if (updatedRoute !== existingRoute) scopedSpeedLimit.clear()
         val next = current.copy(
             status = NavigationStatus.NAVIGATING,
             activeRoute = updatedRoute,
             routeSegmentIndex = if (updatedRoute === existingRoute) current.routeSegmentIndex else null,
             snappedPosition = if (updatedRoute === existingRoute) current.snappedPosition else tick.point,
             remainingDistanceMeters = updatedRoute.distanceMeters,
+            activeSpeedLimitKmh = current.activeSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
+            originalSpeedLimitKmh = current.originalSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
             rerouteCount = current.rerouteCount + 1
         )
         _state.value = next

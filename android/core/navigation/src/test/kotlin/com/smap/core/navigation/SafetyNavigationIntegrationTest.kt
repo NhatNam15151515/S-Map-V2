@@ -8,6 +8,7 @@ import com.smap.core.domain.model.RouteStep
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.SpeedSource
 import com.smap.core.domain.model.TurnManeuver
+import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoadEnvironment
@@ -18,6 +19,8 @@ import com.smap.core.routing.VehicleProfile
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,6 +36,93 @@ class SafetyNavigationIntegrationTest {
         override suspend fun snapToRoad(point: GeoPoint): SnappedRoadPoint? = null
         override fun dispose() = Unit
     }
+
+    @Test
+    fun `overspeed cooldown keeps the road speed limit`() = runTest {
+        val controller = NavigationSessionController(stubEngine)
+        controller.startNavigation(route = speedAlertRoute(osmLimit = 50))
+
+        assertLimitDuringOverspeedCooldown(controller, expectedLimit = 50)
+    }
+
+    @Test
+    fun `overspeed cooldown keeps a matching manual speed limit`() = runTest {
+        val controller = NavigationSessionController(stubEngine)
+        controller.startNavigation(
+            route = speedAlertRoute(osmLimit = 60),
+            speedLimitContributions = listOf(manualSpeedSign())
+        )
+
+        assertLimitDuringOverspeedCooldown(controller, expectedLimit = 40)
+    }
+
+    @Test
+    fun `passing a manual speed sign keeps its limit until the next route step`() = runTest {
+        val controller = NavigationSessionController(stubEngine)
+        val route = speedAlertRoute(osmLimit = null)
+        controller.startNavigation(
+            route = route.copy(
+                polyline = listOf(route.polyline.first(), GeoPoint(10.7715, 106.7000), route.polyline.last()),
+                steps = listOf(
+                    RouteStep("Le Loi", 167.0, 10.0, 0, 1),
+                    RouteStep("Au Co", 166.0, 10.0, 1, 2)
+                )
+            ),
+            speedLimitContributions = listOf(manualSpeedSign())
+        )
+
+        val warning = controller.onGpsTick(speedAlertTick(lat = 10.7705, timestampMs = 1_000))
+        assertEquals(40, warning.activeSpeedLimitKmh)
+        assertTrue(warning.speedAlert.shouldSpeak)
+
+        val afterLeavingSign = controller.onGpsTick(speedAlertTick(lat = 10.7710, timestampMs = 4_000))
+        assertEquals(NavigationStatus.NAVIGATING, afterLeavingSign.status)
+        assertEquals(warning.currentStepIndex, afterLeavingSign.currentStepIndex)
+        assertEquals(warning.currentSpeedKmh, afterLeavingSign.currentSpeedKmh, 0.0)
+        assertEquals(40, afterLeavingSign.activeSpeedLimitKmh)
+
+        val nextRoad = controller.onGpsTick(speedAlertTick(lat = 10.7716, timestampMs = 7_000))
+        assertEquals(1, nextRoad.currentStepIndex)
+        assertNull(nextRoad.activeSpeedLimitKmh)
+    }
+
+    private suspend fun assertLimitDuringOverspeedCooldown(
+        controller: NavigationSessionController,
+        expectedLimit: Int
+    ) {
+        val warning = controller.onGpsTick(speedAlertTick(lat = 10.7705, timestampMs = 1_000))
+        assertEquals(SpeedAlertKind.OVERSPEED, warning.speedAlert.kind)
+        assertTrue(warning.speedAlert.shouldSpeak)
+        assertEquals(expectedLimit, warning.activeSpeedLimitKmh)
+
+        val duringCooldown = controller.onGpsTick(speedAlertTick(lat = 10.7706, timestampMs = 2_000))
+        assertEquals(SpeedAlertKind.OVERSPEED, duringCooldown.speedAlert.kind)
+        assertFalse(duringCooldown.speedAlert.shouldSpeak)
+        assertEquals(expectedLimit, duringCooldown.activeSpeedLimitKmh)
+    }
+
+    private fun speedAlertRoute(osmLimit: Int?) = CalculatedRoute(
+        polyline = listOf(GeoPoint(10.7700, 106.7000), GeoPoint(10.7730, 106.7000)),
+        steps = listOf(RouteStep("Le Loi", 333.0, 20.0, 0, 1, maxSpeedKmh = osmLimit)),
+        distanceMeters = 333.0,
+        durationSeconds = 20.0
+    )
+
+    private fun manualSpeedSign() = SpeedLimitContribution(
+        id = "room:manual",
+        point = GeoPoint(10.7705, 106.7000),
+        speedLimitKmh = 40,
+        headingDeg = 0.0,
+        source = SpeedSource.USER_MANUAL
+    )
+
+    private fun speedAlertTick(lat: Double, timestampMs: Long) = GpsTick(
+        point = GeoPoint(lat, 106.7000),
+        speedMps = 20.0,
+        bearingDeg = 0.0,
+        accuracyMeters = 5.0,
+        timestampMs = timestampMs
+    )
 
     @Test
     fun `RouteHazardExtractor extracts curve roundabout u-turn tunnel and ferry hazards`() {
@@ -105,14 +195,15 @@ class SafetyNavigationIntegrationTest {
             speedLimitContributions = listOf(sameDirManual, oppositeDirManual)
         )
 
-        val sameDirState = controller.onGpsTick(
-            GpsTick(GeoPoint(10.7705, 106.7000), speedMps = 13.0, bearingDeg = 0.0, accuracyMeters = 5.0, 1_000L)
-        )
-        assertEquals(40, sameDirState.activeSpeedLimitKmh)
-
         val oppDirState = controller.onGpsTick(
-            GpsTick(GeoPoint(10.7715, 106.7000), speedMps = 10.0, bearingDeg = 0.0, accuracyMeters = 5.0, 2_000L)
+            GpsTick(GeoPoint(10.7715, 106.7000), speedMps = 10.0, bearingDeg = 0.0, accuracyMeters = 5.0, 1_000L)
         )
         assertEquals(60, oppDirState.activeSpeedLimitKmh)
+
+        controller.startNavigation(route, speedLimitContributions = listOf(sameDirManual, oppositeDirManual))
+        val sameDirState = controller.onGpsTick(
+            GpsTick(GeoPoint(10.7705, 106.7000), speedMps = 13.0, bearingDeg = 0.0, accuracyMeters = 5.0, 2_000L)
+        )
+        assertEquals(40, sameDirState.activeSpeedLimitKmh)
     }
 }

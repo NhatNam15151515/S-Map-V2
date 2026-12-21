@@ -34,6 +34,7 @@ import kotlin.math.roundToInt
  */
 class GraphHopperJvmAdapter : GraphHopperAdapter {
     private var hopper: GraphHopper? = null
+    private var graphGeneration = 0L
 
     override fun load(graphDirectory: File) {
         close()
@@ -48,6 +49,7 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
             error("GraphHopper failed to load graph at ${graphDirectory.absolutePath}")
         }
         hopper = instance
+        graphGeneration++
     }
 
     override fun route(
@@ -112,7 +114,8 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
                     streetName = edge?.name.orEmpty(),
                     forwardLimitKmh = maxSpeed?.let { edge?.get(it)?.let(::validSpeedLimit) },
                     reverseLimitKmh = maxSpeed?.let { edge?.getReverse(it)?.let(::validSpeedLimit) },
-                    forwardBearingDeg = bearing
+                    forwardBearingDeg = bearing,
+                    edgeKey = edge?.let { RoadEdgeKey(graphGeneration, it.edge) }
                 )
             }
         }.getOrNull()

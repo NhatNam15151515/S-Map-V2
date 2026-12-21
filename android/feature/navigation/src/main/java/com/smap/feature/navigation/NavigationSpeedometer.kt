@@ -157,7 +157,7 @@ private fun SpeedLimitPickerSheet(
             enabled = canSaveLimit && !uiState.isSaving,
             onLimitSelected = { limit ->
                 val point = state.snappedPosition
-                val heading = state.cameraBearingDeg
+                val heading = state.travelBearingDeg ?: state.cameraBearingDeg
                 if (point != null && heading != null) onLimitSelected(limit, point, heading)
             }
         )

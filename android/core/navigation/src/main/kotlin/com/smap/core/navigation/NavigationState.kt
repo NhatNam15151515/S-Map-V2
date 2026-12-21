@@ -79,7 +79,8 @@ data class NavigationState(
     val routeSegmentIndex: Int? = null,
     val originalSpeedLimitKmh: Int? = null,
     val waypointSkipProposal: WaypointSkipProposal? = null,
-    val skippedWaypointIndices: Set<Int> = emptySet()
+    val skippedWaypointIndices: Set<Int> = emptySet(),
+    val travelBearingDeg: Double? = null
 ) {
     val remainingPolyline: List<GeoPoint>?
         get() {
