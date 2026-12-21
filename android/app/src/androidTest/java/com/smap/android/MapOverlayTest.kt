@@ -59,40 +59,48 @@ class MapOverlayTest {
     }
 
     @Test
-    fun imeSearchClosesInputAndSubmitsTheTrimmedQuery() {
-        val visible = mutableStateOf(true)
+    fun imeSearchSubmitsQueryAndKeepsSearchScreenOpen() {
         var submitted = ""
         val activity = compose.activity
         compose.runOnUiThread {
             activity.setContent {
                 SMapTheme {
-                    if (visible.value) {
-                        SearchScreen(
-                            SearchUiState(query = "  Hue  "),
-                            SearchScreenActions(
-                                onQueryChanged = {},
-                                onSearchQuery = {},
-                                onResultSelected = {},
-                                onRecentSelected = {},
-                                onClearRecent = {},
-                                onBack = {},
-                                onStartVoiceSearch = {},
-                                onStopVoiceSearch = {},
-                                onRetryVoiceSearch = {},
-                                onDismissVoiceSearch = {},
-                                onSubmit = {
-                                    submitted = it
-                                    visible.value = false
-                                }
-                            )
+                    SearchScreen(
+                        SearchUiState(query = "  Hue  "),
+                        SearchScreenActions(
+                            onQueryChanged = {},
+                            onSearchQuery = {},
+                            onResultSelected = {},
+                            onRecentSelected = {},
+                            onClearRecent = {},
+                            onBack = {},
+                            onStartVoiceSearch = {},
+                            onStopVoiceSearch = {},
+                            onRetryVoiceSearch = {},
+                            onDismissVoiceSearch = {},
+                            onSubmit = { submitted = it }
                         )
-                    }
+                    )
                 }
             }
         }
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        compose.runOnIdle { assertEquals("Hue", submitted) }
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.runOnIdle { assertEquals("  Hue  ", submitted) }
+    }
+
+    @Test
+    fun mapLauncherDisplaysSubmittedQuery() {
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    SearchLauncherBar(onClick = {}, query = "Huế")
+                }
+            }
+        }
+        compose.onNodeWithText("Huế").assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(DesignSystemR.string.search_bar_placeholder)).assertDoesNotExist()
     }
 
     @Test
@@ -123,7 +131,7 @@ class MapOverlayTest {
     }
 
     @Test
-    fun closingSearchSheetRestoresTheSameLauncher() {
+    fun searchBackReturnsToLauncher() {
         val visible = mutableStateOf(true)
         val activity = compose.activity
         compose.runOnUiThread {

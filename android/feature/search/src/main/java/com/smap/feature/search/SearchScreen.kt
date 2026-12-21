@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,18 +30,14 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +52,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.R as DesignSystemR
-import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
@@ -63,13 +59,13 @@ import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun SearchLauncherBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    query: String? = null
 ) {
     LiquidGlassPill(
         modifier = modifier
@@ -84,11 +80,11 @@ fun SearchLauncherBar(
             tint = SMapTheme.colors.mutedContent
         )
         Text(
-            text = stringResource(DesignSystemR.string.search_bar_placeholder),
+            text = query ?: stringResource(DesignSystemR.string.search_bar_placeholder),
             modifier = Modifier
                 .weight(1f)
                 .padding(start = SMapTheme.spacing.sm),
-            color = SMapTheme.colors.mutedContent,
+            color = if (query == null) SMapTheme.colors.mutedContent else SMapTheme.colors.content,
             style = SMapTheme.typography.body,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -111,57 +107,44 @@ private fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 fun SearchScreen(
     uiState: SearchUiState,
     actions: SearchScreenActions,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    modifier: Modifier = Modifier
 ) {
     DebouncedSearch(uiState.query, actions.onSearchQuery)
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var closing by remember { mutableStateOf(false) }
-    val close: (() -> Unit) -> Unit = { onClosed ->
-        if (!closing) {
-            closing = true
-            focus.clearFocus()
-            keyboard?.hide()
-            scope.launch {
-                sheet.hide()
-                if (!sheet.isVisible) onClosed()
-            }.invokeOnCompletion { closing = false }
-        }
+    val finishInput = {
+        focus.clearFocus()
+        keyboard?.hide()
     }
-    LiquidGlassBottomSheet(
-        onDismissRequest = actions.onBack,
-        modifier = modifier,
-        sheetState = sheet,
-        heightFraction = SEARCH_SHEET_HEIGHT_FRACTION,
-        hazeState = hazeState
-    ) {
+    Column(Modifier.fillMaxSize().then(modifier).imePadding().padding(SMapTheme.spacing.md)) {
         SearchInputBar(
             query = uiState.query,
             onQueryChanged = actions.onQueryChanged,
             onSearch = {
-                if (!closing) actions.onSubmit(uiState.query)
+                finishInput()
+                actions.onSubmit(uiState.query)
             },
             onVoiceSearch = actions.onStartVoiceSearch,
-            onBack = { close(actions.onBack) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = SMapTheme.spacing.md)
+            onBack = {
+                finishInput()
+                actions.onBack()
+            },
+            modifier = Modifier.fillMaxWidth()
         )
 
-        SearchSheetContent(
+        SearchContent(
             uiState = uiState,
-            onResultSelected = { poi -> close { actions.onResultSelected(poi) } },
-            onRecentSelected = { query -> close { actions.onRecentSelected(query) } },
+            onResultSelected = { poi ->
+                finishInput()
+                actions.onResultSelected(poi)
+            },
+            onRecentSelected = actions.onRecentSelected,
             onClearRecent = actions.onClearRecent
         )
-        if (!closing && uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
+        if (uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
             VoiceSearchDialog(
                 state = uiState.voiceSearch,
                 onStop = actions.onStopVoiceSearch,
@@ -245,7 +228,7 @@ private fun VoiceSearchAction(onClick: () -> Unit) {
 }
 
 @Composable
-private fun SearchSheetContent(
+private fun SearchContent(
     uiState: SearchUiState,
     onResultSelected: (PoiItem) -> Unit,
     onRecentSelected: (String) -> Unit,
@@ -412,7 +395,7 @@ fun MapResultsSheet(
 
 private const val RESULT_SHEET_INITIAL = 0.72f
 private const val RESULT_SHEET_MIN = 0.22f
-private const val RESULT_SHEET_MAX = 0.92f
+private const val RESULT_SHEET_MAX = 1f
 private const val RESULT_SHEET_SNAP_MIN = 0.42f
 private const val RESULT_SHEET_SNAP_MAX = 0.82f
 
@@ -512,8 +495,6 @@ private fun EmptySearchResults(message: String = stringResource(DesignSystemR.st
         }
     }
 }
-
-private const val SEARCH_SHEET_HEIGHT_FRACTION = 0.78f
 
 @Preview(name = "Offline search light")
 @Preview(name = "Offline search dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)

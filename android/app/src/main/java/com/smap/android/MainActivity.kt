@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -237,7 +238,11 @@ private fun MapBottomControls(
     hasLocation: Boolean
 ) {
     val drawing by routes.ui.collectAsState()
-    Box(Modifier.fillMaxSize().padding(bottom = home.bottomPadding)) {
+    Box(
+        (if (showResults) Modifier.zIndex(1f) else Modifier)
+            .fillMaxSize()
+            .padding(bottom = home.bottomPadding)
+    ) {
         if (showResults) {
             val state by home.search.uiState.collectAsState()
             BackHandler { home.search.dismissMapResults() }
@@ -252,7 +257,7 @@ private fun MapBottomControls(
             DrawingControls(
                 routes,
                 home.tiles != null,
-                home.openSearch,
+                home.openWaypointSearch,
                 onMapRequired = home.requestMap,
                 hazeState = home.backdrop
             )
@@ -335,6 +340,7 @@ internal data class HomeMapUi(
     val backdrop: HazeState?,
     val bottomPadding: Dp,
     val openSearch: () -> Unit,
+    val openWaypointSearch: () -> Unit,
     val search: SearchViewModel,
     val requestMap: () -> Unit,
     val speedAlerts: SpeedAlertPreferences,
@@ -368,6 +374,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     ) {
         SearchLauncherBar(
             onClick = home.openSearch,
+            query = searchUiState.mapQuery,
             hazeState = home.backdrop,
             modifier = Modifier
                 .fillMaxWidth()

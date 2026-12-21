@@ -14,6 +14,7 @@ import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
 import com.smap.feature.routing.R as RouteR
 import com.smap.feature.routing.RouteDrawingViewModel
+import com.smap.feature.routing.append
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +35,7 @@ class RouteUiTest {
                 SMapTheme {
                     Box {
                         model = hiltViewModel()
-                        DrawingTarget(second, model)
+                        DrawingTarget(second, model, onPickCenter = { model.append(second) })
                         DrawingControls(model, true, onSearch = { searchOpened = true })
                     }
                 }
