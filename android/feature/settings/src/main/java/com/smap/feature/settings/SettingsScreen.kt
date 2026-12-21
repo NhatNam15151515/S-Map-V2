@@ -44,7 +44,8 @@ fun SettingsScreen(
     clientId: String,
     provinceMap: ProvinceMapViewModel = hiltViewModel(),
     bottomContentPadding: Dp = 0.dp,
-    onOpenSpeedAlerts: () -> Unit
+    onOpenSpeedAlerts: () -> Unit,
+    onOpenMapContributions: () -> Unit
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
@@ -84,12 +85,18 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsCard(Modifier.clickable(role = Role.Button, onClick = onOpenSpeedAlerts)) {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(stringResource(R.string.speed_alert_settings), Modifier.weight(1f))
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                }
-            }
+            SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts)
+        }
+        item { SettingsLink(R.string.map_contributions, onOpenMapContributions) }
+    }
+}
+
+@Composable
+private fun SettingsLink(label: Int, onOpen: () -> Unit) {
+    SettingsCard(Modifier.clickable(role = Role.Button, onClick = onOpen)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(stringResource(label), Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         }
     }
 }

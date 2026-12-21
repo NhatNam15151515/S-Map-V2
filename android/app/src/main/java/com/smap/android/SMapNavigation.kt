@@ -47,6 +47,7 @@ import com.smap.feature.map.SavedCameraState
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchViewModel
+import com.smap.feature.settings.MapContributionsScreen
 import com.smap.feature.settings.OfflineMapDownloadScreen
 import com.smap.feature.settings.ProvinceMapViewModel
 import com.smap.feature.settings.SettingsScreen
@@ -64,6 +65,7 @@ private object AppRoute {
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
     const val SPEED_ALERT_SETTINGS = "speed_alert_settings"
+    const val MAP_CONTRIBUTIONS = "map_contributions"
     const val MAP_DOWNLOADS = "map_downloads"
 }
 
@@ -413,11 +415,15 @@ private fun SMapNavHost(
                 BuildConfig.GOOGLE_WEB_CLIENT_ID,
                 provinceMap,
                 bottomContentPadding = bottomBarContentPadding,
-                onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) }
+                onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) },
+                onOpenMapContributions = { navController.navigate(AppRoute.MAP_CONTRIBUTIONS) }
             )
         }
         composable(AppRoute.SPEED_ALERT_SETTINGS) {
             SpeedAlertSettingsScreen(settings) { navController.popBackStack() }
+        }
+        composable(AppRoute.MAP_CONTRIBUTIONS) {
+            MapContributionsScreen(hiltViewModel()) { navController.popBackStack() }
         }
         composable(AppRoute.MAP_DOWNLOADS) {
             OfflineMapDownloadScreen(provinceMap) { navController.popBackStack() }
