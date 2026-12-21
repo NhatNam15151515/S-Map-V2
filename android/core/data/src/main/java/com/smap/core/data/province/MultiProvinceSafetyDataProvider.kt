@@ -64,7 +64,8 @@ class MultiProvinceSafetyDataProvider(
         speedLimitKmh = speedLimitKmh,
         headingDeg = headingDeg,
         source = parseSource(source),
-        confidence = confidence
+        confidence = confidence,
+        isLocal = true
     )
 
     private fun parseSource(raw: String): SpeedSource = when {

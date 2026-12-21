@@ -53,11 +53,16 @@ class SafetyNavigationIntegrationTest {
             speedLimitContributions = listOf(manualSpeedSign())
         )
 
+        val conflict = SpeedLimitConflict(60, 40)
+        val first = controller.onGpsTick(speedAlertTick(lat = 10.7704, timestampMs = 500).copy(speedMps = 10.0))
+        assertEquals(60, first.activeSpeedLimitKmh)
+        assertEquals(conflict, first.speedLimitConflict)
+        controller.chooseSpeedLimit(conflict, SpeedLimitChoice.PERSONAL)
         assertLimitDuringOverspeedCooldown(controller, expectedLimit = 40)
     }
 
     @Test
-    fun `passing a manual speed sign keeps its limit until the next route step`() = runTest {
+    fun `personal default stays active on a subsequent road without speed data`() = runTest {
         val controller = NavigationSessionController(stubEngine)
         val route = speedAlertRoute(osmLimit = null)
         controller.startNavigation(
@@ -83,7 +88,8 @@ class SafetyNavigationIntegrationTest {
 
         val nextRoad = controller.onGpsTick(speedAlertTick(lat = 10.7716, timestampMs = 7_000))
         assertEquals(1, nextRoad.currentStepIndex)
-        assertNull(nextRoad.activeSpeedLimitKmh)
+        assertEquals(40, nextRoad.activeSpeedLimitKmh)
+        assertNull(nextRoad.speedLimitConflict)
     }
 
     private suspend fun assertLimitDuringOverspeedCooldown(
@@ -113,7 +119,8 @@ class SafetyNavigationIntegrationTest {
         point = GeoPoint(10.7705, 106.7000),
         speedLimitKmh = 40,
         headingDeg = 0.0,
-        source = SpeedSource.USER_MANUAL
+        source = SpeedSource.USER_MANUAL,
+        isLocal = true
     )
 
     private fun speedAlertTick(lat: Double, timestampMs: Long) = GpsTick(
@@ -160,7 +167,7 @@ class SafetyNavigationIntegrationTest {
     }
 
     @Test
-    fun `NavigationSessionController applies direction-matched USER_MANUAL speed override`() = runTest {
+    fun `NavigationSessionController prefers road data when a direction-matched local sign conflicts`() = runTest {
         val route = CalculatedRoute(
             polyline = listOf(
                 GeoPoint(10.7700, 106.7000),
@@ -179,14 +186,16 @@ class SafetyNavigationIntegrationTest {
             point = GeoPoint(10.7705, 106.7000),
             speedLimitKmh = 40,
             headingDeg = 0.0,
-            source = SpeedSource.USER_MANUAL
+            source = SpeedSource.USER_MANUAL,
+            isLocal = true
         )
         val oppositeDirManual = SpeedLimitContribution(
             id = "room:opp",
             point = GeoPoint(10.7715, 106.7000),
             speedLimitKmh = 30,
             headingDeg = 180.0,
-            source = SpeedSource.USER_MANUAL
+            source = SpeedSource.USER_MANUAL,
+            isLocal = true
         )
 
         val controller = NavigationSessionController(stubEngine)
@@ -204,6 +213,7 @@ class SafetyNavigationIntegrationTest {
         val sameDirState = controller.onGpsTick(
             GpsTick(GeoPoint(10.7705, 106.7000), speedMps = 13.0, bearingDeg = 0.0, accuracyMeters = 5.0, 2_000L)
         )
-        assertEquals(40, sameDirState.activeSpeedLimitKmh)
+        assertEquals(60, sameDirState.activeSpeedLimitKmh)
+        assertEquals(SpeedLimitConflict(60, 40), sameDirState.speedLimitConflict)
     }
 }

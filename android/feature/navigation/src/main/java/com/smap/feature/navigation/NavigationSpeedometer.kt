@@ -52,6 +52,8 @@ import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.HazardType
 import com.smap.core.navigation.NavigationState
+import com.smap.core.navigation.SpeedLimitChoice
+import com.smap.core.navigation.SpeedLimitConflict
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
@@ -59,12 +61,13 @@ import kotlin.math.roundToInt
 internal fun NavigationSpeedometer(
     state: NavigationState,
     uiState: SpeedometerUiState,
-    onLimitSelected: (Int, GeoPoint, Double) -> Unit,
-    hazeState: HazeState? = null
+    onLimitSelected: (Int, GeoPoint, Double?) -> Unit,
+    hazeState: HazeState? = null,
+    onLimitConflictChoice: ((SpeedLimitConflict, SpeedLimitChoice) -> Unit)? = null
 ) {
     var showPicker by remember { mutableStateOf(false) }
     var awaitingSave by remember { mutableStateOf(false) }
-    val canSaveLimit = state.snappedPosition != null && state.cameraBearingDeg != null
+    val canSaveLimit = state.snappedPosition != null
     LaunchedEffect(awaitingSave, uiState.isSaving, uiState.lastSavedLimitKmh, uiState.saveFailed) {
         if (awaitingSave && !uiState.isSaving) {
             if (uiState.saveFailed) {
@@ -89,6 +92,39 @@ internal fun NavigationSpeedometer(
                 onLimitSelected(limit, point, heading)
             }
         )
+    } else if (onLimitConflictChoice != null) {
+        state.speedLimitConflict?.let { conflict ->
+            SpeedLimitConflictSheet(conflict, hazeState) { choice -> onLimitConflictChoice(conflict, choice) }
+        }
+    }
+}
+
+@Composable
+private fun SpeedLimitConflictSheet(
+    conflict: SpeedLimitConflict,
+    hazeState: HazeState?,
+    onChoose: (SpeedLimitChoice) -> Unit
+) {
+    var handled by remember(conflict) { mutableStateOf(false) }
+    if (handled) return
+    val choose: (SpeedLimitChoice) -> Unit = { choice ->
+        if (!handled) {
+            handled = true
+            onChoose(choice)
+        }
+    }
+    LiquidGlassBottomSheet(onDismissRequest = { choose(SpeedLimitChoice.ROAD) }, hazeState = hazeState) {
+        Text(
+            text = stringResource(R.string.navigation_speed_conflict_title),
+            style = SMapTheme.typography.title,
+            color = SMapTheme.colors.content
+        )
+        Button(onClick = { choose(SpeedLimitChoice.ROAD) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.navigation_speed_conflict_road, conflict.roadLimitKmh))
+        }
+        Button(onClick = { choose(SpeedLimitChoice.PERSONAL) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.navigation_speed_conflict_personal, conflict.personalLimitKmh))
+        }
     }
 }
 
@@ -137,7 +173,7 @@ private fun SpeedLimitPickerSheet(
     canSaveLimit: Boolean,
     hazeState: HazeState?,
     onDismiss: () -> Unit,
-    onLimitSelected: (Int, GeoPoint, Double) -> Unit
+    onLimitSelected: (Int, GeoPoint, Double?) -> Unit
 ) {
     LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
         Text(
@@ -158,7 +194,7 @@ private fun SpeedLimitPickerSheet(
             onLimitSelected = { limit ->
                 val point = state.snappedPosition
                 val heading = state.travelBearingDeg ?: state.cameraBearingDeg
-                if (point != null && heading != null) onLimitSelected(limit, point, heading)
+                if (point != null) onLimitSelected(limit, point, heading)
             }
         )
         SpeedLimitSaveStatus(uiState)

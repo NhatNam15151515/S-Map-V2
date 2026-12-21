@@ -8,6 +8,7 @@ import com.graphhopper.config.CHProfile
 import com.graphhopper.config.Profile
 import com.graphhopper.jackson.Jackson
 import com.graphhopper.routing.WeightingFactory
+import com.graphhopper.routing.ev.DecimalEncodedValue
 import com.graphhopper.routing.ev.MaxSpeed
 import com.graphhopper.routing.ev.RoadEnvironment as GhRoadEnvironment
 import com.graphhopper.routing.ev.VehicleAccess
@@ -17,6 +18,7 @@ import com.graphhopper.routing.weighting.TurnCostProvider
 import com.graphhopper.routing.weighting.custom.CustomWeighting
 import com.graphhopper.routing.weighting.custom.MopedWeighting
 import com.graphhopper.util.CustomModel
+import com.graphhopper.util.EdgeIteratorState
 import com.graphhopper.util.FetchMode
 import com.graphhopper.util.Instruction
 import com.graphhopper.util.Parameters
@@ -100,21 +102,13 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
                 val maxSpeed = runCatching {
                     engine.encodingManager.getDecimalEncodedValue(MaxSpeed.KEY)
                 }.getOrNull()
-                val geometry = edge?.fetchWayGeometry(FetchMode.ALL)
-                val line = geometry?.let { points ->
-                    List(points.size()) { GeoPoint(points.getLat(it), points.getLon(it)) }
-                }.orEmpty()
-                val segment = MapGeometryUtils.projectPointOntoPolyline(pointOnRoad, line)?.segmentIndex
-                val bearing = segment?.takeIf { it < line.lastIndex }?.let {
-                    MapGeometryUtils.bearingDegrees(line[it], line[it + 1])
-                }
                 SnappedRoadPoint(
                     snappedPoint = pointOnRoad,
                     distanceMeters = snap.queryDistance,
                     streetName = edge?.name.orEmpty(),
                     forwardLimitKmh = maxSpeed?.let { edge?.get(it)?.let(::validSpeedLimit) },
                     reverseLimitKmh = maxSpeed?.let { edge?.getReverse(it)?.let(::validSpeedLimit) },
-                    forwardBearingDeg = bearing,
+                    forwardBearingDeg = edge?.forwardBearingAt(pointOnRoad),
                     edgeKey = edge?.let { RoadEdgeKey(graphGeneration, it.edge) }
                 )
             }
@@ -194,6 +188,13 @@ private fun validSpeedLimit(raw: Double): Int? = raw.takeIf {
     it.isFinite() && it > 0.0 && it < MAX_VALID_SPEED_KMH
 }?.roundToInt()
 
+private fun EdgeIteratorState.forwardBearingAt(point: GeoPoint): Double? {
+    val geometry = fetchWayGeometry(FetchMode.ALL)
+    val line = List(geometry.size()) { GeoPoint(geometry.getLat(it), geometry.getLon(it)) }
+    val segment = MapGeometryUtils.projectPointOntoPolyline(point, line)?.segmentIndex ?: return null
+    return if (segment < line.lastIndex) MapGeometryUtils.bearingDegrees(line[segment], line[segment + 1]) else null
+}
+
 private object GraphHopperPathMapper {
     private const val MS_PER_SECOND = 1000.0
 
@@ -257,7 +258,7 @@ private object GraphHopperPathMapper {
         }.getOrNull()
         val edgeFilter = AccessFilter.allEdges(vehicleAccess)
 
-        return instructions.map { ins ->
+        return instructions.mapIndexed { index, ins ->
             if (ins.points.size() == 0) {
                 Pair(null, RoadEnvironment.ROAD)
             } else {
@@ -269,14 +270,39 @@ private object GraphHopperPathMapper {
                 } else {
                     val edge = snap.closestEdge
                     val speedKmh = maxSpeedEnc?.let { enc ->
-                        val raw = edge.get(enc)
-                        validSpeedLimit(raw)
+                        instructionSpeedLimit(edge, enc, ins, instructions.getOrNull(index + 1))
                     }
                     val env = roadEnvEnc?.let { enc -> mapRoadEnvironment(edge.get(enc)) } ?: RoadEnvironment.ROAD
                     Pair(speedKmh, env)
                 }
             }
         }
+    }
+
+    private fun instructionSpeedLimit(
+        edge: EdgeIteratorState,
+        encodedSpeed: DecimalEncodedValue,
+        instruction: Instruction,
+        following: Instruction?
+    ): Int? {
+        val forward = validSpeedLimit(edge.get(encodedSpeed))
+        val reverse = validSpeedLimit(edge.getReverse(encodedSpeed))
+        if (forward == null || reverse == null || forward == reverse) return forward ?: reverse
+        val points = instruction.points
+        val start = GeoPoint(points.getLat(0), points.getLon(0))
+        val next = if (points.size() > 1) {
+            GeoPoint(points.getLat(1), points.getLon(1))
+        } else {
+            following?.points?.takeIf { it.size() > 0 }?.let { GeoPoint(it.getLat(0), it.getLon(0)) }
+        }
+        val heading = next?.takeUnless { it == start }?.let { MapGeometryUtils.bearingDegrees(start, it) }
+        return SnappedRoadPoint(
+            snappedPoint = start,
+            distanceMeters = 0.0,
+            forwardLimitKmh = forward,
+            reverseLimitKmh = reverse,
+            forwardBearingDeg = edge.forwardBearingAt(start)
+        ).speedLimitForHeading(heading)
     }
 
     private fun mapRoadEnvironment(ghEnv: GhRoadEnvironment?): RoadEnvironment = when (ghEnv) {

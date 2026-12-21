@@ -7,10 +7,8 @@ import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.SpeedSource
 import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 
-/** Retains a matched manual sign within a confirmed, directed road scope. */
+/** Bridges brief map-matching gaps while keeping the personal default independent of the road. */
 class ScopedSpeedLimit<Road> {
-    private val signRoads = mutableMapOf<String, Road>()
-    private var manualSignId: String? = null
     private var confirmed: ConfirmedLimit<Road>? = null
 
     fun resolve(
@@ -19,45 +17,49 @@ class ScopedSpeedLimit<Road> {
         position: GeoPoint,
         roadLimitKmh: Int?,
         signs: List<SpeedLimitContribution>
-    ): Int? {
+    ): SpeedLimitReading {
+        val personalLimit = personalDefault(signs)
         val previous = confirmed
         if (road == null) {
             if (previous != null && previous.canBridge(tick)) {
-                val retained = signs.firstOrNull { it.id == manualSignId }
-                return retained?.speedLimitKmh ?: previous.roadLimitKmh
+                return SpeedLimitReading(previous.roadLimitKmh, personalLimit)
             }
-            invalidateFix()
+            clear()
         } else if (previous?.road != road) {
-            invalidateFix()
+            clear()
         }
 
-        val candidates = signs.filter { sign ->
-            val boundRoad = signRoads[sign.id]
-            boundRoad == null || boundRoad == road
-        }
-        val match = SpeedLimitContributionMatcher.resolveBestMatch(position, tick.bearingDeg, candidates)
-        val retained = signs.firstOrNull { it.id == manualSignId }
-        val manual = match?.takeIf { it.source == SpeedSource.USER_MANUAL } ?: retained
+        val roadData = roadLimitKmh ?: SpeedLimitContributionMatcher.resolveBestMatch(
+            position,
+            tick.bearingDeg,
+            signs.filter { !it.isLocal && it.source == SpeedSource.OSM }
+        )?.speedLimitKmh
         if (road != null) {
-            confirm(road, tick, roadLimitKmh, manual)
+            confirm(road, tick, roadData)
         }
-        return manual?.speedLimitKmh ?: confirmed?.roadLimitKmh ?: roadLimitKmh ?: match?.speedLimitKmh
+        val fallback = SpeedLimitContributionMatcher.resolveBestMatch(
+            position,
+            tick.bearingDeg,
+            signs.filter { !it.isLocal && it.source != SpeedSource.OSM }
+        )
+        return SpeedLimitReading(
+            roadLimitKmh = roadData ?: confirmed?.roadLimitKmh,
+            personalLimitKmh = personalLimit,
+            fallbackLimitKmh = fallback?.speedLimitKmh
+        )
     }
 
-    private fun confirm(road: Road, tick: GpsTick, roadLimitKmh: Int?, manual: SpeedLimitContribution?) {
-        manualSignId = manual?.id
-        manual?.let { signRoads[it.id] = road }
+    private fun confirm(road: Road, tick: GpsTick, roadLimitKmh: Int?) {
         val recent = confirmed?.takeIf { it.road == road && it.canBridge(tick) }
         confirmed = if (roadLimitKmh == null && recent != null) recent else ConfirmedLimit(road, tick, roadLimitKmh)
     }
 
-    fun clear() {
-        signRoads.clear()
-        invalidateFix()
-    }
+    // Room supplies local rows newest first. Community signs never alter the personal default.
+    private fun personalDefault(signs: List<SpeedLimitContribution>): Int? = signs
+        .firstOrNull { it.isLocal && it.source == SpeedSource.USER_MANUAL }
+        ?.speedLimitKmh
 
-    fun invalidateFix() {
-        manualSignId = null
+    fun clear() {
         confirmed = null
     }
 

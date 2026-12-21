@@ -28,12 +28,15 @@
     <string name="navigation_speed_limit_unknown">+</string>
     <string name="navigation_speed_picker_open">Choose speed limit</string>
     <string name="navigation_speed_picker_title">Set speed limit</string>
-    <string name="navigation_speed_picker_hint">Save this speed limit offline for this road direction.</string>
-    <string name="navigation_speed_waiting_for_gps">Wait for a reliable location and heading before saving.</string>
+    <string name="navigation_speed_picker_hint">Save a personal limit to use on roads without speed limit data.</string>
+    <string name="navigation_speed_waiting_for_gps">Wait for a reliable location before saving.</string>
     <string name="navigation_speed_saving">Saving speed limit…</string>
     <string name="navigation_speed_save_failed">Unable to save this speed limit.</string>
     <string name="navigation_speed_saved">%1$d km/h saved offline</string>
     <string name="navigation_speed_picker_close">Done</string>
+    <string name="navigation_speed_conflict_title">Choose the speed limit</string>
+    <string name="navigation_speed_conflict_road">Road data · %1$d km/h</string>
+    <string name="navigation_speed_conflict_personal">My limit · %1$d km/h</string>
     <string name="navigation_speed_value">%1$d</string>
     <string name="navigation_speed_unit">km/h</string>
     <string name="navigation_speed_option">%1$d km/h</string>

@@ -33,7 +33,7 @@ class NavigationSpeedometerViewModel @Inject constructor(
 
     fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?, originalLimit: Int? = null) {
         val supportedLimit = limitKmh in SUPPORTED_SPEED_LIMITS || limitKmh == originalLimit
-        if (!supportedLimit || point == null || headingDeg == null) {
+        if (!supportedLimit || point == null) {
             state.update { it.copy(saveFailed = true) }
             return
         }

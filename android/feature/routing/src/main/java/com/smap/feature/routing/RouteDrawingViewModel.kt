@@ -14,6 +14,8 @@ import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
 import com.smap.core.navigation.ScopedSpeedLimit
+import com.smap.core.navigation.SpeedLimitChoice
+import com.smap.core.navigation.SpeedLimitConflict
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.RoadEdgeKey
 import com.smap.core.routing.RoutingOutcome
@@ -269,9 +271,13 @@ class RouteDrawingViewModel @Inject constructor(
                 if (error !is SecurityException) throw error
                 emit(null)
             }
-        val speedometer = fixes.combine(runner.observeLocalSpeedLimits()) { fix, localLimits ->
+        val speedometer = combine(
+            fixes,
+            runner.observeLocalSpeedLimits(),
+            runner.sessionController.speedLimitChoices
+        ) { fix, localLimits, choices ->
             if (fix == null) {
-                speedLimit.invalidateFix()
+                speedLimit.clear()
                 lastEdge = null
                 return@combine null
             }
@@ -279,22 +285,28 @@ class RouteDrawingViewModel @Inject constructor(
             if (tick.speedKmh < NavigationConfig.FREE_DRIVE_MIN_SPEED_KMH) return@combine null
             val edge = road?.edgeKey
             if (edge != null && edge != lastEdge) {
-                speedLimit.invalidateFix()
+                speedLimit.clear()
                 lastEdge = edge
             }
             val forward = road?.isForwardTravel(tick.bearingDeg)
             val roadScope = if (edge != null && forward != null) edge to forward else null
             val original = road?.speedLimitForHeading(tick.bearingDeg)
             val point = road?.snappedPoint ?: tick.point
+            val reading = speedLimit.resolve(roadScope, tick, point, original, localLimits)
             NavigationState(
                 currentSpeedKmh = tick.speedKmh,
                 snappedPosition = point,
                 cameraBearingDeg = tick.bearingDeg,
-                originalSpeedLimitKmh = original,
-                activeSpeedLimitKmh = speedLimit.resolve(roadScope, tick, point, original, localLimits)
+                originalSpeedLimitKmh = reading.roadLimitKmh,
+                activeSpeedLimitKmh = reading.effectiveLimit(choices),
+                speedLimitConflict = reading.conflict?.takeUnless(choices::containsKey)
             )
         }
         emitAll(speedometer)
+    }
+
+    fun chooseSpeedLimit(conflict: SpeedLimitConflict, choice: SpeedLimitChoice) {
+        runner.sessionController.chooseSpeedLimit(conflict, choice)
     }
 
     private data class FreeDriveFix(val tick: GpsTick, val road: SnappedRoadPoint?)

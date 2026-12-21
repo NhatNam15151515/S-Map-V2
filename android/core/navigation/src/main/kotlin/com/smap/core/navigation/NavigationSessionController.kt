@@ -19,6 +19,7 @@ import com.smap.core.routing.VehicleProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val MILLIS_PER_SECOND = 1_000.0
 
@@ -42,6 +43,8 @@ class NavigationSessionController(
     private var activeHazards: List<TrafficHazard> = emptyList()
     private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
     private val scopedSpeedLimit = ScopedSpeedLimit<Int>()
+    private val _speedLimitChoices = MutableStateFlow<Map<SpeedLimitConflict, SpeedLimitChoice>>(emptyMap())
+    val speedLimitChoices = _speedLimitChoices.asStateFlow()
     private var originLabel: String = ""
     private var destinationLabel: String = ""
     private var sessionVersion = 0L
@@ -108,6 +111,10 @@ class NavigationSessionController(
 
     fun updateSpeedLimitContributions(contributions: List<SpeedLimitContribution>) {
         speedLimitContributions = contributions
+    }
+
+    fun chooseSpeedLimit(conflict: SpeedLimitConflict, choice: SpeedLimitChoice) {
+        _speedLimitChoices.update { it + (conflict to choice) }
     }
 
     fun buildCompletedTripRecord(nowMs: Long = System.currentTimeMillis()): CompletedTripRecord? {
@@ -252,7 +259,9 @@ class NavigationSessionController(
             previousStepIndex = current.currentStepIndex
         )
         val headingDeg = tick.bearingDeg ?: routeBearing
-        val activeLimit = resolveEffectiveSpeedLimit(route, turn.stepIndex, projection, tick)
+        val reading = resolveSpeedLimit(route, turn.stepIndex, projection, tick)
+        val choices = speedLimitChoices.value
+        val activeLimit = reading.effectiveLimit(choices)
         val speedAlert = speedAlertEvaluator.evaluate(
             SpeedAlertInput(
                 currentSpeedKmh = tick.speedKmh,
@@ -283,7 +292,8 @@ class NavigationSessionController(
             remainingDurationSeconds = route.durationSeconds * remainingFraction,
             currentSpeedKmh = tick.speedKmh,
             activeSpeedLimitKmh = activeLimit,
-            originalSpeedLimitKmh = route.steps.getOrNull(turn.stepIndex)?.maxSpeedKmh,
+            originalSpeedLimitKmh = reading.roadLimitKmh,
+            speedLimitConflict = reading.conflict?.takeUnless(choices::containsKey),
             speedAlert = speedAlert,
             matchedHazards = hazards,
             tripMetrics = metrics,
@@ -296,23 +306,21 @@ class NavigationSessionController(
         return next
     }
 
-    private fun resolveEffectiveSpeedLimit(
+    private fun resolveSpeedLimit(
         route: CalculatedRoute,
         stepIndex: Int,
         projection: PolylineProjection,
         tick: GpsTick
-    ): Int? {
+    ): SpeedLimitReading {
         val step = route.steps.getOrNull(stepIndex)
         val segment = projection.segmentIndex
         val roadHeading = MapGeometryUtils.bearingDegrees(route.polyline[segment], route.polyline[segment + 1])
         val headingError = tick.bearingDeg?.let { MapGeometryUtils.angularDiffDegrees(roadHeading, it) }
         val reverseThreshold =
             NavigationConfig.HALF_CIRCLE_DEGREES - NavigationConfig.SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG
-        if (headingError != null && headingError > reverseThreshold) {
-            scopedSpeedLimit.clear()
-            return null
-        }
-        val onRoute = projection.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
+        val reversing = headingError != null && headingError > reverseThreshold
+        if (reversing) scopedSpeedLimit.clear()
+        val onRoute = !reversing && projection.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
         return scopedSpeedLimit.resolve(
             road = stepIndex.takeIf { step != null && onRoute },
             tick = tick.copy(bearingDeg = tick.bearingDeg ?: roadHeading),
@@ -411,6 +419,7 @@ class NavigationSessionController(
                 remainingDurationSeconds = route.durationSeconds,
                 originalSpeedLimitKmh = step?.maxSpeedKmh,
                 activeSpeedLimitKmh = step?.maxSpeedKmh,
+                speedLimitConflict = null,
                 currentManeuver = step?.maneuver ?: TurnManeuver.STRAIGHT,
                 nextManeuver = following?.maneuver,
                 nextStreetName = following?.streetName.orEmpty(),
@@ -466,6 +475,7 @@ class NavigationSessionController(
             remainingDistanceMeters = updatedRoute.distanceMeters,
             activeSpeedLimitKmh = current.activeSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
             originalSpeedLimitKmh = current.originalSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
+            speedLimitConflict = current.speedLimitConflict.takeIf { updatedRoute === existingRoute },
             rerouteCount = current.rerouteCount + 1
         )
         _state.value = next

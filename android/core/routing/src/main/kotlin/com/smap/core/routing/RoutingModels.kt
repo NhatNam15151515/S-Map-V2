@@ -38,7 +38,9 @@ data class SnappedRoadPoint(
     val edgeKey: RoadEdgeKey? = null
 ) {
     fun speedLimitForHeading(headingDeg: Double?): Int? {
-        if (forwardLimitKmh == reverseLimitKmh) return forwardLimitKmh
+        if (forwardLimitKmh == null || reverseLimitKmh == null || forwardLimitKmh == reverseLimitKmh) {
+            return forwardLimitKmh ?: reverseLimitKmh
+        }
         return when (isForwardTravel(headingDeg)) {
             true -> forwardLimitKmh
             false -> reverseLimitKmh

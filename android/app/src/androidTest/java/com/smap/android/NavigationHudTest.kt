@@ -19,6 +19,8 @@ import com.smap.core.domain.model.RouteStep
 import com.smap.core.domain.model.TurnManeuver
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
+import com.smap.core.navigation.SpeedLimitChoice
+import com.smap.core.navigation.SpeedLimitConflict
 import com.smap.core.routing.CalculatedRoute
 import com.smap.feature.navigation.NavigationHud
 import com.smap.feature.navigation.NavigationHudActions
@@ -32,6 +34,34 @@ import org.junit.Test
 class NavigationHudTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun speedLimitConflictOffersRoadAndPersonalLimits() {
+        val conflict = SpeedLimitConflict(50, 40)
+        var selected: Pair<SpeedLimitConflict, SpeedLimitChoice>? = null
+        val activity = compose.activity
+        compose.runOnUiThread {
+            activity.setContent {
+                SMapTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        NavigationHud(
+                            state = NavigationState(),
+                            freeDrive = NavigationState(activeSpeedLimitKmh = 50, speedLimitConflict = conflict),
+                            actions = NavigationHudActions(
+                                onSpeedLimitConflictChoice = { limits, choice -> selected = limits to choice }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_speed_conflict_road, 50))
+            .assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(NavigationR.string.navigation_speed_conflict_personal, 40))
+            .performClick()
+        compose.runOnIdle { assertEquals(conflict to SpeedLimitChoice.PERSONAL, selected) }
+    }
 
     @Test
     fun speedLimitRemainsVisibleAfterOverspeedWarningFinishesFlashing() {
@@ -204,7 +234,7 @@ class NavigationHudTest {
                                 onSpeedLimitSelected = { limit, point, heading ->
                                     selectedLimit = limit
                                     selectedPoint = point
-                                    selectedHeading = heading
+                                    selectedHeading = checkNotNull(heading)
                                 }
                             )
                         )

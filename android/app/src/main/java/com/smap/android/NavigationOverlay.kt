@@ -54,7 +54,8 @@ internal fun NavigationOverlay(
                 speakTurnInstruction = speedometerViewModel::speakTurnInstruction,
                 speakOverspeed = speedometerViewModel::speakOverspeed,
                 speedAlertsEnabled = foreground,
-                speedAlerts = speedAlerts
+                speedAlerts = speedAlerts,
+                onSpeedLimitConflictChoice = routes::chooseSpeedLimit
             )
         )
     }
