@@ -52,15 +52,26 @@ class NavigationSpeedometerViewModelTest {
     }
 
     @Test
-    fun rejectsUnsupportedLimitAndMissingHeading() = runTest {
+    fun rejectsUnsupportedLimitAndMissingPosition() = runTest {
         val viewModel = NavigationSpeedometerViewModel(speedLimitDao, FakeVoiceAlertSpeaker())
 
         val point = GeoPoint(TEST_LATITUDE, TEST_LONGITUDE)
         viewModel.saveManualLimit(UNSUPPORTED_LIMIT_KMH, point, TEST_HEADING_DEGREES)
-        viewModel.saveManualLimit(TEST_LIMIT_KMH, point, null)
+        viewModel.saveManualLimit(TEST_LIMIT_KMH, null, TEST_HEADING_DEGREES)
 
         assertTrue(speedLimitDao.getAll().isEmpty())
         assertTrue(viewModel.uiState.value.saveFailed)
+    }
+
+    @Test
+    fun savesPersonalLimitWithoutHeading() = runTest {
+        val viewModel = NavigationSpeedometerViewModel(speedLimitDao, FakeVoiceAlertSpeaker())
+        viewModel.saveManualLimit(TEST_LIMIT_KMH, GeoPoint(TEST_LATITUDE, TEST_LONGITUDE), null)
+
+        val saved = speedLimitDao.getAll().single()
+        assertEquals(TEST_LIMIT_KMH, saved.speedLimitKmh)
+        assertEquals(null, saved.headingDeg)
+        assertFalse(viewModel.uiState.value.saveFailed)
     }
 
     private companion object {

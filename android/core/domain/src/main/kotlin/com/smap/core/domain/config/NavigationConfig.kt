@@ -28,6 +28,7 @@ object NavigationConfig {
 
     // Speed limit alerts & contribution matching
     const val SPEED_CONTRIBUTION_RADIUS_METERS: Double = 45.0
+    const val SPEED_LIMIT_FIX_GRACE_MS: Long = 2_000L
     const val SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG: Double = 45.0
     const val OVERSPEED_TOLERANCE_KMH: Double = 4.5
     const val UPCOMING_SPEED_WARN_NEAR_METERS: Double = 5.0

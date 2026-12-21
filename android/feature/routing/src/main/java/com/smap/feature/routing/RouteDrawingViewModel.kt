@@ -9,13 +9,17 @@ import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
-import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 import com.smap.core.location.LiveNavigationRunner
 import com.smap.core.navigation.GpsTick
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
+import com.smap.core.navigation.ScopedSpeedLimit
+import com.smap.core.navigation.SpeedLimitChoice
+import com.smap.core.navigation.SpeedLimitConflict
 import com.smap.core.routing.CalculatedRoute
+import com.smap.core.routing.RoadEdgeKey
 import com.smap.core.routing.RoutingOutcome
+import com.smap.core.routing.SnappedRoadPoint
 import com.smap.core.routing.VehicleProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -251,38 +257,65 @@ class RouteDrawingViewModel @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeFreeDrive(province: String?) = runner.locationTicks
-        .map { tick -> freeDriveState(tick, province) }
-        .transformLatest<NavigationState?, NavigationState?> { fix ->
-            emit(fix)
-            delay(NavigationConfig.FREE_DRIVE_FIX_TIMEOUT_MS)
-            emit(null)
+    fun observeFreeDrive(province: String?) = flow {
+        val speedLimit = ScopedSpeedLimit<Pair<RoadEdgeKey, Boolean>>()
+        var lastEdge: RoadEdgeKey? = null
+        val fixes = runner.locationTicks
+            .map { tick -> freeDriveFix(tick, province) }
+            .transformLatest<FreeDriveFix?, FreeDriveFix?> { fix ->
+                emit(fix)
+                delay(NavigationConfig.FREE_DRIVE_FIX_TIMEOUT_MS)
+                emit(null)
+            }
+            .catch { error ->
+                if (error !is SecurityException) throw error
+                emit(null)
+            }
+        val speedometer = combine(
+            fixes,
+            runner.observeLocalSpeedLimits(),
+            runner.sessionController.speedLimitChoices
+        ) { fix, localLimits, choices ->
+            if (fix == null) {
+                speedLimit.clear()
+                lastEdge = null
+                return@combine null
+            }
+            val (tick, road) = fix
+            if (tick.speedKmh < NavigationConfig.FREE_DRIVE_MIN_SPEED_KMH) return@combine null
+            val edge = road?.edgeKey
+            if (edge != null && edge != lastEdge) {
+                speedLimit.clear()
+                lastEdge = edge
+            }
+            val forward = road?.isForwardTravel(tick.bearingDeg)
+            val roadScope = if (edge != null && forward != null) edge to forward else null
+            val original = road?.speedLimitForHeading(tick.bearingDeg)
+            val point = road?.snappedPoint ?: tick.point
+            val reading = speedLimit.resolve(roadScope, tick, point, original, localLimits)
+            NavigationState(
+                currentSpeedKmh = tick.speedKmh,
+                snappedPosition = point,
+                cameraBearingDeg = tick.bearingDeg,
+                originalSpeedLimitKmh = reading.roadLimitKmh,
+                activeSpeedLimitKmh = reading.effectiveLimit(choices),
+                speedLimitConflict = reading.conflict?.takeUnless(choices::containsKey)
+            )
         }
-        .catch { error ->
-            if (error !is SecurityException) throw error
-            emit(null)
-        }
-        .combine(runner.observeLocalSpeedLimits()) { fix, localLimits ->
-            val state = fix ?: return@combine null
-            val point = state.snappedPosition ?: return@combine state
-            val userLimit = SpeedLimitContributionMatcher.resolveBestMatch(
-                userPosition = point,
-                userHeadingDeg = state.cameraBearingDeg,
-                candidates = localLimits
-            )?.speedLimitKmh
-            state.copy(activeSpeedLimitKmh = userLimit ?: state.originalSpeedLimitKmh)
-        }
+        emitAll(speedometer)
+    }
 
-    private suspend fun freeDriveState(tick: GpsTick, province: String?): NavigationState? {
-        if (tick.speedKmh < NavigationConfig.FREE_DRIVE_MIN_SPEED_KMH) return null
+    fun chooseSpeedLimit(conflict: SpeedLimitConflict, choice: SpeedLimitChoice) {
+        runner.sessionController.chooseSpeedLimit(conflict, choice)
+    }
+
+    private data class FreeDriveFix(val tick: GpsTick, val road: SnappedRoadPoint?)
+
+    private suspend fun freeDriveFix(tick: GpsTick, province: String?): FreeDriveFix {
+        if (tick.speedKmh < NavigationConfig.FREE_DRIVE_MIN_SPEED_KMH) return FreeDriveFix(tick, null)
         val road = withContext(Dispatchers.IO) { manager.snapToRoad(tick.point, province) }
             ?.takeIf { it.distanceMeters <= NavigationConfig.MAX_ACCEPTABLE_ACCURACY_METERS }
-        return NavigationState(
-            currentSpeedKmh = tick.speedKmh,
-            snappedPosition = road?.snappedPoint ?: tick.point,
-            cameraBearingDeg = tick.bearingDeg,
-            originalSpeedLimitKmh = road?.speedLimitForHeading(tick.bearingDeg)
-        )
+        return FreeDriveFix(tick, road)
     }
 
     fun dismissWaypointSkip() = runner.sessionController.dismissWaypointSkip()

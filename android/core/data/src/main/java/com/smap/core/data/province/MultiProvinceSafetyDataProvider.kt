@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Loads traffic hazards and speed-limit signs from installed province `overlay.db` databases
- * along a route's bounding box, merged with local Room [SpeedLimitContributionEntity] rows.
+ * along a route's bounding box. Local Room contributions are observed separately.
  */
 class MultiProvinceSafetyDataProvider(
     private val poiRepository: MultiProvincePoiRepository,
@@ -28,10 +28,9 @@ class MultiProvinceSafetyDataProvider(
         val bounds = computePaddedBounds(polyline)
         val overlayHazards = poiRepository.queryHazardsInBounds(bounds)
         val overlaySpeeds = poiRepository.querySpeedSignsInBounds(bounds)
-        val localSpeeds = speedLimitDao.getAll().map { it.toDomain() }
         RouteSafetyData(
             hazards = overlayHazards,
-            speedLimitContributions = localSpeeds + overlaySpeeds
+            speedLimitContributions = overlaySpeeds
         )
     }
 
@@ -65,7 +64,8 @@ class MultiProvinceSafetyDataProvider(
         speedLimitKmh = speedLimitKmh,
         headingDeg = headingDeg,
         source = parseSource(source),
-        confidence = confidence
+        confidence = confidence,
+        isLocal = true
     )
 
     private fun parseSource(raw: String): SpeedSource = when {

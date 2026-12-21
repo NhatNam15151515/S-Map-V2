@@ -59,7 +59,8 @@ data class SpeedLimitContribution(
     val speedLimitKmh: Int,
     val headingDeg: Double?,
     val source: SpeedSource,
-    val confidence: Double = 1.0
+    val confidence: Double = 1.0,
+    val isLocal: Boolean = false
 )
 
 enum class HazardType {

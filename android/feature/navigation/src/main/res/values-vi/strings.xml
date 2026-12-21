@@ -28,12 +28,15 @@
     <string name="navigation_speed_limit_unknown">+</string>
     <string name="navigation_speed_picker_open">Chọn tốc độ giới hạn</string>
     <string name="navigation_speed_picker_title">Đặt tốc độ giới hạn</string>
-    <string name="navigation_speed_picker_hint">Lưu giới hạn này ngoại tuyến theo chiều đường đang đi.</string>
-    <string name="navigation_speed_waiting_for_gps">Chờ vị trí và hướng di chuyển ổn định để lưu.</string>
+    <string name="navigation_speed_picker_hint">Lưu mức cá nhân để dùng khi đường chưa có dữ liệu giới hạn.</string>
+    <string name="navigation_speed_waiting_for_gps">Chờ vị trí ổn định để lưu.</string>
     <string name="navigation_speed_saving">Đang lưu tốc độ giới hạn…</string>
     <string name="navigation_speed_save_failed">Không thể lưu tốc độ giới hạn này.</string>
     <string name="navigation_speed_saved">Đã lưu ngoại tuyến %1$d km/h</string>
     <string name="navigation_speed_picker_close">Xong</string>
+    <string name="navigation_speed_conflict_title">Chọn giới hạn tốc độ</string>
+    <string name="navigation_speed_conflict_road">Theo dữ liệu đường · %1$d km/h</string>
+    <string name="navigation_speed_conflict_personal">Theo mức đã đặt · %1$d km/h</string>
     <string name="navigation_speed_value">%1$d</string>
     <string name="navigation_speed_unit">km/h</string>
     <string name="navigation_speed_option">%1$d km/h</string>

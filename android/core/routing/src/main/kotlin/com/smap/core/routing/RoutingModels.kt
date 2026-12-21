@@ -26,22 +26,35 @@ data class CalculatedRoute(
     val roadEnvironmentBySegment: List<RoadEnvironment> = emptyList()
 )
 
+data class RoadEdgeKey(val graphGeneration: Long, val edgeId: Int)
+
 data class SnappedRoadPoint(
     val snappedPoint: GeoPoint,
     val distanceMeters: Double,
     val streetName: String = "",
     val forwardLimitKmh: Int? = null,
     val reverseLimitKmh: Int? = null,
-    val forwardBearingDeg: Double? = null
+    val forwardBearingDeg: Double? = null,
+    val edgeKey: RoadEdgeKey? = null
 ) {
     fun speedLimitForHeading(headingDeg: Double?): Int? {
-        if (forwardLimitKmh == reverseLimitKmh) return forwardLimitKmh
+        if (forwardLimitKmh == null || reverseLimitKmh == null || forwardLimitKmh == reverseLimitKmh) {
+            return forwardLimitKmh ?: reverseLimitKmh
+        }
+        return when (isForwardTravel(headingDeg)) {
+            true -> forwardLimitKmh
+            false -> reverseLimitKmh
+            null -> null
+        }
+    }
+
+    fun isForwardTravel(headingDeg: Double?): Boolean? {
         if (headingDeg == null || forwardBearingDeg == null) return null
         val angle = MapGeometryUtils.angularDiffDegrees(forwardBearingDeg, headingDeg)
         val tolerance = NavigationConfig.SPEED_CONTRIBUTION_HEADING_TOLERANCE_DEG
         return when {
-            angle <= tolerance -> forwardLimitKmh
-            angle >= NavigationConfig.HALF_CIRCLE_DEGREES - tolerance -> reverseLimitKmh
+            angle <= tolerance -> true
+            angle >= NavigationConfig.HALF_CIRCLE_DEGREES - tolerance -> false
             else -> null
         }
     }

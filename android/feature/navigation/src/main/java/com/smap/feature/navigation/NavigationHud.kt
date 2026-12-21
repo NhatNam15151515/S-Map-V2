@@ -41,6 +41,8 @@ import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.navigation.NavigationState
 import com.smap.core.navigation.NavigationStatus
+import com.smap.core.navigation.SpeedLimitChoice
+import com.smap.core.navigation.SpeedLimitConflict
 import dev.chrisbanes.haze.HazeState
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -93,7 +95,8 @@ fun BoxScope.NavigationHud(
             state = speedState,
             uiState = actions.speedometerState,
             onLimitSelected = actions.onSpeedLimitSelected,
-            hazeState = hazeState
+            hazeState = hazeState,
+            onLimitConflictChoice = actions.onSpeedLimitConflictChoice.takeIf { actions.speedAlertsEnabled }
         )
     }
 }
@@ -102,11 +105,12 @@ data class NavigationHudActions(
     val onStop: () -> Unit = {},
     val onRecenter: () -> Unit = {},
     val speedometerState: SpeedometerUiState = SpeedometerUiState(),
-    val onSpeedLimitSelected: (Int, GeoPoint, Double) -> Unit = { _, _, _ -> },
+    val onSpeedLimitSelected: (Int, GeoPoint, Double?) -> Unit = { _, _, _ -> },
     val speakTurnInstruction: (String) -> Unit = {},
     val speakOverspeed: (String) -> Unit = {},
     val speedAlertsEnabled: Boolean = true,
-    val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences()
+    val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences(),
+    val onSpeedLimitConflictChoice: ((SpeedLimitConflict, SpeedLimitChoice) -> Unit)? = null
 )
 
 @Composable
