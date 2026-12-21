@@ -38,8 +38,12 @@ internal fun AccountCard(model: SettingsViewModel, activity: Activity, url: Stri
             scope.launch {
                 try {
                     if (account == null) {
-                        val token = googleToken(activity, credentials, clientId)
-                        failed = !model.login(url, token)
+                        if (clientId.isBlank()) {
+                            failed = true
+                        } else {
+                            val token = googleToken(activity, credentials, clientId)
+                            failed = !model.login(url, token)
+                        }
                     } else {
                         model.logout()
                         credentials.clearCredentialState(ClearCredentialStateRequest())

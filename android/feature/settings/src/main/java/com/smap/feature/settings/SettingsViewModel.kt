@@ -6,12 +6,17 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.SpeedAlertTiming
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.sync.AuthSession
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class OfflinePacks(val base: Int, val overlay: Int)
@@ -23,14 +28,33 @@ internal fun ProvinceStorageLayout.inventory(): OfflinePacks {
     return OfflinePacks(baseFiles.count { it.isFile }, overlayFiles.count { it.isFile })
 }
 
+internal fun resolveAccountProfile(
+    firebase: AccountProfile?,
+    synced: AuthSession?
+): AccountProfile? = firebase ?: synced?.let {
+    AccountProfile(uid = it.userId, email = it.email, displayName = it.displayName)
+}
+
+internal fun isConfiguredApiUrl(url: String): Boolean = url.isNotBlank() &&
+    !url.contains("example.invalid", ignoreCase = true)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val store: UserPreferencesDataStore,
     private val auth: AuthSyncManager,
+    private val firebaseAuth: FirebaseAuthGateway,
     private val layout: ProvinceStorageLayout
 ) : ViewModel() {
     val preferences = store.preferencesFlow
-    internal val session = auth.sessionFlow
+    internal val session: StateFlow<AccountProfile?> = combine(
+        firebaseAuth.accountFlow,
+        auth.sessionFlow,
+        ::resolveAccountProfile
+    ).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(SESSION_STOP_TIMEOUT_MS),
+        initialValue = resolveAccountProfile(firebaseAuth.accountFlow.value, auth.sessionFlow.value)
+    )
     private val inventory = MutableStateFlow(OfflinePacks(0, 0))
     internal val packs = inventory.asStateFlow()
 
@@ -40,9 +64,22 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    suspend fun login(url: String, token: String): Boolean = auth.signInWithGoogle(url, token).isSuccess
+    suspend fun login(url: String, token: String): Boolean {
+        val firebaseResult = firebaseAuth.signInWithGoogleIdToken(token)
+        if (isConfiguredApiUrl(url)) {
+            auth.signInWithGoogle(url, token)
+        }
+        return firebaseResult.isSuccess
+    }
 
-    suspend fun logout() = auth.signOut()
+    suspend fun logout() {
+        firebaseAuth.signOut()
+        auth.signOut()
+    }
+
+    private companion object {
+        const val SESSION_STOP_TIMEOUT_MS = 5_000L
+    }
 
     fun theme(value: AppThemeMode) {
         viewModelScope.launch { store.setThemeMode(value) }
