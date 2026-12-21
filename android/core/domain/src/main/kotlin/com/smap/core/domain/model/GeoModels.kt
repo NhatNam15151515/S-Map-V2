@@ -1,5 +1,7 @@
 package com.smap.core.domain.model
 
+import com.smap.core.domain.config.NavigationConfig
+
 data class GeoPoint(
     val lat: Double,
     val lon: Double
@@ -44,7 +46,10 @@ data class RouteStep(
     val startIndex: Int,
     val endIndex: Int,
     val maxSpeedKmh: Int? = null,
-    val maneuver: TurnManeuver = TurnManeuver.STRAIGHT
+    val maneuver: TurnManeuver = TurnManeuver.STRAIGHT,
+    val startedAtMs: Long = 0L,
+    val endedAtMs: Long = 0L,
+    val pausedDurationSeconds: Double = 0.0
 )
 
 enum class SpeedSource(val priority: Int) {
@@ -122,5 +127,11 @@ data class TripLeg(
     val distanceMeters: Double,
     val durationSeconds: Double,
     val averageSpeedKmh: Double,
-    val maxSpeedKmh: Double
-)
+    val maxSpeedKmh: Double,
+    val startedAtMs: Long = 0L,
+    val endedAtMs: Long = 0L,
+    val pausedDurationSeconds: Double = 0.0
+) {
+    val hasPause: Boolean
+        get() = pausedDurationSeconds >= NavigationConfig.LEG_PAUSE_THRESHOLD_SECONDS
+}

@@ -100,6 +100,17 @@ private fun ActivityHistory(
         items(state.trips, key = { it.clientId }) { trip ->
             StatCard(Modifier.clickable { open(trip.clientId) }) {
                 Text(trip.day(ZoneId.systemDefault()).toString())
+                if (trip.startTimeMs > 0L && trip.endTimeMs >= trip.startTimeMs) {
+                    Text(
+                        stringResource(
+                            R.string.trip_time_range,
+                            formatTripClock(trip.startTimeMs),
+                            formatTripClock(trip.endTimeMs)
+                        ),
+                        style = SMapTheme.typography.label,
+                        color = SMapTheme.colors.mutedContent
+                    )
+                }
                 TripName(trip)
                 Text(stringResource(R.string.total, trip.distanceMeters / METERS_PER_KM))
             }

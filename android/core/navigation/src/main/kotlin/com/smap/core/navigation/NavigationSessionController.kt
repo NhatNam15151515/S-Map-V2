@@ -124,8 +124,15 @@ class NavigationSessionController(
         if (points.size < 2 && metrics.distanceMeters <= 0.0) {
             return null
         }
-        val recordedLegs = TripLegExtractor.extractLegs(metricsTracker.snapshotRecordedSteps())
-        val legs = recordedLegs.ifEmpty { TripLegExtractor.extractLegs(route.steps) }
+        val startMs = metricsTracker.startedAtMs() ?: nowMs
+        val endMs = (metricsTracker.lastTimestampMs() ?: nowMs).coerceAtLeast(startMs)
+        val recordedLegs = TripLegExtractor.extractLegs(
+            metricsTracker.snapshotRecordedSteps(),
+            fallbackStartMs = startMs
+        )
+        val legs = recordedLegs.ifEmpty {
+            TripLegExtractor.extractLegs(route.steps, fallbackStartMs = startMs)
+        }
         val resolvedOrigin = originLabel.ifBlank {
             legs.firstOrNull()?.streetName.orEmpty().ifBlank {
                 route.steps.firstOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
@@ -136,8 +143,6 @@ class NavigationSessionController(
                 route.steps.lastOrNull { it.streetName.isNotBlank() }?.streetName.orEmpty()
             }
         }
-        val startMs = metricsTracker.startedAtMs() ?: nowMs
-        val endMs = (metricsTracker.lastTimestampMs() ?: nowMs).coerceAtLeast(startMs)
         return CompletedTripRecord(
             startTimeMs = startMs,
             endTimeMs = endMs,

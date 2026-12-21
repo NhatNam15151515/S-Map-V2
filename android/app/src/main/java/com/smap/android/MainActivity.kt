@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -139,8 +140,20 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
 internal fun TripHistoryTab(bottomContentPadding: Dp) {
     ActivityScreen(hiltViewModel(), bottomContentPadding) { points ->
         val context = LocalContext.current
-        val tiles = remember(context) { findInstalledTiles(context)?.uri }
-        MapLibreScreen(uiState = MapUiState(tiles, line = points, replay = true), onAddPlace = {})
+        val tiles = remember(context, points.firstOrNull()) {
+            findInstalledTilesForPoint(context, points.firstOrNull())?.uri
+        }
+        MapLibreScreen(
+            uiState = MapUiState(
+                pmtilesUri = tiles,
+                puck = points.firstOrNull(),
+                destinationPin = points.lastOrNull().takeIf { points.size > 1 },
+                line = points,
+                replay = true
+            ),
+            onAddPlace = {},
+            modifier = Modifier.clip(SMapTheme.radius.card)
+        )
     }
 }
 
@@ -437,6 +450,21 @@ private fun findInstalledTiles(context: android.content.Context, preferred: Stri
                 InstalledTiles(it, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
             }
         }
+}
+
+private fun findInstalledTilesForPoint(context: android.content.Context, point: GeoPoint?): InstalledTiles? {
+    if (point == null) return findInstalledTiles(context)
+    val layout = ProvinceStorageLayout(context.filesDir)
+    val installed = layout.listInstalledProvinceCodes()
+        .filter { layout.tilesFile(it).isFile }
+        .map { code ->
+            val file = layout.tilesFile(code)
+            val key = InstalledTilesCacheKey(file.absolutePath, file.lastModified())
+            installedTilesCache.getOrPut(key) {
+                InstalledTiles(code, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
+            }
+        }
+    return installed.firstOrNull { it.coverage?.bounds?.contains(point) == true } ?: findInstalledTiles(context)
 }
 
 @Composable

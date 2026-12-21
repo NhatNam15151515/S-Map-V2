@@ -49,6 +49,9 @@ object NavigationConfig {
 
     // Trip leg extraction
     const val MIN_LEG_DISTANCE_METERS: Double = 15.0
+    const val LEG_PAUSE_THRESHOLD_SECONDS: Double = 600.0
+    const val LEG_PAUSE_THRESHOLD_MS: Long = 600_000L
+    const val PAUSE_DWELL_RADIUS_METERS: Double = 25.0
 
     // Map camera & cache defaults
     const val HOME_MIN_PRESERVE_ZOOM: Double = 8.0
