@@ -134,9 +134,35 @@ class NavigationSessionControllerTest {
         assertTrue(fakeEngine.lastTargetPoint != sampleRoute.polyline.last())
         assertEquals(sampleRoute.polyline.last(), rerouted.activeRoute?.polyline?.last())
     }
+
+    @Test
+    fun rerouteExceptionRecoversToNavigatingAndDegradedTickAdvancesWithoutReroute() = runTest {
+        val flakyEngine = FakeRoutingEngine(failWithException = true)
+        val controller = NavigationSessionController(flakyEngine)
+        controller.startNavigation(sampleRoute)
+
+        // Degraded fix (65m) off-line updates progress but never triggers off-route reroute
+        val degraded = controller.onGpsTick(tick(10.7708, 106.65055, 7.0, 1_000L, acc = 65.0))
+        assertEquals(NavigationStatus.NAVIGATING, degraded.status)
+        assertEquals(0, flakyEngine.routeCallCount)
+        assertTrue(degraded.remainingDistanceMeters < sampleRoute.distanceMeters)
+
+        // Two accurate off-route ticks trigger reroute whose engine throws -> stays NAVIGATING
+        controller.onGpsTick(tick(10.7709, 106.65055, 7.0, 2_000L, acc = 6.0))
+        val afterCrash = controller.onGpsTick(tick(10.7710, 106.65055, 7.0, 3_000L, acc = 6.0))
+        assertEquals(NavigationStatus.NAVIGATING, afterCrash.status)
+        assertEquals(1, flakyEngine.routeCallCount)
+
+        // Subsequent GPS ticks continue advancing normally
+        val continued = controller.onGpsTick(tick(10.7720, 106.6500, 7.0, 4_000L, acc = 6.0))
+        assertEquals(NavigationStatus.NAVIGATING, continued.status)
+        assertTrue(continued.remainingDistanceMeters < afterCrash.remainingDistanceMeters)
+    }
 }
 
-private class FakeRoutingEngine : OfflineRoutingEngine {
+private class FakeRoutingEngine(
+    private val failWithException: Boolean = false
+) : OfflineRoutingEngine {
     var routeCallCount: Int = 0
     var lastTargetPoint: GeoPoint? = null
 
@@ -150,6 +176,7 @@ private class FakeRoutingEngine : OfflineRoutingEngine {
     ): RoutingOutcome {
         routeCallCount++
         lastTargetPoint = waypoints.last()
+        if (failWithException) error("Transient graph failure")
         return RoutingOutcome.Success(
             primary = CalculatedRoute(
                 polyline = waypoints,

@@ -13,8 +13,21 @@ object NavigationConfig {
 
     // GPS noise & stationary clamp (OS Fused 1Hz + 3 rules)
     const val MAX_ACCEPTABLE_ACCURACY_METERS: Double = 35.0
+    const val MAX_DEGRADED_ACCURACY_METERS: Double = 100.0
+    const val DEGRADED_GPS_FALLBACK_MS: Long = 5_000L
     const val STATIONARY_SPEED_MPS: Double = 1.5
     const val STATIONARY_DRIFT_METERS: Double = 4.0
+    const val DERIVED_SPEED_MIN_RAW_MPS: Double = 0.5
+    const val DERIVED_SPEED_MIN_DISPLACEMENT_METERS: Double = 2.5
+    const val DERIVED_SPEED_MIN_DT_SECONDS: Double = 0.3
+    const val DERIVED_SPEED_MAX_DT_SECONDS: Double = 15.0
+    const val DERIVED_SPEED_MAX_MPS: Double = 35.0
+    const val DERIVED_BEARING_MIN_DISPLACEMENT_METERS: Double = 2.0
+    const val GPS_FUSED_STALE_FALLBACK_MS: Long = 3_000L
+    const val GPS_WATCHDOG_CHECK_INTERVAL_MS: Long = 5_000L
+    const val GPS_WATCHDOG_STALE_RESTART_MS: Long = 8_000L
+    const val GPS_LAST_KNOWN_MAX_AGE_MS: Long = 60_000L
+    const val GPS_STREAM_STOP_TIMEOUT_MS: Long = 5_000L
     const val AUTO_RECENTER_SECONDS: Long = 8L
 
     // Off-route & unified incremental rerouting

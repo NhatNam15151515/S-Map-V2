@@ -16,6 +16,7 @@ import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingOutcome
 import com.smap.core.routing.VehicleProfile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -186,7 +187,7 @@ class NavigationSessionController(
         val invalidTick = current.status != NavigationStatus.NAVIGATING ||
             route == null ||
             route.polyline.size < 2 ||
-            tick.accuracyMeters > NavigationConfig.MAX_ACCEPTABLE_ACCURACY_METERS
+            tick.accuracyMeters > NavigationConfig.MAX_DEGRADED_ACCURACY_METERS
         if (invalidTick) return current
 
         val projection = projectNavigationPosition(tick, current, route!!) ?: return current
@@ -396,7 +397,13 @@ class NavigationSessionController(
 
     private suspend fun routeVia(position: GeoPoint, indices: List<Int>): CalculatedRoute? {
         val points = listOf(position) + indices.map { routeWaypoints[it] } + routeWaypoints.last()
-        val result = routingEngine.calculateRoute(points, activeProfile, includeAlternatives = false)
+        val result = try {
+            routingEngine.calculateRoute(points, activeProfile, includeAlternatives = false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         return (result as? RoutingOutcome.Success)?.primary
     }
 
@@ -445,11 +452,17 @@ class NavigationSessionController(
         _state.value = current.copy(status = NavigationStatus.REROUTING)
         val anchor = IncrementalRerouteHelper.findRejoinAnchor(tick.point, existingRoute.polyline)
         val targetPoint = anchor?.anchorPoint ?: existingRoute.polyline.last()
-        val outcome = routingEngine.calculateRoute(
-            waypoints = listOf(tick.point, targetPoint),
-            profile = activeProfile,
-            includeAlternatives = false
-        )
+        val outcome = try {
+            routingEngine.calculateRoute(
+                waypoints = listOf(tick.point, targetPoint),
+                profile = activeProfile,
+                includeAlternatives = false
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
 
         if (version != sessionVersion) return _state.value
         offRouteDetector.reset()

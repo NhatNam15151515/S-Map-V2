@@ -269,4 +269,49 @@ class LiveNavigationRunnerTest {
         runner.clearLastCompletedTripId()
         assertNull(runner.lastCompletedTripId.value)
     }
+
+    @Test
+    fun `runner keeps receiving GPS ticks when launcher or voice alert throws`() = runTest(UnconfinedTestDispatcher()) {
+        val realFlow = MutableSharedFlow<GpsTick>(extraBufferCapacity = 4)
+        val realSource = object : LocationSource {
+            override val ticks: Flow<GpsTick> = realFlow
+        }
+        val throwingLauncher = object : NavigationServiceLauncher {
+            override fun startForegroundNavigation(config: NavigationNotificationConfig?) {
+                error("Foreground service blocked temporarily")
+            }
+
+            override fun stopForegroundNavigation() = Unit
+        }
+        var speakCalls = 0
+        val flakySpeaker = object : VoiceAlertSpeaker {
+            override fun speak(text: String, priority: VoiceAlertPriority) {
+                speakCalls++
+                if (speakCalls == 1) error("TTS engine busy")
+            }
+
+            override fun stop() = Unit
+            override fun close() = Unit
+        }
+        val formatter = object : NavigationVoiceAlertFormatter {
+            override fun formatSpeedAlert(decision: SpeedAlertDecision): String = "overspeed"
+            override fun formatHazardAlert(matched: MatchedHazard): String = "hazard"
+        }
+        val runner = LiveNavigationRunner(
+            sessionController = NavigationSessionController(stubEngine),
+            locationSource = realSource,
+            serviceLauncher = throwingLauncher,
+            voiceAlertSpeaker = flakySpeaker,
+            voiceFormatter = formatter
+        )
+
+        runner.start(route = sampleRoute, scope = backgroundScope, speedAlertsEnabled = true)
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7700, 106.7000), 14.0, 0.0, 5.0, 1_000L))
+        realFlow.tryEmit(GpsTick(GeoPoint(10.7710, 106.7000), 10.0, 0.0, 5.0, 2_000L))
+
+        assertTrue(runner.isRunning())
+        assertEquals(NavigationStatus.NAVIGATING, runner.state.value.status)
+        assertTrue(runner.state.value.remainingDistanceMeters < sampleRoute.distanceMeters)
+        runner.stop()
+    }
 }
