@@ -1,6 +1,7 @@
 package com.smap.core.location.di
 
 import android.content.Context
+import android.location.LocationManager
 import com.google.android.gms.location.LocationServices
 import com.smap.core.database.dao.TripDao
 import com.smap.core.database.datastore.UserPreferencesDataStore
@@ -53,7 +54,9 @@ object LocationModule {
         noiseFilter: GpsNoiseFilter
     ): LocationSource = AndroidFusedLocationSource(
         fusedClient = LocationServices.getFusedLocationProviderClient(context.applicationContext),
-        noiseFilter = noiseFilter
+        noiseFilter = noiseFilter,
+        locationManager = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager,
+        permissionChecker = { AndroidFusedLocationSource.hasLocationPermission(context.applicationContext) }
     )
 
     @Provides

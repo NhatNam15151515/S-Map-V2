@@ -30,8 +30,11 @@ class NavigationForegroundService : Service() {
         }
 
         val channelName = intent?.getStringExtra(EXTRA_CHANNEL_NAME).orEmpty()
+            .ifBlank { getString(R.string.smap_nav_service_channel_name) }
         val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty()
+            .ifBlank { getString(R.string.smap_nav_service_title) }
         val content = intent?.getStringExtra(EXTRA_CONTENT).orEmpty()
+            .ifBlank { getString(R.string.smap_nav_service_content) }
         val iconResId = intent?.getIntExtra(EXTRA_ICON_RES_ID, android.R.drawable.ic_menu_mylocation)
             ?: android.R.drawable.ic_menu_mylocation
 
@@ -51,7 +54,13 @@ class NavigationForegroundService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        val started = runCatching {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+        }.isSuccess
+        if (!started) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         acquireWakeLock()
         return START_STICKY
     }

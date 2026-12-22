@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
@@ -103,17 +107,14 @@ fun MapRoute(
 @Composable
 private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simulated: Boolean) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants.values.any { it }) viewModel.startLocationUpdates()
     }
 
-    LaunchedEffect(navigating, simulated) {
-        if (navigating || simulated) {
-            viewModel.stopLocationUpdates()
-            return@LaunchedEffect
-        }
+    fun hasLocationPermission(): Boolean {
         val fineGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -122,7 +123,26 @@ private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simula
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-        if (fineGranted || coarseGranted) {
+        return fineGranted || coarseGranted
+    }
+
+    DisposableEffect(lifecycleOwner, navigating, simulated) {
+        val observer = LifecycleEventObserver { _, event ->
+            val canResumeUpdates = !navigating && !simulated && hasLocationPermission()
+            if (event == Lifecycle.Event.ON_RESUME && canResumeUpdates) {
+                viewModel.startLocationUpdates()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(navigating, simulated) {
+        if (navigating || simulated) {
+            viewModel.stopLocationUpdates()
+            return@LaunchedEffect
+        }
+        if (hasLocationPermission()) {
             viewModel.startLocationUpdates()
         } else {
             permissionLauncher.launch(

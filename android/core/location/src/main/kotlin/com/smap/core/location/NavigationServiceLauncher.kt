@@ -34,10 +34,14 @@ class AndroidNavigationServiceLauncher(
             content = resolved.content,
             iconResId = resolved.iconResId
         )
-        ContextCompat.startForegroundService(context, intent)
+        runCatching {
+            ContextCompat.startForegroundService(context, intent)
+        }
     }
 
     override fun stopForegroundNavigation() {
-        context.stopService(NavigationForegroundService.stopIntent(context))
+        runCatching {
+            context.stopService(NavigationForegroundService.stopIntent(context))
+        }
     }
 }

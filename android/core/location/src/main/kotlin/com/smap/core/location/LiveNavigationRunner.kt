@@ -17,12 +17,14 @@ import com.smap.core.navigation.NavigationStatus
 import com.smap.core.routing.CalculatedRoute
 import com.smap.core.routing.VehicleProfile
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -102,8 +104,9 @@ class LiveNavigationRunner(
             stopForegroundServiceIfActive()
             simulator.attachRoute(route.polyline)
         } else {
-            serviceLauncher?.startForegroundNavigation(notificationConfig)
-            foregroundServiceActive = serviceLauncher != null
+            val launcher = serviceLauncher
+            foregroundServiceActive = launcher != null &&
+                runCatching { launcher.startForegroundNavigation(notificationConfig) }.isSuccess
         }
         val activeSource: LocationSource = simulator ?: locationSource
         collectionJob = scope.launch {
@@ -113,19 +116,29 @@ class LiveNavigationRunner(
                     preferencesDataStore.preferencesFlow.collect { voiceEnabled = it.speedAlerts.voiceEnabled }
                 }
             }
-            activeSource.ticks.collect { tick ->
-                val next = sessionController.onGpsTick(tick, speedAlertsEnabled = voiceEnabled)
-                persistSnapshotIfUpdated(next.latestSnapshot)
-                if (voiceEnabled) {
-                    dispatchVoiceAlerts(next, handleOverspeedInHud)
+            activeSource.ticks
+                .catch { error ->
+                    if (error is CancellationException) throw error
                 }
-                if (next.status == NavigationStatus.ARRIVED) {
-                    persistCompletedTripRecord(sessionController.buildCompletedTripRecord(tick.timestampMs))
-                    preferencesDataStore?.setActiveTripSnapshot(null)
-                    stopForegroundServiceIfActive()
-                    cancelJobs()
+                .collect { tick ->
+                    try {
+                        val next = sessionController.onGpsTick(tick, speedAlertsEnabled = voiceEnabled)
+                        persistSnapshotIfUpdated(next.latestSnapshot)
+                        if (voiceEnabled) {
+                            dispatchVoiceAlerts(next, handleOverspeedInHud)
+                        }
+                        if (next.status == NavigationStatus.ARRIVED) {
+                            persistCompletedTripRecord(sessionController.buildCompletedTripRecord(tick.timestampMs))
+                            preferencesDataStore?.setActiveTripSnapshot(null)
+                            stopForegroundServiceIfActive()
+                            cancelJobs()
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep live GPS collection alive if a single tick encounters a transient failure.
+                    }
                 }
-            }
         }
     }
 
