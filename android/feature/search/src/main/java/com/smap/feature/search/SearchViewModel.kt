@@ -169,7 +169,7 @@ class SearchViewModel @Inject constructor(
         val keyword = mutableUiState.value.mapQuery.takeIf { repeatQuery }
         showOnMap(keyword, fit = false) {
             if (keyword != null) {
-                offlineSearchService.search(keyword).map { it.poi }.filter { bounds.contains(it.point) }
+                offlineSearchService.searchInViewportByQuery(keyword, bounds)
             } else {
                 offlineSearchService.searchInViewport(bounds, category.takeUnless { it == SearchCategoryId.ALL })
             }

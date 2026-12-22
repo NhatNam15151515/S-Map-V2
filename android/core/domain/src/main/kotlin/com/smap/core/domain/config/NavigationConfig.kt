@@ -75,4 +75,6 @@ object NavigationConfig {
     const val MAP_TAP_POI_RADIUS_METERS: Double = 55.0
     const val MAP_TAP_ROAD_SNAP_MAX_METERS: Double = 45.0
     const val MAP_TAP_QUERY_LIMIT: Int = 12
+    const val MAP_TAP_GESTURE_COOLDOWN_MS: Long = 280L
+    const val SEARCH_RESULT_PIN_HIT_RADIUS_DP: Float = 28f
 }

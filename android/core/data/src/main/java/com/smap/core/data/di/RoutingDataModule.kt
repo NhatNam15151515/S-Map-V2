@@ -5,6 +5,7 @@ import com.smap.core.data.poi.OfflineMapPointResolver
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.data.province.MultiProvinceSafetyDataProvider
+import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.dao.SpeedLimitContributionDao
@@ -47,4 +48,10 @@ object RoutingDataModule {
         searchService: OfflineSearchService,
         routingManager: MultiProvinceRoutingManager
     ): MapPointResolver = OfflineMapPointResolver(searchService, routingManager)
+
+    @Provides
+    @Singleton
+    fun provideMultiProvinceTileSource(
+        layout: ProvinceStorageLayout
+    ): MultiProvinceTileSource = MultiProvinceTileSource(layout)
 }

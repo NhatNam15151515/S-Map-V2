@@ -5,6 +5,7 @@ package com.smap.feature.search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -322,21 +323,26 @@ private fun SearchSuggestions(
 
 /** A non-modal sheet leaves the pins and map gestures accessible. */
 @Composable
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 fun MapResultsSheet(
     state: SearchUiState,
     onSelected: (PoiItem) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    collapseRequest: Int = 0,
     hazeState: HazeState? = null
 ) {
     val spacing = SMapTheme.spacing
     var sheetFraction by remember { mutableFloatStateOf(RESULT_SHEET_INITIAL) }
+    LaunchedEffect(collapseRequest) {
+        if (collapseRequest > 0) sheetFraction = RESULT_SHEET_MIN
+    }
     val targetFraction = sheetFraction.coerceIn(RESULT_SHEET_MIN, RESULT_SHEET_MAX)
     LiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight(targetFraction)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, dragAmount ->
@@ -393,11 +399,11 @@ fun MapResultsSheet(
     }
 }
 
-private const val RESULT_SHEET_INITIAL = 0.72f
+private const val RESULT_SHEET_INITIAL = 0.52f
 private const val RESULT_SHEET_MIN = 0.22f
 private const val RESULT_SHEET_MAX = 1f
-private const val RESULT_SHEET_SNAP_MIN = 0.42f
-private const val RESULT_SHEET_SNAP_MAX = 0.82f
+private const val RESULT_SHEET_SNAP_MIN = 0.36f
+private const val RESULT_SHEET_SNAP_MAX = 0.76f
 
 @Composable
 private fun SearchResultList(

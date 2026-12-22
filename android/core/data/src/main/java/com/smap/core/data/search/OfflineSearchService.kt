@@ -51,6 +51,31 @@ class OfflineSearchService(
         filtered.take(limit)
     }
 
+    suspend fun searchInViewportByQuery(
+        rawQuery: String,
+        bounds: GeoBounds,
+        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    ): List<PoiItem> = withContext(Dispatchers.IO) {
+        val parsed = VietnameseAddressParser.parse(rawQuery)
+        if (parsed.normalizedAscii.isEmpty()) {
+            return@withContext emptyList()
+        }
+        val spatialHits = PoiContributionOverlayHelper.filterPois(
+            pois = poiRepository.queryInBounds(bounds, category = null, limit = VIEWPORT_QUERY_SCAN_LIMIT),
+            query = parsed.normalizedAscii,
+            bounds = bounds
+        )
+        val ftsHits = poiRepository.searchByFts(parsed.normalizedAscii, limit = FTS_VIEWPORT_SCAN_LIMIT)
+            .filter { bounds.contains(it.point) }
+        val combined = (spatialHits + ftsHits).distinctBy(PoiItem::poiKey)
+        val merged = mergeLocalContributions(combined, query = parsed.normalizedAscii, bounds = bounds)
+        val viewportCenter = GeoPoint(
+            lat = (bounds.minLat + bounds.maxLat) / 2.0,
+            lon = (bounds.minLon + bounds.maxLon) / 2.0
+        )
+        PoiSearchRanker.rank(merged, parsed, viewportCenter).map { it.poi }.take(limit)
+    }
+
     private suspend fun mergeLocalContributions(
         basePois: List<PoiItem>,
         query: String,
@@ -60,5 +85,10 @@ class OfflineSearchService(
         if (localContribs.isEmpty()) return basePois
         val overlaid = PoiContributionOverlayHelper.applyOverlay(basePois, localContribs)
         return PoiContributionOverlayHelper.filterPois(overlaid, query = query, bounds = bounds)
+    }
+
+    private companion object {
+        const val VIEWPORT_QUERY_SCAN_LIMIT = 500
+        const val FTS_VIEWPORT_SCAN_LIMIT = 200
     }
 }

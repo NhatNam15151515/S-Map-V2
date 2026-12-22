@@ -15,13 +15,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.settings.SettingsViewModel
 import java.util.Locale
 
 @Composable
-internal fun ConfiguredApp(activity: Activity) {
+internal fun ConfiguredApp(
+    activity: Activity,
+    tileSource: MultiProvinceTileSource? = null
+) {
     val model: SettingsViewModel = hiltViewModel()
     val prefs by model.preferences.collectAsState(initial = null)
     val currentPrefs = prefs ?: return
@@ -48,7 +52,8 @@ internal fun ConfiguredApp(activity: Activity) {
                 settings = model,
                 alerts = currentPrefs.speedAlerts,
                 onboardingCompleted = currentPrefs.onboardingCompleted,
-                cachedMapState = currentPrefs.cachedMapState
+                cachedMapState = currentPrefs.cachedMapState,
+                tileSource = tileSource
             )
         }
     }
