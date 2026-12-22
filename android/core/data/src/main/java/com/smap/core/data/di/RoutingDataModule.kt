@@ -1,9 +1,12 @@
 package com.smap.core.data.di
 
+import com.smap.core.data.poi.MapPointResolver
+import com.smap.core.data.poi.OfflineMapPointResolver
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.data.province.MultiProvinceSafetyDataProvider
 import com.smap.core.data.province.ProvinceStorageLayout
+import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.dao.SpeedLimitContributionDao
 import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.routing.GraphHopperJvmAdapter
@@ -37,4 +40,11 @@ object RoutingDataModule {
         poiRepository: MultiProvincePoiRepository,
         speedLimitDao: SpeedLimitContributionDao
     ): NavigationSafetyDataProvider = MultiProvinceSafetyDataProvider(poiRepository, speedLimitDao)
+
+    @Provides
+    @Singleton
+    fun provideMapPointResolver(
+        searchService: OfflineSearchService,
+        routingManager: MultiProvinceRoutingManager
+    ): MapPointResolver = OfflineMapPointResolver(searchService, routingManager)
 }

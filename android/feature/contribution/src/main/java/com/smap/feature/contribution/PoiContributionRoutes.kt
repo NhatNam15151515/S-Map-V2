@@ -43,11 +43,22 @@ fun PoiContributionRoute(
         val favorite = remember(poi.poiKey) { viewModel.observeIsFavorite(poi.poiKey) }
         val isFavorite by favorite.collectAsState(initial = false)
         val distance = location?.let { MapGeometryUtils.haversineMeters(it, poi.point) }
+        val titleFallback = if (poi.street.isNotBlank()) {
+            stringResource(R.string.poi_near_street, poi.street)
+        } else {
+            stringResource(R.string.poi_dropped_pin_title)
+        }
+        val actionPoi = if (state.isDroppedPin && poi.name.isBlank()) {
+            poi.copy(name = titleFallback, address = poi.address.ifBlank { poi.street })
+        } else {
+            poi
+        }
         PoiQuickCard(
             state = PoiQuickCardState(
                 poi = poi,
                 isFavorite = isFavorite,
                 isLocalUpdate = poi.isCommunityOverlay,
+                isDroppedPin = state.isDroppedPin,
                 distanceAndEta = distance?.let { stringResource(R.string.poi_distance, it) },
                 note = poi.note,
                 error = state.error
@@ -55,15 +66,17 @@ fun PoiContributionRoute(
             hazeState = hazeState,
             actions = PoiQuickCardActions(
                 onClose = { viewModel.select(null) },
-                onToggleFavorite = { viewModel.toggleFavorite(poi) },
+                onToggleFavorite = { viewModel.toggleFavorite(actionPoi) },
                 onCopyCoordinates = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText(null, it))
                     Toast.makeText(context, R.string.poi_coordinates_copied, Toast.LENGTH_SHORT).show()
                 },
-                onEdit = { viewModel.edit(poi) },
-                onDirections = { onDirections(poi) },
-                onDrawRoute = { onDrawRoute(poi) }
+                onEdit = {
+                    if (state.isDroppedPin) viewModel.createFromDroppedPin(poi) else viewModel.edit(poi)
+                },
+                onDirections = { onDirections(actionPoi) },
+                onDrawRoute = { onDrawRoute(actionPoi) }
             )
         )
     }

@@ -64,6 +64,7 @@ import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -107,6 +108,7 @@ data class MapUiState(
 fun MapLibreScreen(
     uiState: MapUiState,
     onAddPlace: (GeoPoint) -> Unit,
+    onMapTap: (GeoPoint, MapFeatureHint?) -> Unit = { _, _ -> },
     onPoiSelected: (PoiItem) -> Unit = {},
     onCenter: (GeoPoint?) -> Unit = {},
     centerRequest: Int = 0,
@@ -152,6 +154,9 @@ fun MapLibreScreen(
     val routeGeometry = renderedRouteLines.map(MapRouteLine::points)
 
     val drawing by rememberUpdatedState(uiState.drawing)
+    val isMapBusy = uiState.drawing || uiState.isNavigating || uiState.routePreviewActive
+    val latestCanTapMap by rememberUpdatedState(!isMapBusy && !uiState.replay)
+    val latestOnMapTap by rememberUpdatedState(onMapTap)
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
     val latestOnCameraSaved by rememberUpdatedState(onCameraSaved)
@@ -193,11 +198,13 @@ fun MapLibreScreen(
     }
     LaunchedEffect(positioned, uiState.focus) {
         val point = uiState.focus ?: return@LaunchedEffect
+        val currentMap = map ?: return@LaunchedEffect
         if (positioned) {
             isFollowingUser = false
             cameraRestored = true
-            map?.animateCamera(
-                CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), NavigationConfig.NAVIGATION_ZOOM),
+            val targetZoom = maxOf(currentMap.cameraPosition.zoom, NavigationConfig.NAVIGATION_ZOOM)
+            currentMap.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), targetZoom),
                 motion.mapCameraMillis
             )
         }
@@ -242,8 +249,20 @@ fun MapLibreScreen(
                     )
                 }
                 readyMap.addOnMapClickListener { point ->
-                    if (drawing) append(GeoPoint(point.latitude, point.longitude))
-                    drawing
+                    val tapped = GeoPoint(point.latitude, point.longitude)
+                    when {
+                        drawing -> {
+                            append(tapped)
+                            true
+                        }
+                        latestCanTapMap -> {
+                            val screenPoint = readyMap.projection.toScreenLocation(point)
+                            val hint = queryMapFeatureHint(readyMap, screenPoint, panThresholdPx, tapped)
+                            latestOnMapTap(tapped, hint)
+                            true
+                        }
+                        else -> false
+                    }
                 }
                 readyMap.addOnMapLongClickListener { point ->
                     if (!drawing) addPlace(GeoPoint(point.latitude, point.longitude))
@@ -577,7 +596,7 @@ private fun ViewportPoiPins(
     pois.forEach { poi ->
         Icon(
             imageVector = Icons.Default.LocationOn,
-            contentDescription = poi.name,
+            contentDescription = poi.name.ifBlank { stringResource(R.string.map_selected_point) },
             tint = ColorTokens.poiPin,
             modifier = Modifier.offset {
                 frame()

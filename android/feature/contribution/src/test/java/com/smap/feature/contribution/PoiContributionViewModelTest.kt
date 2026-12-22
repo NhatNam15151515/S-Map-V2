@@ -1,11 +1,14 @@
 package com.smap.feature.contribution
 
+import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.data.poi.PoiContributionRepository
+import com.smap.core.data.poi.ResolvedMapPoint
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiActionType
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.model.PoiItem
@@ -21,6 +24,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,7 +32,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PoiContributionViewModelTest {
     private val repo = TestPlaces()
-    private val model = PoiContributionViewModel(repo)
+    private val resolver = TestMapPointResolver()
+    private val model = PoiContributionViewModel(repo, resolver)
     private val point = GeoPoint(1.0, 1.0)
     private val draft = PoiContributionDraft(name = "Quán Đỏ", note = "Gác", point = point)
 
@@ -82,6 +87,48 @@ class PoiContributionViewModelTest {
         model.save(draft)
         assertEquals(draft.note, model.uiState.value.selected?.note)
     }
+
+    @Test
+    fun selectMapPointHandlesExistingPlaceAndDroppedPinCreateFlow() = runTest {
+        val existing = PoiItem("osm:123", "Chợ Bến Thành", "cho ben thanh", point)
+        resolver.nextResult = ResolvedMapPoint.ExistingPlace(existing)
+        model.selectMapPoint(point)
+        assertEquals(existing, model.uiState.value.selected)
+        assertFalse(model.uiState.value.isDroppedPin)
+
+        val emptyPoint = GeoPoint(EMPTY_LAT, EMPTY_LON)
+        resolver.nextResult = ResolvedMapPoint.DroppedPin(emptyPoint, nearbyStreet = "Lạc Long Quân")
+        model.selectMapPoint(emptyPoint)
+        val dropped = requireNotNull(model.uiState.value.selected)
+        assertTrue(model.uiState.value.isDroppedPin)
+        assertEquals(emptyPoint, dropped.point)
+        assertEquals("Lạc Long Quân", dropped.street)
+
+        model.createFromDroppedPin(dropped)
+        assertFalse(model.uiState.value.isDroppedPin)
+        assertEquals(emptyPoint, model.uiState.value.draft?.point)
+        assertEquals("Lạc Long Quân", model.uiState.value.draft?.street)
+
+        model.save(PoiContributionDraft(name = "Quán Mới", street = "Lạc Long Quân", point = emptyPoint))
+        val created = repo.getAllContributions().single()
+        assertEquals(PoiActionType.CREATE, created.actionType)
+        assertNull(created.targetPoiKey)
+        assertFalse(model.uiState.value.isDroppedPin)
+    }
+
+    private companion object {
+        const val EMPTY_LAT = 10.7750
+        const val EMPTY_LON = 106.6650
+    }
+}
+
+private class TestMapPointResolver : MapPointResolver {
+    var nextResult: ResolvedMapPoint = ResolvedMapPoint.DroppedPin(GeoPoint(0.0, 0.0))
+    override suspend fun resolve(
+        point: GeoPoint,
+        renderedHint: MapFeatureHint?,
+        preferredProvinceCode: String?
+    ): ResolvedMapPoint = nextResult
 }
 
 private class TestPlaces : PoiContributionRepository {

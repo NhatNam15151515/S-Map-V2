@@ -48,4 +48,7 @@
     <string name="poi_undo">Hoàn tác</string>
     <string name="poi_exit">Thoát</string>
     <string name="poi_no_navigation">Chưa có ứng dụng chỉ đường</string>
+    <string name="poi_dropped_pin_title">Vị trí đã chọn</string>
+    <string name="poi_near_street">Gần %1$s</string>
+    <string name="poi_no_data_hint">Chưa có dữ liệu địa điểm tại vị trí này. Bạn có thể thêm mới ngoại tuyến.</string>
 </resources>

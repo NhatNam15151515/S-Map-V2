@@ -72,4 +72,7 @@ object NavigationConfig {
     const val NAVIGATION_ZOOM: Double = 16.0
     const val NAVIGATION_TILT: Double = 55.0
     const val CAMERA_CACHE_DEBOUNCE_MS: Long = 1_000L
+    const val MAP_TAP_POI_RADIUS_METERS: Double = 55.0
+    const val MAP_TAP_ROAD_SNAP_MAX_METERS: Double = 45.0
+    const val MAP_TAP_QUERY_LIMIT: Int = 12
 }
