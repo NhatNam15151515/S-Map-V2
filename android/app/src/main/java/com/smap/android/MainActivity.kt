@@ -190,10 +190,11 @@ internal fun MapTabScreen(
     SideEffect { routes.provinceCode = home.tiles?.province }
     val poiInteraction = home.interaction(simulatedPosition ?: location.location ?: drawing.position)
     Box(modifier = Modifier.fillMaxSize()) {
-        val focus = placeState.selected ?: placeState.saved
+        val focus = placeState.selected
         MapRoute(
             pmtilesUri = pmtilesUri,
             onAddPlace = { if (pmtilesUri == null) home.requestMap() else places.create(it) },
+            onMapTap = { point, hint -> places.selectMapPoint(point, hint, home.tiles?.province) },
             hazeState = home.backdrop,
             onPoiSelected = selectPoi,
             fitSearchResults = showResults && searchUiState.fitResults,

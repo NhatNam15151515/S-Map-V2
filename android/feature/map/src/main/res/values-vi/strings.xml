@@ -8,4 +8,5 @@
     <string name="map_add_place">Thêm địa điểm</string>
     <string name="map_point_index">%1$d</string>
     <string name="map_destination">Điểm đến</string>
+    <string name="map_selected_point">Điểm đã chọn</string>
 </resources>

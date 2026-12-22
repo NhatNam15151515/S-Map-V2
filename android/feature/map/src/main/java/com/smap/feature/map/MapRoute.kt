@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 
@@ -28,6 +29,7 @@ import dev.chrisbanes.haze.HazeState
 fun MapRoute(
     pmtilesUri: String?,
     onAddPlace: (GeoPoint) -> Unit,
+    onMapTap: (GeoPoint, MapFeatureHint?) -> Unit = { _, _ -> },
     onPoiSelected: (PoiItem) -> Unit = {},
     focus: GeoPoint?,
     sketch: List<GeoPoint>,
@@ -85,6 +87,7 @@ fun MapRoute(
             recenterRequest = locationState.recenterRequest
         ),
         onAddPlace = onAddPlace,
+        onMapTap = onMapTap,
         onPoiSelected = onPoiSelected,
         onSketchPoint = onSketchPoint,
         onCenter = onCenter,

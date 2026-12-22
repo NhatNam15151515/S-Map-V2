@@ -48,4 +48,7 @@
     <string name="poi_undo">Undo</string>
     <string name="poi_exit">Exit</string>
     <string name="poi_no_navigation">No navigation app available</string>
+    <string name="poi_dropped_pin_title">Selected location</string>
+    <string name="poi_near_street">Near %1$s</string>
+    <string name="poi_no_data_hint">No place info here yet. You can add it offline.</string>
 </resources>

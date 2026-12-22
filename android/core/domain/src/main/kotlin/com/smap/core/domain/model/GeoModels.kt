@@ -135,3 +135,13 @@ data class TripLeg(
     val hasPause: Boolean
         get() = pausedDurationSeconds >= NavigationConfig.LEG_PAUSE_THRESHOLD_SECONDS
 }
+
+data class MapFeatureHint(
+    val name: String,
+    val point: GeoPoint,
+    val category: String = "",
+    val address: String = "",
+    val street: String = "",
+    val houseNumber: String = "",
+    val osmId: String? = null
+)

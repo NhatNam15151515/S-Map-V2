@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
@@ -42,6 +43,7 @@ data class PoiQuickCardState(
     val poi: PoiItem,
     val isFavorite: Boolean = false,
     val isLocalUpdate: Boolean = false,
+    val isDroppedPin: Boolean = false,
     val distanceAndEta: String? = null,
     val note: String = "",
     val error: Int? = null
@@ -89,36 +91,7 @@ private fun PoiQuickCardContent(
             .padding(bottom = SMapTheme.spacing.sm),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(poi.name, color = SMapTheme.colors.content, style = SMapTheme.typography.title)
-                if (poi.category.isNotBlank()) {
-                    Text(
-                        stringResource(
-                            PoiCategory.options.firstOrNull { it.key == poi.category }?.label
-                                ?: R.string.poi_category_other
-                        ),
-                        color = SMapTheme.colors.mutedContent,
-                        style = SMapTheme.typography.label
-                    )
-                }
-            }
-            LiquidGlassIconButton(
-                onClick = actions.onToggleFavorite,
-                contentDescription = stringResource(
-                    if (state.isFavorite) R.string.poi_quick_unfavorite else R.string.poi_quick_favorite
-                ),
-                icon = if (state.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                hazeState = hazeState
-            )
-            LiquidGlassIconButton(
-                onClick = actions.onClose,
-                contentDescription = stringResource(R.string.poi_quick_close),
-                icon = Icons.Default.Close,
-                hazeState = hazeState
-            )
-        }
-
+        PoiQuickCardHeader(state, actions, hazeState)
         state.error?.let { Text(stringResource(it), color = SMapTheme.colors.danger) }
         if (state.isLocalUpdate) {
             LiquidGlassPill(hazeState = hazeState) {
@@ -129,9 +102,7 @@ private fun PoiQuickCardContent(
                 )
             }
         }
-        poi.address.takeIf(String::isNotBlank)?.let {
-            PoiDetailRow(Icons.Default.LocationOn, it)
-        }
+        PoiQuickCardAddressBlock(state)
         state.distanceAndEta?.let { PoiDetailRow(Icons.Default.Directions, it) }
         poi.phone.takeIf(String::isNotBlank)?.let {
             PoiDetailRow(
@@ -176,8 +147,8 @@ private fun PoiQuickCardContent(
         Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
             PoiActionPill(
                 modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.poi_quick_edit),
-                icon = Icons.Default.EditLocationAlt,
+                text = stringResource(if (state.isDroppedPin) R.string.poi_quick_add else R.string.poi_quick_edit),
+                icon = if (state.isDroppedPin) Icons.Default.AddLocationAlt else Icons.Default.EditLocationAlt,
                 onClick = actions.onEdit,
                 hazeState = hazeState
             )
@@ -196,6 +167,68 @@ private fun PoiQuickCardContent(
                 hazeState = hazeState
             )
         }
+    }
+}
+
+@Composable
+private fun PoiQuickCardHeader(
+    state: PoiQuickCardState,
+    actions: PoiQuickCardActions,
+    hazeState: HazeState?
+) {
+    val poi = state.poi
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
+        Column(modifier = Modifier.weight(1f)) {
+            val displayTitle = if (state.isDroppedPin && poi.name.isBlank()) {
+                stringResource(R.string.poi_dropped_pin_title)
+            } else {
+                poi.name
+            }
+            Text(displayTitle, color = SMapTheme.colors.content, style = SMapTheme.typography.title)
+            if (poi.category.isNotBlank()) {
+                Text(
+                    stringResource(
+                        PoiCategory.options.firstOrNull { it.key == poi.category }?.label
+                            ?: R.string.poi_category_other
+                    ),
+                    color = SMapTheme.colors.mutedContent,
+                    style = SMapTheme.typography.label
+                )
+            }
+        }
+        LiquidGlassIconButton(
+            onClick = actions.onToggleFavorite,
+            contentDescription = stringResource(
+                if (state.isFavorite) R.string.poi_quick_unfavorite else R.string.poi_quick_favorite
+            ),
+            icon = if (state.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+            hazeState = hazeState
+        )
+        LiquidGlassIconButton(
+            onClick = actions.onClose,
+            contentDescription = stringResource(R.string.poi_quick_close),
+            icon = Icons.Default.Close,
+            hazeState = hazeState
+        )
+    }
+}
+
+@Composable
+private fun PoiQuickCardAddressBlock(state: PoiQuickCardState) {
+    val poi = state.poi
+    if (state.isDroppedPin && poi.address.isBlank() && poi.street.isNotBlank()) {
+        PoiDetailRow(Icons.Default.LocationOn, stringResource(R.string.poi_near_street, poi.street))
+    } else {
+        poi.address.takeIf(String::isNotBlank)?.let {
+            PoiDetailRow(Icons.Default.LocationOn, it)
+        }
+    }
+    if (state.isDroppedPin) {
+        Text(
+            text = stringResource(R.string.poi_no_data_hint),
+            color = SMapTheme.colors.mutedContent,
+            style = SMapTheme.typography.label
+        )
     }
 }
 
