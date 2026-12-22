@@ -41,11 +41,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.feature.activity.ActivityScreen
@@ -69,13 +71,17 @@ import com.smap.feature.search.SearchThisAreaButton
 import com.smap.feature.search.SearchViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var multiProvinceTileSource: MultiProvinceTileSource
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            ConfiguredApp(this)
+            ConfiguredApp(this, multiProvinceTileSource)
         }
     }
 }
@@ -137,11 +143,11 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-internal fun TripHistoryTab(bottomContentPadding: Dp) {
+internal fun TripHistoryTab(bottomContentPadding: Dp, tileSource: MultiProvinceTileSource? = null) {
     ActivityScreen(hiltViewModel(), bottomContentPadding) { points ->
         val context = LocalContext.current
-        val tiles = remember(context, points.firstOrNull()) {
-            findInstalledTilesForPoint(context, points.firstOrNull())?.uri
+        val tiles = remember(context, tileSource, points.firstOrNull()) {
+            findInstalledTilesForPoint(context, tileSource, points.firstOrNull())?.uri
         }
         MapLibreScreen(
             uiState = MapUiState(
@@ -173,6 +179,7 @@ internal fun MapTabScreen(
     val routePreview by routePreviewModel.uiState.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
     var centerRequest by remember { mutableIntStateOf(0) }
+    var resultsSheetCollapseRequest by remember { mutableIntStateOf(0) }
     val searchUiState by home.search.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
     LaunchedEffect(placeState.saved) {
@@ -186,17 +193,27 @@ internal fun MapTabScreen(
         if (canSearch && !poiOverlayOpen) restoreSearchResults()
     }
     val showResults = searchUiState.showingMapResults && canSearch
+    val activePoint = simulatedPosition ?: location.location ?: center
+    val activeProvince = home.tiles?.provinceFor(activePoint, home.preferredProvince)
     val selectPoi: (PoiItem) -> Unit = { home.selectResult(places, it) }
-    SideEffect { routes.provinceCode = home.tiles?.province }
-    val poiInteraction = home.interaction(simulatedPosition ?: location.location ?: drawing.position)
+    SideEffect { routes.provinceCode = activeProvince }
+    val poiInteraction = home.interaction(
+        origin = simulatedPosition ?: location.location ?: drawing.position,
+        activeProvince = activeProvince
+    )
     Box(modifier = Modifier.fillMaxSize()) {
         val focus = placeState.selected
         MapRoute(
             pmtilesUri = pmtilesUri,
             onAddPlace = { if (pmtilesUri == null) home.requestMap() else places.create(it) },
-            onMapTap = { point, hint -> places.selectMapPoint(point, hint, home.tiles?.province) },
+            onMapTap = { point, hint ->
+                home.onProvinceFocusConsumed()
+                places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
+            },
             hazeState = home.backdrop,
             onPoiSelected = selectPoi,
+            searchResultsActive = showResults,
+            onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
             fitSearchResults = showResults && searchUiState.fitResults,
             onViewportChanged = home.search::onViewportChanged,
             viewportPois = if (drawing.navigating || routePreview.visible) {
@@ -204,8 +221,8 @@ internal fun MapTabScreen(
             } else {
                 (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
             },
-            focus = placeState.selected?.point ?: drawing.focus,
-            initialCenter = home.tiles?.initialFocus(location.location),
+            focus = placeState.selected?.point ?: drawing.focus ?: home.provinceFocusPoint,
+            initialCenter = home.tiles?.initialFocus(location.location, home.preferredProvince),
             destinationPin = if (routePreview.visible) routePreview.destination else drawing.markers.lastOrNull(),
             initialCachedCamera = home.initialCachedCamera,
             initialDarkMap = home.initialDarkMap,
@@ -241,21 +258,32 @@ internal fun MapTabScreen(
             onPickCenter = { centerRequest++ },
             hazeState = home.backdrop
         )
-        MapBottomControls(home, routes, showResults, selectPoi, location.location != null)
+        MapBottomControls(
+            home,
+            routes,
+            showResults,
+            selectPoi,
+            location.location != null,
+            activeProvince,
+            resultsSheetCollapseRequest
+        )
         RoutePreviewOverlay(routePreview, routePreviewModel, routes, places, home.backdrop)
-        if (canSearch && !showResults) {
+        if (canSearch) {
             MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
         }
     }
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun MapBottomControls(
     home: HomeMapUi,
     routes: RouteDrawingViewModel,
     showResults: Boolean,
     selectPoi: (PoiItem) -> Unit,
-    hasLocation: Boolean
+    hasLocation: Boolean,
+    activeProvince: String?,
+    resultsSheetCollapseRequest: Int
 ) {
     val drawing by routes.ui.collectAsState()
     Box(
@@ -271,6 +299,7 @@ private fun MapBottomControls(
                 onSelected = selectPoi,
                 onDismiss = home.search::dismissMapResults,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                collapseRequest = resultsSheetCollapseRequest,
                 hazeState = home.backdrop
             )
         } else {
@@ -282,7 +311,7 @@ private fun MapBottomControls(
                 hazeState = home.backdrop
             )
         }
-        val province = home.tiles?.province
+        val province = activeProvince
         val freeDrive = if (home.tiles != null && hasLocation && !drawing.navigating) {
             val fixes = remember(routes, province) { routes.observeFreeDrive(province) }
             fixes.collectAsStateWithLifecycle(initialValue = null).value
@@ -330,7 +359,7 @@ private fun PoiContributionOverlay(
                     origin = interaction.origin,
                     destination = poi.point,
                     destinationName = poi.name,
-                    preferredProvinceCode = interaction.preferredProvinceCode
+                    preferredProvinceCode = interaction.resolveProvince(poi.point)
                 )
                 places.select(null)
             } else {
@@ -352,7 +381,8 @@ internal data class MapPoiInteraction(
     val origin: GeoPoint?,
     val preferredProvinceCode: String?,
     val offlineMapAvailable: Boolean,
-    val requestMap: () -> Unit
+    val requestMap: () -> Unit,
+    val resolveProvince: (GeoPoint) -> String? = { preferredProvinceCode }
 )
 
 internal data class HomeMapUi(
@@ -369,11 +399,21 @@ internal data class HomeMapUi(
     val initialCachedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
     val onCameraPersisted: (SavedCameraState) -> Unit = {},
-    val onDarkMapPersisted: (Boolean) -> Unit = {}
+    val onDarkMapPersisted: (Boolean) -> Unit = {},
+    val preferredProvince: String? = null,
+    val provinceFocusPoint: GeoPoint? = null,
+    val onProvinceFocusConsumed: () -> Unit = {}
 ) {
-    fun interaction(origin: GeoPoint?) = MapPoiInteraction(origin, tiles?.province, tiles != null, requestMap)
+    fun interaction(origin: GeoPoint?, activeProvince: String?) = MapPoiInteraction(
+        origin = origin,
+        preferredProvinceCode = activeProvince,
+        offlineMapAvailable = tiles != null,
+        requestMap = requestMap,
+        resolveProvince = { point -> tiles?.provinceFor(point, activeProvince) }
+    )
 
     fun selectResult(places: PoiContributionViewModel, poi: PoiItem) {
+        onProvinceFocusConsumed()
         if (search.suspendMapResultsForPoi()) {
             onMapResultSelected()
         }
@@ -428,44 +468,95 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
     }
 }
 
-internal data class InstalledTiles(val province: String, val uri: String, val coverage: ProvinceCoverage?) {
-    fun initialFocus(location: GeoPoint?): GeoPoint? {
-        if (coverage == null || (location != null && coverage.bounds.contains(location))) return null
-        return coverage.center
+internal data class InstalledProvincePack(
+    val code: String,
+    val uri: String,
+    val coverage: ProvinceCoverage?
+)
+
+internal data class InstalledTiles(
+    val province: String,
+    val uri: String,
+    val coverage: ProvinceCoverage?,
+    val provinces: List<InstalledProvincePack> = emptyList()
+) {
+    fun provinceFor(point: GeoPoint?, preferred: String? = null): String {
+        val candidates = if (point != null) {
+            provinces.filter { it.coverage?.bounds?.contains(point) == true }
+        } else {
+            emptyList()
+        }
+        val match = when {
+            point != null && candidates.isNotEmpty() -> {
+                candidates.firstOrNull { it.code == preferred }
+                    ?: candidates.minByOrNull { pack ->
+                        val center = pack.coverage?.center ?: return@minByOrNull Double.MAX_VALUE
+                        MapGeometryUtils.haversineMeters(point, center)
+                    }
+            }
+            preferred != null && provinces.any { it.code == preferred } -> provinces.first { it.code == preferred }
+            else -> null
+        }
+        return match?.code ?: province
+    }
+
+    fun initialFocus(location: GeoPoint?, explicitProvince: String? = null): GeoPoint? {
+        if (explicitProvince != null) {
+            val match = provinces.firstOrNull { it.code == explicitProvince }?.coverage?.center
+            if (match != null) return match
+        }
+        val coveredByAny = location != null && provinces.any { it.coverage?.bounds?.contains(location) == true }
+        val coveredByPrimary = location != null && coverage?.bounds?.contains(location) == true
+        return if (coverage == null || coveredByAny || coveredByPrimary) null else coverage.center
     }
 }
 
 private data class InstalledTilesCacheKey(val path: String, val lastModified: Long)
 
-private val installedTilesCache = mutableMapOf<InstalledTilesCacheKey, InstalledTiles>()
+private val installedTilesCache = mutableMapOf<InstalledTilesCacheKey, InstalledProvincePack>()
 
-private fun findInstalledTiles(context: android.content.Context, preferred: String? = null): InstalledTiles? {
+private fun findInstalledTiles(
+    context: android.content.Context,
+    tileSource: MultiProvinceTileSource? = null,
+    preferred: String? = null
+): InstalledTiles? {
     val layout = ProvinceStorageLayout(context.filesDir)
-    return layout.listInstalledProvinceCodes()
-        .filter { layout.tilesFile(it).isFile }
-        .maxWithOrNull(compareBy<String> { it == preferred }.thenBy { layout.tilesFile(it).lastModified() })
-        ?.let {
-            val file = layout.tilesFile(it)
-            val key = InstalledTilesCacheKey(file.absolutePath, file.lastModified())
-            installedTilesCache.getOrPut(key) {
-                InstalledTiles(it, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
+    val entries = layout.listInstalledProvinceCodes()
+        .sorted()
+        .mapNotNull { code ->
+            val file = layout.tilesFile(code)
+            if (!file.isFile) return@mapNotNull null
+            val lastModified = file.lastModified()
+            val key = InstalledTilesCacheKey(file.absolutePath, lastModified)
+            val pack = installedTilesCache.getOrPut(key) {
+                InstalledProvincePack(code, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
             }
+            pack to lastModified
         }
+    val meta = tileSource?.syncInstalledArchives()
+    val selected = entries.maxWithOrNull(
+        compareBy<Pair<InstalledProvincePack, Long>> { it.first.code == preferred }.thenBy { it.second }
+    )?.first ?: return null
+    val packs = entries.map { it.first }
+    val resolvedUri = if (packs.size >= 2 && meta != null) {
+        tileSource.tileJsonUrl(meta.fingerprint)
+    } else {
+        selected.uri
+    }
+    return InstalledTiles(selected.code, resolvedUri, selected.coverage, packs)
 }
 
-private fun findInstalledTilesForPoint(context: android.content.Context, point: GeoPoint?): InstalledTiles? {
-    if (point == null) return findInstalledTiles(context)
-    val layout = ProvinceStorageLayout(context.filesDir)
-    val installed = layout.listInstalledProvinceCodes()
-        .filter { layout.tilesFile(it).isFile }
-        .map { code ->
-            val file = layout.tilesFile(code)
-            val key = InstalledTilesCacheKey(file.absolutePath, file.lastModified())
-            installedTilesCache.getOrPut(key) {
-                InstalledTiles(code, Uri.fromFile(file).toString(), ProvinceCoverage.read(file))
-            }
-        }
-    return installed.firstOrNull { it.coverage?.bounds?.contains(point) == true } ?: findInstalledTiles(context)
+private fun findInstalledTilesForPoint(
+    context: android.content.Context,
+    tileSource: MultiProvinceTileSource? = null,
+    point: GeoPoint?
+): InstalledTiles? = findInstalledTiles(context, tileSource)?.let { base ->
+    val match = if (point != null && base.provinces.size < 2) {
+        base.provinces.firstOrNull { it.coverage?.bounds?.contains(point) == true }
+    } else {
+        null
+    }
+    match?.let { base.copy(province = it.code, uri = it.uri, coverage = it.coverage) } ?: base
 }
 
 @Composable
@@ -473,15 +564,16 @@ internal fun rememberInstalledTiles(
     context: android.content.Context,
     currentRoute: String?,
     preferred: String?,
-    installed: Set<String>
+    installed: Set<String>,
+    tileSource: MultiProvinceTileSource? = null
 ): InstalledTiles? {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var tiles by remember(context.filesDir, currentRoute, preferred, installed) {
-        mutableStateOf(findInstalledTiles(context, preferred))
+    var tiles by remember(context.filesDir, currentRoute, preferred, installed, tileSource) {
+        mutableStateOf(findInstalledTiles(context, tileSource, preferred))
     }
-    DisposableEffect(lifecycleOwner, context.filesDir, currentRoute, preferred, installed) {
+    DisposableEffect(lifecycleOwner, context.filesDir, currentRoute, preferred, installed, tileSource) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context, preferred)
+            if (event == Lifecycle.Event.ON_RESUME) tiles = findInstalledTiles(context, tileSource, preferred)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }

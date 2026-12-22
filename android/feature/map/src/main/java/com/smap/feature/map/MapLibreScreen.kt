@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -100,7 +102,8 @@ data class MapUiState(
     val replay: Boolean = false,
     val destinationPin: GeoPoint? = null,
     val savedCamera: SavedCameraState? = null,
-    val initialDarkMap: Boolean? = null
+    val initialDarkMap: Boolean? = null,
+    val searchResultsActive: Boolean = false
 )
 
 @Composable
@@ -110,6 +113,7 @@ fun MapLibreScreen(
     onAddPlace: (GeoPoint) -> Unit,
     onMapTap: (GeoPoint, MapFeatureHint?) -> Unit = { _, _ -> },
     onPoiSelected: (PoiItem) -> Unit = {},
+    onEmptySearchMapTap: () -> Unit = {},
     onCenter: (GeoPoint?) -> Unit = {},
     centerRequest: Int = 0,
     onCenterPicked: (GeoPoint) -> Unit = {},
@@ -142,6 +146,9 @@ fun MapLibreScreen(
     var positioned by remember(mapView, pmtilesUri) { mutableStateOf(false) }
     var cameraRestored by remember(mapView, pmtilesUri) { mutableStateOf(false) }
     val panThresholdPx = with(density) { spacing.md.toPx() }
+    val searchPinHitRadiusPx = with(density) { NavigationConfig.SEARCH_RESULT_PIN_HIT_RADIUS_DP.dp.toPx() }
+    val pinCenterOffsetPx = with(density) { (spacing.xxl / 2f).toPx() }
+    val tapGuard = remember(mapView) { MapTapGestureGuard() }
     val routePalette = if (isDarkMap) ColorTokens.routeLineDark else ColorTokens.routeLineLight
     val routeLineTokens = SMapTheme.routeLines
     val renderedRouteLines = when {
@@ -155,7 +162,11 @@ fun MapLibreScreen(
 
     val drawing by rememberUpdatedState(uiState.drawing)
     val isMapBusy = uiState.drawing || uiState.isNavigating || uiState.routePreviewActive
-    val latestCanTapMap by rememberUpdatedState(!isMapBusy && !uiState.replay)
+    val latestSearchResultsActive by rememberUpdatedState(uiState.searchResultsActive)
+    val latestViewportPois by rememberUpdatedState(uiState.viewportPois)
+    val latestOnPoiSelected by rememberUpdatedState(onPoiSelected)
+    val latestOnEmptySearchMapTap by rememberUpdatedState(onEmptySearchMapTap)
+    val latestCanTapMap by rememberUpdatedState(!isMapBusy && !uiState.replay && !uiState.searchResultsActive)
     val latestOnMapTap by rememberUpdatedState(onMapTap)
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
@@ -222,8 +233,14 @@ fun MapLibreScreen(
                     cameraBearing = readyMap.cameraPosition.bearing.toFloat()
                     cameraFrame++
                 }
-                readyMap.addOnCameraMoveStartedListener { onCenter(null) }
+                readyMap.addOnCameraMoveStartedListener { reason ->
+                    tapGuard.onCameraMoveStarted(
+                        reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
+                    )
+                    onCenter(null)
+                }
                 readyMap.addOnCameraIdleListener {
+                    tapGuard.onCameraIdle(SystemClock.elapsedRealtime())
                     val cam = readyMap.cameraPosition
                     val target = cam.target
                     onCenter(target?.let { GeoPoint(it.latitude, it.longitude) })
@@ -255,6 +272,22 @@ fun MapLibreScreen(
                             append(tapped)
                             true
                         }
+                        !tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime()) -> false
+                        latestSearchResultsActive -> {
+                            val screenPoint = readyMap.projection.toScreenLocation(point)
+                            val projected = latestViewportPois.map { poi ->
+                                val pixel = readyMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
+                                ProjectedPoiPin(poi, pixel.x, pixel.y - pinCenterOffsetPx)
+                            }
+                            val hit = findNearestResultPoi(
+                                tapX = screenPoint.x,
+                                tapY = screenPoint.y,
+                                pins = projected,
+                                hitRadiusPx = searchPinHitRadiusPx
+                            )
+                            if (hit != null) latestOnPoiSelected(hit) else latestOnEmptySearchMapTap()
+                            true
+                        }
                         latestCanTapMap -> {
                             val screenPoint = readyMap.projection.toScreenLocation(point)
                             val hint = queryMapFeatureHint(readyMap, screenPoint, panThresholdPx, tapped)
@@ -265,8 +298,9 @@ fun MapLibreScreen(
                     }
                 }
                 readyMap.addOnMapLongClickListener { point ->
-                    if (!drawing) addPlace(GeoPoint(point.latitude, point.longitude))
-                    true
+                    val allowLongPress = latestCanTapMap && tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
+                    if (allowLongPress) addPlace(GeoPoint(point.latitude, point.longitude))
+                    allowLongPress
                 }
             }
             map = readyMap
@@ -422,14 +456,19 @@ fun MapLibreScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.surface)
-            .pointerInput(uiState.isNavigating, panThresholdPx) {
+            .pointerInput(uiState.isNavigating, panThresholdPx, tapGuard) {
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    tapGuard.onPointerDown()
                     var hasMoved = false
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.size > 1) tapGuard.onMultiTouchOrDrag()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!hasMoved && (change.position - down.position).getDistance() >= panThresholdPx) {
+                        val distance = (change.position - down.position).getDistance()
+                        if (distance >= touchSlop) tapGuard.onMultiTouchOrDrag()
+                        if (!hasMoved && distance >= panThresholdPx) {
                             hasMoved = true
                             isFollowingUser = false
                             if (uiState.isNavigating) {
@@ -437,6 +476,7 @@ fun MapLibreScreen(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    tapGuard.onPointerUp(SystemClock.elapsedRealtime())
                 }
             }
     ) {
@@ -681,7 +721,12 @@ internal object OfflineMapStyle {
         root.remove("font-faces")
 
         val source = root.getJSONObject("sources").getJSONObject(OFFLINE_SOURCE_ID)
-        source.put("url", PMTILES_PROTOCOL_PREFIX + pmtilesUri)
+        if (pmtilesUri.startsWith(HTTP_SCHEME_PREFIX) || pmtilesUri.startsWith(HTTPS_SCHEME_PREFIX)) {
+            source.put("url", pmtilesUri)
+            source.remove("bounds")
+        } else {
+            source.put("url", PMTILES_PROTOCOL_PREFIX + pmtilesUri)
+        }
 
         val layers = root.getJSONArray("layers")
         for (index in layers.length() - 1 downTo 0) {
@@ -739,6 +784,8 @@ internal object OfflineMapStyle {
     private const val LIGHT_STYLE_ASSET = "map/light-style.json"
     private const val OFFLINE_SOURCE_ID = "smap-vietnam"
     private const val PMTILES_PROTOCOL_PREFIX = "pmtiles://"
+    private const val HTTP_SCHEME_PREFIX = "http://"
+    private const val HTTPS_SCHEME_PREFIX = "https://"
     private const val SYMBOL_LAYER_TYPE = "symbol"
     private const val DARK_STYLE_NAME = "S-Map Offline Dark"
     private const val LIGHT_STYLE_NAME = "S-Map Offline Light"

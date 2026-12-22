@@ -143,6 +143,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.haze)
     implementation(libs.maplibre.android)
+    implementation(libs.okhttp)
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
 

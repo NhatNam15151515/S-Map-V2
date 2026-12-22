@@ -35,6 +35,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.smap.core.data.province.MultiProvinceTileSource
+import com.smap.core.data.province.ProvinceCoverage
+import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
@@ -87,7 +90,8 @@ internal fun SMapNavigation(
     settings: SettingsViewModel,
     alerts: SpeedAlertPreferences,
     onboardingCompleted: Boolean = false,
-    cachedMapState: CachedMapState = CachedMapState()
+    cachedMapState: CachedMapState = CachedMapState(),
+    tileSource: MultiProvinceTileSource? = null
 ) {
     val navController = rememberNavController()
     val search: SearchViewModel = hiltViewModel()
@@ -97,7 +101,8 @@ internal fun SMapNavigation(
     val currentRoute = backStackEntry?.destination?.route
     val navigating = isHomeNavigating(backStackEntry.takeIf { currentRoute == AppRoute.HOME })
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
-    val tiles = activeMap(activity, currentRoute, provinceMap, places, navController)
+    val activeMapState = activeMap(activity, currentRoute, provinceMap, places, navController, tileSource)
+    val tiles = activeMapState.tiles
     val haze = remember { HazeState() }
     val backdrop = haze.takeIf { tiles != null }
     var restoreSearchAfterPoiClose by rememberSaveable { mutableStateOf(false) }
@@ -157,8 +162,14 @@ internal fun SMapNavigation(
         onMapResultSelected = { restoreMapResultsAfterPoiClose = true },
         initialCachedCamera = initialCamera,
         initialDarkMap = cachedMapState.isDarkMap,
-        onCameraPersisted = { pendingCameraCache = it },
-        onDarkMapPersisted = { isDark -> settings.cacheMapState(CachedMapState(isDarkMap = isDark)) }
+        onCameraPersisted = {
+            if (activeMapState.provinceFocusPoint != null) activeMapState.clearProvinceFocus()
+            pendingCameraCache = it
+        },
+        onDarkMapPersisted = { isDark -> settings.cacheMapState(CachedMapState(isDarkMap = isDark)) },
+        preferredProvince = activeMapState.preferredProvince,
+        provinceFocusPoint = activeMapState.provinceFocusPoint,
+        onProvinceFocusConsumed = activeMapState.clearProvinceFocus
     )
     SMapNavigationContent(
         currentRoute,
@@ -172,6 +183,7 @@ internal fun SMapNavigation(
         provinceMap,
         activity,
         onboardingCompleted = onboardingCompleted,
+        tileSource = tileSource,
         onSearchResultSelected = { restoreSearchAfterPoiClose = true }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
@@ -191,6 +203,7 @@ private fun SMapNavigationContent(
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
     onboardingCompleted: Boolean,
+    tileSource: MultiProvinceTileSource?,
     onSearchResultSelected: () -> Unit
 ) {
     SMapScaffold(
@@ -211,6 +224,7 @@ private fun SMapNavigationContent(
             modifier,
             bottomBarContentPadding,
             onboardingCompleted,
+            tileSource,
             onSearchResultSelected
         )
     }
@@ -297,25 +311,37 @@ private fun SMapScaffold(
     }
 }
 
+private data class ActiveMapState(
+    val tiles: InstalledTiles?,
+    val preferredProvince: String?,
+    val provinceFocusPoint: GeoPoint?,
+    val clearProvinceFocus: () -> Unit
+)
+
 @Composable
+@Suppress("LongParameterList")
 private fun activeMap(
     activity: Activity,
     currentRoute: String?,
     provinceMap: ProvinceMapViewModel,
     places: PoiContributionViewModel,
-    navController: NavHostController
-): InstalledTiles? {
+    navController: NavHostController,
+    tileSource: MultiProvinceTileSource?
+): ActiveMapState {
     val gate by provinceMap.mapGate.collectAsState()
     var preferred by rememberSaveable { mutableStateOf<String?>(null) }
-    val tiles = rememberInstalledTiles(activity, currentRoute, preferred, gate.installedProvinceCodes)
-    LaunchedEffect(provinceMap) {
+    var provinceFocusPoint by remember { mutableStateOf<GeoPoint?>(null) }
+    val tiles = rememberInstalledTiles(activity, currentRoute, preferred, gate.installedProvinceCodes, tileSource)
+    LaunchedEffect(provinceMap, activity) {
         provinceMap.openProvince.collect { code ->
             preferred = code
+            val file = ProvinceStorageLayout(activity.filesDir).tilesFile(code)
+            provinceFocusPoint = if (file.isFile) ProvinceCoverage.read(file)?.center else null
             places.select(null)
             navController.selectTab(AppRoute.HOME)
         }
     }
-    return tiles
+    return ActiveMapState(tiles, preferred, provinceFocusPoint) { provinceFocusPoint = null }
 }
 
 @Composable
@@ -352,6 +378,7 @@ private fun SMapNavHost(
     modifier: Modifier,
     bottomBarContentPadding: Dp,
     onboardingCompleted: Boolean,
+    tileSource: MultiProvinceTileSource?,
     onSearchResultSelected: () -> Unit
 ) {
     val startRoute = if (onboardingCompleted) AppRoute.HOME else AppRoute.SPLASH
@@ -406,7 +433,7 @@ private fun SMapNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
-        composable(AppRoute.ACTIVITY) { TripHistoryTab(bottomBarContentPadding) }
+        composable(AppRoute.ACTIVITY) { TripHistoryTab(bottomBarContentPadding, tileSource) }
         composable(AppRoute.SETTINGS) {
             SettingsScreen(
                 settings,
