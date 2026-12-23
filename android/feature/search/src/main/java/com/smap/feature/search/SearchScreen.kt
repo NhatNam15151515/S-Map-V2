@@ -458,7 +458,7 @@ private fun SearchResultList(
                             }
                             Text(
                                 label,
-                                color = SMapTheme.colors.content,
+                                color = SMapTheme.colors.primary,
                                 style = SMapTheme.typography.label
                             )
                         }
