@@ -43,7 +43,9 @@ class PoiContributionViewModel @Inject constructor(
     fun select(poi: PoiItem?) {
         resolveJob?.cancel()
         if (!state.value.isSaving) {
-            state.update { it.copy(selected = poi, isDroppedPin = false, draft = null, error = null) }
+            state.update {
+                it.copy(selected = poi, isDroppedPin = poi?.isAddressPin == true, draft = null, error = null)
+            }
         }
     }
 
@@ -82,7 +84,12 @@ class PoiContributionViewModel @Inject constructor(
             it.copy(
                 selected = null,
                 isDroppedPin = false,
-                draft = PoiContributionDraft(street = poi.street, point = poi.point),
+                draft = PoiContributionDraft(
+                    street = poi.street,
+                    point = poi.point,
+                    houseNumber = if (poi.isAddressPin) poi.houseNumber else "",
+                    address = if (poi.isAddressPin) poi.address else ""
+                ),
                 error = null
             )
         }

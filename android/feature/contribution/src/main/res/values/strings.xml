@@ -51,4 +51,8 @@
     <string name="poi_dropped_pin_title">Selected location</string>
     <string name="poi_near_street">Near %1$s</string>
     <string name="poi_no_data_hint">No place info here yet. You can add it offline.</string>
+    <string name="contribution_nearest_anchor">Estimated · Near %1$s %2$s</string>
+    <string name="contribution_interpolated">Estimated location along the street</string>
+    <string name="contribution_nearby_address">Nearby number on the same street</string>
+    <string name="contribution_street_only">Street only · House number unavailable</string>
 </resources>

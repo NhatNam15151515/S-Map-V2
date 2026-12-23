@@ -88,8 +88,8 @@ def split_tiles(source, regions):
             writer.finalize(header, reader.metadata())
 
 
-def split_pois(source, folder, polygon):
-    """Convert the national v1 POI schema to V2, retaining original point IDs."""
+def split_pois(source, folder, polygon, boundaries=None, roads=None, **options):
+    """Keep national IDs and schema, plus the Android pack table names."""
     target = folder / "poi.db"
     target.unlink(missing_ok=True)
     shapely.prepare(polygon)
@@ -107,20 +107,21 @@ def split_pois(source, folder, polygon):
             inside = shapely.intersects_xy(polygon, xs, ys)
             db.executemany("INSERT INTO selected VALUES (?)",
                            ((i,) for i, keep in zip(ids, inside) if keep))
-        db.executescript("""
-            CREATE TABLE pois(id INTEGER PRIMARY KEY, osm_id TEXT, name TEXT, name_ascii TEXT,
-                category TEXT, lat REAL, lon REAL, address TEXT, address_ascii TEXT, street TEXT,
-                housenumber TEXT, prominence INTEGER, admin_aliases TEXT, scope TEXT);
-            INSERT INTO pois SELECT p.id, p.osm_id, p.name, p.name_ascii, p.category, p.lat, p.lon,
-                p.address, p.address_ascii, p.street, p.housenumber, p.prominence, p.admin_aliases, p.scope
-                FROM selected s CROSS JOIN national.poi p ON p.id = s.id;
+        from province_addresses import copy_selected, enrich
+        copy_selected(db)
+        if boundaries is not None:
+            enrich(db, boundaries, roads, polygon, **options)
+        content = "poi_display" if boundaries is not None else "pois"
+        db.executescript(f"""
             CREATE INDEX poi_key ON pois(osm_id);
             CREATE INDEX poi_street ON pois(street, housenumber);
             CREATE VIRTUAL TABLE poi_fts USING fts5(name, name_ascii, category, address,
-                address_ascii, admin_aliases, scope, content='pois', content_rowid='id');
+                address_ascii, admin_aliases, scope, content='{content}', content_rowid='id', detail=none, columnsize=0);
             INSERT INTO poi_fts(poi_fts) VALUES('rebuild');
             CREATE VIRTUAL TABLE poi_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon);
             INSERT INTO poi_rtree SELECT id, lat, lat, lon, lon FROM pois;
+            INSERT INTO poi_fts(poi_fts) VALUES('optimize');
+            VACUUM;
         """)
         if not db.execute("SELECT 1 FROM pois LIMIT 1").fetchone():
             raise ValueError(f"No POIs for {folder}")

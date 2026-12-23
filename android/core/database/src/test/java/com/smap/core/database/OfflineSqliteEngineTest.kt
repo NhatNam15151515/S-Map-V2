@@ -6,9 +6,11 @@ import com.smap.core.database.sqlite.SqliteOfflinePoiDataSource
 import com.smap.core.database.sqlite.SqliteOverlayDataSource
 import com.smap.core.database.sqlite.SqliteQueryExecutor
 import com.smap.core.database.sqlite.SqliteRow
+import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.HazardType
 import com.smap.core.domain.model.SpeedSource
+import com.smap.core.domain.poi.VietnameseAddressParser
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
@@ -23,7 +25,7 @@ import org.junit.rules.TemporaryFolder
 /**
  * JVM test executor backed by `org.xerial:sqlite-jdbc` (full FTS5 + R*Tree support).
  */
-private class JdbcSqliteQueryExecutor(
+internal class JdbcSqliteQueryExecutor(
     private val dbFile: File
 ) : SqliteQueryExecutor {
     private var conn: Connection? = null
@@ -74,6 +76,60 @@ private class JdbcSqliteQueryExecutor(
 class OfflineSqliteEngineTest {
     @get:Rule
     val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Test
+    fun opensBothGenerationsAndFiltersDistrictBeforeInterpolation() {
+        val file = tempFolder.newFile()
+        seedBasePoiDatabase(file)
+        val query = VietnameseAddressParser.parse("68 Đường số 10, Bình Tân, TP.HCM")
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use {
+            assertTrue(it.addresses(query).isEmpty())
+            assertEquals("", it.getPoiById("node/1")?.ward)
+        }
+        DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { db ->
+            db.createStatement().use { stmt ->
+                stmt.execute("ALTER TABLE pois ADD COLUMN ward TEXT DEFAULT 'Phường A'")
+                stmt.execute("ALTER TABLE pois ADD COLUMN district TEXT DEFAULT 'Quận Bình Tân'")
+                stmt.execute("ALTER TABLE pois ADD COLUMN province TEXT DEFAULT 'Thành phố Hồ Chí Minh'")
+                stmt.execute("CREATE TABLE address_areas(id,street_key,street,ward,district,province)")
+                stmt.execute(
+                    "INSERT INTO address_areas VALUES(1,'so 10','Đường số 10','Phường A'," +
+                        "'Quận Bình Tân','Thành phố Hồ Chí Minh')"
+                )
+                stmt.execute("CREATE TABLE address_anchor(id,group_id INTEGER,number,lat,lon,line,m,offset_m,poi_id)")
+                stmt.execute(
+                    "INSERT INTO address_anchor VALUES(1,1,'66',10,106,1,0,5,NULL),(2,1,'70',10,106,1,100,5,NULL)"
+                )
+                stmt.execute("CREATE TABLE legacy_area(id INTEGER PRIMARY KEY,names TEXT)")
+                stmt.execute("INSERT INTO legacy_area VALUES(1,'Phường Bình Trị Đông A|Tỉnh Bình Dương')")
+                stmt.execute("CREATE VIEW house_points AS SELECT *,1 AS legacy_id FROM address_anchor")
+                stmt.execute("CREATE TABLE address_line(id INTEGER PRIMARY KEY,lat,lon,sx)")
+                stmt.execute("INSERT INTO address_line VALUES(1,10,106,110000)")
+                stmt.execute("CREATE TABLE address_vertex(line INTEGER,m REAL,x,y)")
+                stmt.execute("INSERT INTO address_vertex VALUES(1,0,0,0),(1,100,100,0)")
+            }
+        }
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use {
+            assertEquals("Phường A", it.getPoiById("node/1")?.ward)
+            val hit = it.addresses(query).single()
+            assertEquals(AddressConfidence.INTERPOLATED, hit.confidence)
+            assertTrue(hit.isAddressPin)
+            assertEquals("68 Đường số 10, Phường A, Thành phố Hồ Chí Minh", hit.address)
+            val legacy = VietnameseAddressParser.parse("Số 68 Đường số 10 Bình Trị Đông A, Quận Bình Tân")
+            assertEquals(hit, it.addresses(legacy).single())
+            assertEquals(hit, it.addresses(VietnameseAddressParser.parse("68 duong so 10 binh tan")).single())
+            assertTrue(it.addresses(VietnameseAddressParser.parse("68 Đường số 10, Gò Vấp")).isEmpty())
+            val nearby = it.addresses(VietnameseAddressParser.parse("71 d10 binh tan"))
+            assertEquals(listOf("70", "66"), nearby.map { pin -> pin.houseNumber })
+            assertTrue(nearby.all { pin -> pin.confidence == AddressConfidence.NEARBY_ADDRESS })
+            val street = it.addresses(VietnameseAddressParser.parse("900 d10 binh tan")).single()
+            assertEquals(AddressConfidence.STREET_ONLY, street.confidence)
+            assertTrue(street.houseNumber.isEmpty())
+            assertTrue(VietnameseAddressParser.oneTypo("nguyen suyy", "nguyen suy"))
+            assertTrue(VietnameseAddressParser.oneTypo("nguyen syu", "nguyen suy"))
+            assertTrue(!VietnameseAddressParser.oneTypo("so 10", "so 11"))
+        }
+    }
 
     @Test
     fun readsBasePoiDbV140AndCommunityOverlayInParallel() {

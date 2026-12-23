@@ -3,9 +3,11 @@ package com.smap.core.data.search
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.database.sqlite.OfflineSqliteSchema
+import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.domain.poi.PoiSearchRanker
 import com.smap.core.domain.poi.RankedPoiResult
@@ -33,7 +35,7 @@ class OfflineSearchService(
         }
         val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
         val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
-        PoiSearchRanker.rank(merged, parsed, userLocation).take(limit)
+        rankWithAddresses(poiRepository.addresses(parsed), merged, parsed, userLocation).take(limit)
     }
 
     suspend fun searchInViewport(
@@ -73,7 +75,26 @@ class OfflineSearchService(
             lat = (bounds.minLat + bounds.maxLat) / 2.0,
             lon = (bounds.minLon + bounds.maxLon) / 2.0
         )
-        PoiSearchRanker.rank(merged, parsed, viewportCenter).map { it.poi }.take(limit)
+        val addresses = poiRepository.addresses(parsed).filter { bounds.contains(it.point) }
+        rankWithAddresses(addresses, merged, parsed, viewportCenter).map { it.poi }.take(limit)
+    }
+
+    private fun rankWithAddresses(
+        addresses: List<PoiItem>,
+        hits: List<PoiItem>,
+        query: ParsedVietnameseQuery,
+        location: GeoPoint?
+    ): List<RankedPoiResult> {
+        val ranked = PoiSearchRanker.rank(hits, query, location)
+        if (addresses.isEmpty()) return ranked
+        val overlays = hits.filter { it.isCommunityOverlay }.associateBy { it.poiKey }
+        val resolved = addresses.map { overlays[it.poiKey] ?: it }
+        val pins = PoiSearchRanker.rank(resolved, query, location).sortedBy {
+            if (it.poi.confidence == AddressConfidence.NEARBY_ADDRESS) resolved.indexOf(it.poi) else 0
+        }
+        val exact = ranked.filter { it.poi.houseNumber.equals(query.houseNumber, ignoreCase = true) }
+        val ordered = if (pins.first().poi.confidence == AddressConfidence.EXACT) pins else exact + pins
+        return (ordered + ranked).distinctBy { it.poi.poiKey }
     }
 
     private suspend fun mergeLocalContributions(

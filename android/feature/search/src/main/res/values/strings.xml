@@ -21,4 +21,8 @@
     <string name="voice_search_stop">Stop listening</string>
     <string name="search_map_results">Places in this area</string>
     <string name="search_close_results">Close results</string>
+    <string name="search_nearest_anchor">Estimated · Near %1$s %2$s</string>
+    <string name="search_interpolated">Estimated location along the street</string>
+    <string name="search_nearby_address">Nearby number on the same street</string>
+    <string name="search_street_only">Street only · House number unavailable</string>
 </resources>

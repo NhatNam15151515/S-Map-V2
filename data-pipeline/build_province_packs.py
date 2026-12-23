@@ -110,6 +110,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--geojson", type=Path, default=BOUNDARIES)
     parser.add_argument("--pbf", type=Path, required=True)
+    parser.add_argument("--legacy-pbf", type=Path, required=True, help="Vietnam before July 2025")
+    parser.add_argument("--crosswalk", type=Path, required=True, help="2025 xa-cu-moi.csv")
+    parser.add_argument("--overture-dir", type=Path, help="Optional per-province GeoParquet samples")
+    parser.add_argument("--hdx", type=Path, required=True, help="Full HDX vnm_admin_boundaries.geojson.zip")
     parser.add_argument("--tiles", type=Path, required=True)
     parser.add_argument("--poi", type=Path, required=True)
     parser.add_argument("--jar", type=Path, required=True)
@@ -133,6 +137,8 @@ def main() -> None:
             regions[folder] = buffered_polygon(feat["geometry"], args.buffer_km)
     if len(regions) != len(selected):
         parser.error("Incomplete province boundaries")
+    from admin_boundaries import AdminBoundaries
+    boundaries = AdminBoundaries.from_sources(args.pbf, args.legacy_pbf, args.hdx, args.crosswalk)
     compile_importer(args.jar, work)
     split_tiles(args.tiles, regions)
     split_roads(args.pbf, regions)
@@ -140,7 +146,8 @@ def main() -> None:
     for folder, polygon in regions.items():
         code = folder.name.upper()
         print(f"Building {code}", flush=True)
-        split_pois(args.poi, folder, polygon)
+        files = sorted(args.overture_dir.glob(f"{folder.name}-*.parquet")) if args.overture_dir else []
+        split_pois(args.poi, folder, polygon, boundaries, folder / "roads.osm.pbf", overture=files)
         build_graph(args.jar, folder)
         stats[code] = package_province_zip(code, args.version, [folder / p for p in REQUIRED_FILES],
                                            args.output_dir)
