@@ -93,7 +93,9 @@ class SearchViewModel @Inject constructor(
     fun submitOnMap(query: String): Boolean {
         val text = query.trim()
         if (text.isEmpty()) return false
+        voiceSearchRecognizer.cancel()
         onQueryChanged(text)
+        mutableUiState.update { it.copy(voiceSearch = VoiceSearchUiState()) }
         showOnMap(text, fit = true) {
             val matches = offlineSearchService.search(text)
             rememberQuery(text)
@@ -176,16 +178,65 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun dismissMapResults() {
+    fun clearSearchInput() {
+        searchJob?.cancel()
+        voiceSearchRecognizer.cancel()
+        mutableUiState.update {
+            it.copy(
+                query = "",
+                isLoading = false,
+                isError = false,
+                suggestions = emptyList(),
+                results = emptyList(),
+                voiceSearch = VoiceSearchUiState()
+            )
+        }
+    }
+
+    fun clearMapResults() {
         mapJob?.cancel()
+        searchedViewportBounds = null
         mutableUiState.update {
             it.copy(
                 viewportResults = emptyList(),
                 showingMapResults = false,
                 isViewportSearchLoading = false,
                 mapQuery = null,
+                mapError = false,
                 fitResults = false,
-                shouldShowSearchThisArea = false
+                shouldShowSearchThisArea = false,
+                mapResultsSessionId = it.mapResultsSessionId + 1
+            )
+        }
+    }
+
+    fun consumeFitResults() {
+        if (mutableUiState.value.fitResults) {
+            mutableUiState.update { it.copy(fitResults = false) }
+        }
+    }
+
+    fun dismissMapResults() {
+        mapJob?.cancel()
+        searchJob?.cancel()
+        voiceSearchRecognizer.cancel()
+        searchedViewportBounds = null
+        mutableUiState.update {
+            it.copy(
+                query = "",
+                isLoading = false,
+                isError = false,
+                suggestions = emptyList(),
+                results = emptyList(),
+                voiceSearch = VoiceSearchUiState(),
+                viewportResults = emptyList(),
+                showingMapResults = false,
+                isViewportSearchLoading = false,
+                mapQuery = null,
+                mapError = false,
+                fitResults = false,
+                shouldShowSearchThisArea = false,
+                mapResultsSessionId = it.mapResultsSessionId + 1
             )
         }
     }
@@ -215,7 +266,8 @@ class SearchViewModel @Inject constructor(
                 mapError = false,
                 viewportResults = emptyList(),
                 fitResults = fit,
-                shouldShowSearchThisArea = false
+                shouldShowSearchThisArea = false,
+                mapResultsSessionId = it.mapResultsSessionId + 1
             )
         }
         mapJob = viewModelScope.launch {

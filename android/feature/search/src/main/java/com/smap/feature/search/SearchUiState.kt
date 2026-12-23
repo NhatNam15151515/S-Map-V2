@@ -17,5 +17,6 @@ data class SearchUiState(
     val mapError: Boolean = false,
     val fitResults: Boolean = false,
     val isViewportSearchLoading: Boolean = false,
-    val shouldShowSearchThisArea: Boolean = false
+    val shouldShowSearchThisArea: Boolean = false,
+    val mapResultsSessionId: Long = 0L
 )

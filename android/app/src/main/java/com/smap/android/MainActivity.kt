@@ -185,6 +185,17 @@ internal fun MapTabScreen(
     LaunchedEffect(placeState.saved) {
         if (placeState.saved != null) home.search.searchThisArea(selectedCategory)
     }
+    LaunchedEffect(searchUiState.mapResultsSessionId) {
+        resultsSheetCollapseRequest = 0
+        if (searchUiState.mapQuery != null) {
+            selectedCategory = SearchCategoryId.ALL
+        }
+    }
+    val dismissMapResults: () -> Unit = {
+        selectedCategory = SearchCategoryId.ALL
+        resultsSheetCollapseRequest = 0
+        home.onDismissMapResults()
+    }
     val pmtilesUri = home.tiles?.uri
     val canSearch = !drawing.active && !drawing.navigating && !routePreview.visible
     val poiOverlayOpen = placeState.selected != null || placeState.draft != null
@@ -216,6 +227,7 @@ internal fun MapTabScreen(
             onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
             fitSearchResults = showResults && searchUiState.fitResults,
             onViewportChanged = home.search::onViewportChanged,
+            onSearchResultsFitted = home.search::consumeFitResults,
             viewportPois = if (drawing.navigating || routePreview.visible) {
                 emptyList()
             } else {
@@ -250,7 +262,8 @@ internal fun MapTabScreen(
             routePreviewModel,
             routes,
             poiInteraction,
-            home.backdrop
+            home.backdrop,
+            dismissMapResults
         )
         DrawingTarget(
             center = center,
@@ -263,6 +276,7 @@ internal fun MapTabScreen(
             routes,
             showResults,
             selectPoi,
+            dismissMapResults,
             location.location != null,
             activeProvince,
             resultsSheetCollapseRequest
@@ -281,6 +295,7 @@ private fun MapBottomControls(
     routes: RouteDrawingViewModel,
     showResults: Boolean,
     selectPoi: (PoiItem) -> Unit,
+    onDismissMapResults: () -> Unit,
     hasLocation: Boolean,
     activeProvince: String?,
     resultsSheetCollapseRequest: Int
@@ -293,11 +308,11 @@ private fun MapBottomControls(
     ) {
         if (showResults) {
             val state by home.search.uiState.collectAsState()
-            BackHandler { home.search.dismissMapResults() }
+            BackHandler(onBack = onDismissMapResults)
             MapResultsSheet(
                 state,
                 onSelected = selectPoi,
-                onDismiss = home.search::dismissMapResults,
+                onDismiss = onDismissMapResults,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 collapseRequest = resultsSheetCollapseRequest,
                 hazeState = home.backdrop
@@ -347,7 +362,8 @@ private fun PoiContributionOverlay(
     routePreviewModel: RoutePreviewViewModel,
     routes: RouteDrawingViewModel,
     interaction: MapPoiInteraction,
-    hazeState: HazeState?
+    hazeState: HazeState?,
+    onDismissMapResults: () -> Unit
 ) {
     PoiContributionRoute(
         viewModel = places,
@@ -362,6 +378,7 @@ private fun PoiContributionOverlay(
                     preferredProvinceCode = interaction.resolveProvince(poi.point)
                 )
                 places.select(null)
+                onDismissMapResults()
             } else {
                 interaction.requestMap()
             }
@@ -372,6 +389,7 @@ private fun PoiContributionOverlay(
             } else {
                 routes.addPlace(poi, newRoute = true)
                 places.select(null)
+                onDismissMapResults()
             }
         }
     )
@@ -396,6 +414,8 @@ internal data class HomeMapUi(
     val speedAlerts: SpeedAlertPreferences,
     val restoreSearchResults: () -> Unit,
     val onMapResultSelected: () -> Unit,
+    val onDismissMapResults: () -> Unit = { search.dismissMapResults() },
+    val onNewMapSearchStarted: () -> Unit = {},
     val initialCachedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
     val onCameraPersisted: (SavedCameraState) -> Unit = {},
@@ -452,6 +472,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MapSearchControls(
                 if (home.tiles == null) {
                     home.requestMap()
                 } else {
+                    home.onNewMapSearchStarted()
                     selectCategory(it)
                     searchViewModel.searchThisArea(it)
                 }
