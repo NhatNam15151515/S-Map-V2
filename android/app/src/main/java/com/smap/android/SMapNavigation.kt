@@ -105,7 +105,6 @@ internal fun SMapNavigation(
     val tiles = activeMapState.tiles
     val haze = remember { HazeState() }
     val backdrop = haze.takeIf { tiles != null }
-    var restoreSearchAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var restoreMapResultsAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var showMapNotice by rememberSaveable { mutableStateOf(false) }
     var pendingCameraCache by remember { mutableStateOf<SavedCameraState?>(null) }
@@ -150,16 +149,17 @@ internal fun SMapNavigation(
         requestMap = requestMap,
         speedAlerts = alerts,
         restoreSearchResults = {
-            if (restoreSearchAfterPoiClose) {
-                restoreSearchAfterPoiClose = false
-                openSearch()
-            }
             if (restoreMapResultsAfterPoiClose) {
                 restoreMapResultsAfterPoiClose = false
                 search.restoreMapResultsAfterPoi()
             }
         },
         onMapResultSelected = { restoreMapResultsAfterPoiClose = true },
+        onDismissMapResults = {
+            restoreMapResultsAfterPoiClose = false
+            search.dismissMapResults()
+        },
+        onNewMapSearchStarted = { restoreMapResultsAfterPoiClose = false },
         initialCachedCamera = initialCamera,
         initialDarkMap = cachedMapState.isDarkMap,
         onCameraPersisted = {
@@ -184,7 +184,11 @@ internal fun SMapNavigation(
         activity,
         onboardingCompleted = onboardingCompleted,
         tileSource = tileSource,
-        onSearchResultSelected = { restoreSearchAfterPoiClose = true }
+        onSearchResultSelected = {
+            restoreMapResultsAfterPoiClose = false
+            search.clearMapResults()
+            search.clearSearchInput()
+        }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
 }
@@ -404,6 +408,7 @@ private fun SMapNavHost(
         composable(AppRoute.SEARCH) {
             val submitOnMap: (String) -> Unit = { query ->
                 if (homeMap.search.submitOnMap(query)) {
+                    homeMap.onNewMapSearchStarted()
                     places.select(null)
                     navController.popBackStack(AppRoute.HOME, inclusive = false)
                 }
@@ -427,6 +432,7 @@ private fun SMapNavHost(
             SearchRoute(
                 viewModel = homeMap.search,
                 onResultSelected = { poi ->
+                    homeMap.search.clearSearchInput()
                     routes.addPlace(poi)
                     navController.popBackStack()
                 },

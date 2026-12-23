@@ -119,6 +119,7 @@ fun MapLibreScreen(
     onCenterPicked: (GeoPoint) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit = {},
     onViewportChanged: (GeoBounds) -> Unit = {},
+    onSearchResultsFitted: () -> Unit = {},
     onCameraSaved: (SavedCameraState) -> Unit = {},
     onDarkMapChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -171,6 +172,7 @@ fun MapLibreScreen(
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
     val latestOnCameraSaved by rememberUpdatedState(onCameraSaved)
+    val latestOnSearchResultsFitted by rememberUpdatedState(onSearchResultsFitted)
     val latestIsFollowing by rememberUpdatedState(isFollowingUser)
     val latestCameraRestored by rememberUpdatedState(cameraRestored)
     var cameraFrame by remember { mutableIntStateOf(0) }
@@ -321,10 +323,11 @@ fun MapLibreScreen(
 
     LaunchedEffect(positioned, uiState.fitSearchResults, uiState.viewportPois) {
         if (positioned && uiState.fitSearchResults && uiState.viewportPois.isNotEmpty()) {
+            val currentMap = map ?: return@LaunchedEffect
+            val height = mapView?.height?.takeIf { it > 0 } ?: return@LaunchedEffect
             isFollowingUser = false
             val points = uiState.viewportPois.map { LatLng(it.point.lat, it.point.lon) }.distinct()
             val inset = with(density) { spacing.iconButtonSize.roundToPx() }
-            val height = mapView?.height ?: return@LaunchedEffect
             val camera = if (points.size == 1) {
                 CameraUpdateFactory.newLatLngZoom(points.first(), MapCameraDefaults.NAVIGATION_ZOOM)
             } else {
@@ -336,7 +339,8 @@ fun MapLibreScreen(
                     height / 2
                 )
             }
-            map?.animateCamera(camera, motion.mapCameraMillis)
+            currentMap.animateCamera(camera, motion.mapCameraMillis)
+            latestOnSearchResultsFitted()
         }
     }
 

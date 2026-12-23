@@ -37,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -333,9 +335,13 @@ fun MapResultsSheet(
     hazeState: HazeState? = null
 ) {
     val spacing = SMapTheme.spacing
-    var sheetFraction by remember { mutableFloatStateOf(RESULT_SHEET_INITIAL) }
-    LaunchedEffect(collapseRequest) {
-        if (collapseRequest > 0) sheetFraction = RESULT_SHEET_MIN
+    var sheetFraction by remember(state.mapResultsSessionId) { mutableFloatStateOf(RESULT_SHEET_INITIAL) }
+    var handledCollapseRequest by remember(state.mapResultsSessionId) { mutableIntStateOf(collapseRequest) }
+    LaunchedEffect(state.mapResultsSessionId, collapseRequest) {
+        if (collapseRequest > handledCollapseRequest) {
+            handledCollapseRequest = collapseRequest
+            sheetFraction = RESULT_SHEET_MIN
+        }
     }
     val targetFraction = sheetFraction.coerceIn(RESULT_SHEET_MIN, RESULT_SHEET_MAX)
     LiquidGlassSurface(
@@ -393,7 +399,9 @@ fun MapResultsSheet(
                 state.isViewportSearchLoading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 state.mapError -> EmptySearchResults(stringResource(R.string.search_failed))
                 state.viewportResults.isEmpty() -> EmptySearchResults()
-                else -> SearchResultList(state.viewportResults, onSelected)
+                else -> key(state.mapResultsSessionId) {
+                    SearchResultList(state.viewportResults, onSelected)
+                }
             }
         }
     }

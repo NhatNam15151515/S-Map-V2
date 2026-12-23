@@ -49,6 +49,7 @@ fun MapRoute(
     onCenterPicked: (GeoPoint) -> Unit = {},
     onSketchPoint: (GeoPoint) -> Unit,
     onViewportChanged: (GeoBounds) -> Unit = {},
+    onSearchResultsFitted: () -> Unit = {},
     viewportPois: List<PoiItem> = emptyList(),
     fitSearchResults: Boolean = false,
     initialCenter: GeoPoint? = null,
@@ -98,6 +99,7 @@ fun MapRoute(
         centerRequest = centerRequest,
         onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
+        onSearchResultsFitted = onSearchResultsFitted,
         onCameraSaved = { camera ->
             viewModel.saveCamera(camera)
             onCameraPersisted(camera)
