@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -21,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassIconButton
@@ -50,28 +49,51 @@ private enum class ContributionTab(val label: Int, val emptyMessage: Int) {
 }
 
 @Composable
-fun MapContributionsScreen(model: MapContributionsViewModel, onBack: () -> Unit) {
+fun MapContributionsScreen(
+    model: MapContributionsViewModel,
+    onBack: () -> Unit,
+    bottomContentPadding: Dp = SMapTheme.spacing.md
+) {
     val state by model.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ContributionTab.SPEED) }
-    Column(
+    LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = SMapTheme.spacing.md),
+        contentPadding = PaddingValues(
+            top = SMapTheme.spacing.md,
+            bottom = bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LiquidGlassIconButton(
-                onBack,
-                stringResource(DesignSystemR.string.common_back),
-                Icons.AutoMirrored.Filled.ArrowBack
-            )
-            Text(stringResource(R.string.map_contributions), style = SMapTheme.typography.title)
-        }
-        ContributionTabs(tab) { tab = it }
-        when (val snapshot = state) {
-            MapContributionsState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = SMapTheme.colors.primary)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LiquidGlassIconButton(
+                    onBack,
+                    stringResource(DesignSystemR.string.common_back),
+                    Icons.AutoMirrored.Filled.ArrowBack
+                )
+                Text(
+                    stringResource(R.string.map_contributions),
+                    modifier = Modifier.padding(start = SMapTheme.spacing.xs),
+                    style = SMapTheme.typography.title
+                )
             }
-            MapContributionsState.Unavailable -> ContributionMessage(R.string.contribution_unavailable)
-            is MapContributionsState.Loaded -> key(tab) { ContributionList(snapshot, tab) }
+        }
+        item { ContributionTabs(tab) { tab = it } }
+        when (val snapshot = state) {
+            MapContributionsState.Loading -> item {
+                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = SMapTheme.colors.primary)
+                }
+            }
+            MapContributionsState.Unavailable -> item {
+                ContributionMessage(R.string.contribution_unavailable)
+            }
+            is MapContributionsState.Loaded -> item {
+                ContributionList(snapshot, tab)
+            }
         }
     }
 }
@@ -97,7 +119,7 @@ private fun ContributionTabs(selected: ContributionTab, onSelect: (ContributionT
                     stringResource(tab.label),
                     modifier = Modifier.align(Alignment.Center),
                     textAlign = TextAlign.Center,
-                    style = SMapTheme.typography.label,
+                    style = SMapTheme.typography.body,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) SMapTheme.colors.content else SMapTheme.colors.mutedContent
                 )
@@ -114,13 +136,9 @@ private fun ContributionList(state: MapContributionsState.Loaded, tab: Contribut
         ContributionMessage(tab.emptyMessage)
         return
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = SMapTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
         if (tab == ContributionTab.SPEED) {
-            items(state.speeds, key = { it.clientId }) { entry ->
+            state.speeds.forEach { entry ->
                 ContributionCard(
                     title = stringResource(R.string.contribution_speed_value, entry.speedLimitKmh),
                     location = stringResource(R.string.contribution_coordinates, entry.lat, entry.lon),
@@ -129,7 +147,7 @@ private fun ContributionList(state: MapContributionsState.Loaded, tab: Contribut
                 )
             }
         } else {
-            items(places, key = { it.clientId }) { entry ->
+            places.forEach { entry ->
                 val address = entry.address.ifBlank {
                     listOf(entry.houseNumber, entry.street).filter(String::isNotBlank).joinToString(" ")
                 }

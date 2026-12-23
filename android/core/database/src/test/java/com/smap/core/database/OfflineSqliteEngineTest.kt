@@ -98,7 +98,7 @@ class OfflineSqliteEngineTest {
                 )
                 stmt.execute("CREATE TABLE address_anchor(id,group_id INTEGER,number,lat,lon,line,m,offset_m,poi_id)")
                 stmt.execute(
-                    "INSERT INTO address_anchor VALUES(1,1,'66',10,106,1,0,5,NULL),(2,1,'70',10,106,1,100,5,NULL)"
+                    "INSERT INTO address_anchor VALUES(1,1,'66',10,106,1,0,5,NULL),(2,1,'70',10,106,1,100,5,1)"
                 )
                 stmt.execute("CREATE TABLE legacy_area(id INTEGER PRIMARY KEY,names TEXT)")
                 stmt.execute("INSERT INTO legacy_area VALUES(1,'Phường Bình Trị Đông A|Tỉnh Bình Dương')")
@@ -122,6 +122,11 @@ class OfflineSqliteEngineTest {
             val nearby = it.addresses(VietnameseAddressParser.parse("71 d10 binh tan"))
             assertEquals(listOf("70", "66"), nearby.map { pin -> pin.houseNumber })
             assertTrue(nearby.all { pin -> pin.confidence == AddressConfidence.NEARBY_ADDRESS })
+            assertEquals("Phở Hòa Pasteur", nearby.first().name)
+            assertEquals("node/1", nearby.first().poiKey)
+            assertEquals("70 Đường số 10, Phường A, Thành phố Hồ Chí Minh", nearby.first().address)
+            assertFalse(nearby.first().isAddressPin)
+            assertTrue(nearby.last().isAddressPin)
             val street = it.addresses(VietnameseAddressParser.parse("900 d10 binh tan")).single()
             assertEquals(AddressConfidence.STREET_ONLY, street.confidence)
             assertTrue(street.houseNumber.isEmpty())

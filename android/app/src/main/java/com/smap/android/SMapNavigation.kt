@@ -456,7 +456,11 @@ private fun SMapNavHost(
             SpeedAlertSettingsScreen(settings) { navController.popBackStack() }
         }
         composable(AppRoute.MAP_CONTRIBUTIONS) {
-            MapContributionsScreen(hiltViewModel()) { navController.popBackStack() }
+            MapContributionsScreen(
+                model = hiltViewModel(),
+                onBack = { navController.popBackStack() },
+                bottomContentPadding = bottomBarContentPadding
+            )
         }
         composable(AppRoute.MAP_DOWNLOADS) {
             OfflineMapDownloadScreen(provinceMap) { navController.popBackStack() }

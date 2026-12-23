@@ -74,7 +74,7 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
             when (match?.confidence) {
                 AddressConfidence.EXACT, AddressConfidence.INTERPOLATED ->
                     listOf(match.poiId?.let(poi) ?: pin(area, number, match))
-                else -> suggestions(area, number, candidates, match)
+                else -> suggestions(area, number, candidates, match, poi)
             }
         }
     }
@@ -83,12 +83,20 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
         area: Area,
         number: String,
         candidates: List<HouseAnchor>,
-        match: HouseMatch?
+        match: HouseMatch?,
+        poi: (Long) -> PoiItem?
     ): List<PoiItem> {
         if (match != null && '/' in number) return listOf(pin(area, number, match))
         val nearby = HouseLocator.alternatives(number, candidates).map { anchor ->
             val result = HouseMatch(anchor.point, AddressConfidence.NEARBY_ADDRESS, nearestNumber = anchor.number)
-            pin(area, anchor.number, result)
+            val address = pin(area, anchor.number, result)
+            anchor.poiId?.let(poi)?.copy(
+                address = address.address,
+                street = address.street,
+                houseNumber = address.houseNumber,
+                confidence = address.confidence,
+                nearestHouseNumber = address.nearestHouseNumber
+            ) ?: address
         }
         return nearby.ifEmpty { streetOnly(area, candidates) }
     }

@@ -88,7 +88,12 @@ class OfflineSearchService(
         val ranked = PoiSearchRanker.rank(hits, query, location)
         if (addresses.isEmpty()) return ranked
         val overlays = hits.filter { it.isCommunityOverlay }.associateBy { it.poiKey }
-        val resolved = addresses.map { overlays[it.poiKey] ?: it }
+        val resolved = addresses.map { address ->
+            overlays[address.poiKey]?.copy(
+                confidence = address.confidence,
+                nearestHouseNumber = address.nearestHouseNumber
+            ) ?: address
+        }
         val pins = PoiSearchRanker.rank(resolved, query, location).sortedBy {
             if (it.poi.confidence == AddressConfidence.NEARBY_ADDRESS) resolved.indexOf(it.poi) else 0
         }
