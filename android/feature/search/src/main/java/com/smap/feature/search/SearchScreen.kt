@@ -57,6 +57,7 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
+import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -436,12 +437,29 @@ private fun SearchResultList(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (poi.confidence != AddressConfidence.EXACT) {
+                            val label = when (poi.confidence) {
+                                AddressConfidence.STREET_ONLY -> stringResource(R.string.search_street_only)
+                                AddressConfidence.NEARBY_ADDRESS -> stringResource(R.string.search_nearby_address)
+                                AddressConfidence.INTERPOLATED -> stringResource(R.string.search_interpolated)
+                                else -> stringResource(
+                                    R.string.search_nearest_anchor,
+                                    poi.nearestHouseNumber.orEmpty(),
+                                    poi.street
+                                )
+                            }
+                            Text(
+                                label,
+                                color = SMapTheme.colors.content,
+                                style = SMapTheme.typography.label
+                            )
+                        }
                         if (poi.address.isNotBlank()) {
                             Text(
                                 text = poi.address,
                                 color = SMapTheme.colors.mutedContent,
                                 style = SMapTheme.typography.label,
-                                maxLines = 1,
+                                maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

@@ -44,6 +44,25 @@ class PoiContributionViewModelTest {
     fun cleanup() = Dispatchers.resetMain()
 
     @Test
+    fun prefillRequestedHouseOnlyForAddressPins() {
+        val pin = PoiItem(
+            "address:68",
+            "68 A",
+            "68 a",
+            point,
+            street = "A",
+            houseNumber = "68",
+            address = "68 A, Phường B",
+            isAddressPin = true
+        )
+        model.createFromDroppedPin(pin)
+        assertEquals("68", model.uiState.value.draft?.houseNumber)
+        assertEquals(pin.address, model.uiState.value.draft?.address)
+        model.createFromDroppedPin(pin.copy(isAddressPin = false))
+        assertEquals("", model.uiState.value.draft?.houseNumber)
+    }
+
+    @Test
     fun localEditSurvivesOfflineSearchAndViewport() = runTest {
         model.create(point)
         assertEquals(point, model.uiState.value.draft?.point)

@@ -18,10 +18,11 @@ data class ParsedVietnameseQuery(
  */
 object VietnameseAddressParser {
     private val HOUSE_NUMBER_PREFIX = Regex("^(\\d+[a-z]?(?:/\\d+[a-z]?)*)\\s+(.+)$")
-    private val STREET_PREFIXES = listOf("duong ", "hem ", "ngo ", "pho ")
+    private val STREET_PREFIXES = listOf("duong ", "hem ", "ngo ", "pho ", "d ")
 
     fun parse(rawQuery: String): ParsedVietnameseQuery {
         val ascii = PoiContributionOverlayHelper.stripVietnameseDiacritics(rawQuery)
+            .replaceFirst(Regex("^so +(?=[0-9])"), "")
         if (ascii.isEmpty()) {
             return ParsedVietnameseQuery(rawQuery, "")
         }
@@ -33,7 +34,10 @@ object VietnameseAddressParser {
         val match = HOUSE_NUMBER_PREFIX.matchEntire(primary)
         val houseNumber = match?.groupValues?.get(1)
         val rawStreet = match?.groupValues?.get(2) ?: primary
-        val cleanedStreet = stripLeadingStreetPrefix(rawStreet)
+        val expanded = rawStreet.replaceFirst(Regex("^d\\.? *(?=\\d+\\b)"), "so ")
+            .replaceFirst(Regex("^d\\. *"), "")
+            .replaceFirst(Regex("^ng\\.? +"), "nguyen ")
+        val cleanedStreet = stripLeadingStreetPrefix(expanded)
 
         return ParsedVietnameseQuery(
             rawQuery = rawQuery,
@@ -42,6 +46,34 @@ object VietnameseAddressParser {
             streetQuery = cleanedStreet,
             adminFilter = adminFilter
         )
+    }
+
+    /** Try the longest actual street first. A shorter split needs a matching area from SQLite. */
+    fun streetCandidates(query: ParsedVietnameseQuery): Sequence<ParsedVietnameseQuery> {
+        val street = query.streetQuery.replace(Regex("[^a-z0-9/ -]+"), " ").trim()
+        val words = street.split(Regex("\\s+"))
+        return (words.size downTo 1).asSequence().map { count ->
+            val suffix = words.drop(count).joinToString(" ")
+            val area = listOf(suffix, query.adminFilter.orEmpty()).filter(String::isNotBlank).joinToString(" ")
+            query.copy(streetQuery = words.take(count).joinToString(" "), adminFilter = area.ifBlank { null })
+        }
+    }
+
+    fun oneTypo(left: String, right: String): Boolean {
+        if (left == right || right.any(Char::isDigit)) return false
+        val shorter = if (left.length <= right.length) left else right
+        val longer = if (shorter == left) right else left
+        val i = shorter.commonPrefixWith(longer).length
+        return when (longer.length - shorter.length) {
+            1 -> longer.removeRange(i, i + 1) == shorter
+            0 -> shorter.drop(i + 1) == longer.drop(i + 1) ||
+                (
+                    i + 1 < shorter.length &&
+                        shorter.substring(i, i + 2).reversed() == longer.substring(i, i + 2) &&
+                        shorter.drop(i + 2) == longer.drop(i + 2)
+                    )
+            else -> false
+        }
     }
 
     private fun stripLeadingStreetPrefix(text: String): String {

@@ -2,6 +2,7 @@
 
 package com.smap.feature.contribution
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
@@ -185,6 +187,9 @@ private fun PoiQuickCardHeader(
                 poi.name
             }
             Text(displayTitle, color = SMapTheme.colors.content, style = SMapTheme.typography.title)
+            if (poi.confidence != AddressConfidence.EXACT) {
+                AddressEstimateBadge(poi)
+            }
             if (poi.category.isNotBlank()) {
                 Text(
                     stringResource(
@@ -214,6 +219,26 @@ private fun PoiQuickCardHeader(
 }
 
 @Composable
+private fun AddressEstimateBadge(poi: PoiItem) {
+    val nearest = poi.confidence == AddressConfidence.NEAREST_ANCHOR
+    val label = when (poi.confidence) {
+        AddressConfidence.STREET_ONLY -> stringResource(R.string.contribution_street_only)
+        AddressConfidence.NEARBY_ADDRESS -> stringResource(R.string.contribution_nearby_address)
+        AddressConfidence.NEAREST_ANCHOR ->
+            stringResource(R.string.contribution_nearest_anchor, poi.nearestHouseNumber.orEmpty(), poi.street)
+        else -> stringResource(R.string.contribution_interpolated)
+    }
+    Text(
+        text = label,
+        modifier = Modifier
+            .background(SMapTheme.colors.surface, SMapTheme.radius.pill)
+            .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs),
+        color = if (nearest) SMapTheme.colors.danger else SMapTheme.colors.primary,
+        style = SMapTheme.typography.label
+    )
+}
+
+@Composable
 private fun PoiQuickCardAddressBlock(state: PoiQuickCardState) {
     val poi = state.poi
     if (state.isDroppedPin && poi.address.isBlank() && poi.street.isNotBlank()) {
@@ -223,7 +248,7 @@ private fun PoiQuickCardAddressBlock(state: PoiQuickCardState) {
             PoiDetailRow(Icons.Default.LocationOn, it)
         }
     }
-    if (state.isDroppedPin) {
+    if (state.isDroppedPin && !poi.isAddressPin) {
         Text(
             text = stringResource(R.string.poi_no_data_hint),
             color = SMapTheme.colors.mutedContent,

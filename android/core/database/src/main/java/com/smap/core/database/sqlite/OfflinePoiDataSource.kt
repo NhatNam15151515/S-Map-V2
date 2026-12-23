@@ -3,12 +3,14 @@ package com.smap.core.database.sqlite
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import java.io.Closeable
 import java.io.File
 
 interface OfflinePoiDataSource : Closeable {
     fun isAvailable(): Boolean
+    fun addresses(query: ParsedVietnameseQuery): List<PoiItem> = emptyList()
     fun searchByFts(query: String, limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT): List<PoiItem>
     fun queryInBounds(
         bounds: GeoBounds,
@@ -31,15 +33,45 @@ class SqliteOfflinePoiDataSource(
 
     override fun isAvailable(): Boolean = executor.isAvailable()
 
+    private val columns by lazy {
+        executor.query("PRAGMA table_info(pois)") { it.getString(1) }.toSet()
+    }
+
+    private val table by lazy {
+        if ("ward_id" in columns) "poi_display" else OfflineSqliteSchema.TABLE_POIS
+    }
+
+    private val projection by lazy {
+        val street = if ("street_id" in columns && executor.tableExists("street")) {
+            "coalesce(nullif(p.street,''),(SELECT name FROM street WHERE id=p.street_id))"
+        } else {
+            "p.street"
+        }
+        val house = if ("house_no" in columns) "coalesce(nullif(p.housenumber,''),p.house_no)" else "p.housenumber"
+        val admin = listOf("ward", "district", "province").joinToString {
+            if ("ward_id" in columns || it in columns) "p.$it" else "NULL"
+        }
+        "p.osm_id,p.name,p.name_ascii,p.category,p.lat,p.lon,p.address,$street,$house,$admin"
+    }
+
+    private val addressIndex by lazy { AddressIndex(executor) }
+
+    override fun addresses(query: ParsedVietnameseQuery): List<PoiItem> {
+        if (!isAvailable() || query.houseNumber == null || !executor.tableExists("address_anchor")) return emptyList()
+        return addressIndex.lookup(query) { id ->
+            executor.query("SELECT $projection FROM $table p WHERE p.id=?", arrayOf(id.toString()), ::mapPoiRow)
+                .firstOrNull()
+        }
+    }
+
     override fun searchByFts(query: String, limit: Int): List<PoiItem> {
         val ftsMatch = buildFtsPrefixQuery(query)
         if (!isAvailable() || ftsMatch.isEmpty()) return emptyList()
 
         val sql = """
-            SELECT p.osm_id, p.name, p.name_ascii, p.category, p.lat, p.lon,
-                   p.address, p.street, p.housenumber
+            SELECT $projection
             FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
-            JOIN ${OfflineSqliteSchema.TABLE_POIS} p ON p.id = f.rowid
+            JOIN $table p ON p.id = f.rowid
             WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
             ORDER BY p.prominence DESC
             LIMIT ?
@@ -64,9 +96,8 @@ class SqliteOfflinePoiDataSource(
         args.add(limit.toString())
 
         val sql = """
-            SELECT p.osm_id, p.name, p.name_ascii, p.category, p.lat, p.lon,
-                   p.address, p.street, p.housenumber
-            FROM ${OfflineSqliteSchema.TABLE_POIS} p
+            SELECT $projection
+            FROM $table p
             JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
             WHERE r.min_lat >= ? AND r.max_lat <= ?
               AND r.min_lon >= ? AND r.max_lon <= ?
@@ -80,8 +111,8 @@ class SqliteOfflinePoiDataSource(
     override fun getPoiById(poiKey: String): PoiItem? {
         if (!isAvailable()) return null
         val sql = """
-            SELECT osm_id, name, name_ascii, category, lat, lon, address, street, housenumber
-            FROM ${OfflineSqliteSchema.TABLE_POIS}
+            SELECT $projection
+            FROM $table p
             WHERE osm_id = ?
             LIMIT 1
         """.trimIndent()
@@ -104,8 +135,8 @@ class SqliteOfflinePoiDataSource(
     override fun findHouseNumbers(street: String, housePrefix: String, limit: Int): List<PoiItem> {
         if (!isAvailable()) return emptyList()
         val sql = """
-            SELECT osm_id, name, name_ascii, category, lat, lon, address, street, housenumber
-            FROM ${OfflineSqliteSchema.TABLE_POIS}
+            SELECT $projection
+            FROM $table p
             WHERE street = ? AND housenumber LIKE ?
             ORDER BY housenumber ASC
             LIMIT ?
@@ -128,6 +159,10 @@ class SqliteOfflinePoiDataSource(
         private const val COL_STREET: Int = 7
         private const val COL_HOUSE_NUMBER: Int = 8
 
+        private const val COL_WARD = 9
+        private const val COL_DISTRICT = 10
+        private const val COL_PROVINCE = 11
+
         private val TOKEN_CLEAN_REGEX = Regex("[^a-z0-9\\s]")
 
         fun buildFtsPrefixQuery(raw: String): String {
@@ -147,7 +182,10 @@ class SqliteOfflinePoiDataSource(
             point = GeoPoint(lat = row.getDouble(COL_LAT), lon = row.getDouble(COL_LON)),
             address = row.getString(COL_ADDRESS).orEmpty(),
             street = row.getString(COL_STREET).orEmpty(),
-            houseNumber = row.getString(COL_HOUSE_NUMBER).orEmpty()
+            houseNumber = row.getString(COL_HOUSE_NUMBER).orEmpty(),
+            ward = row.getString(COL_WARD).orEmpty(),
+            district = row.getString(COL_DISTRICT).orEmpty(),
+            province = row.getString(COL_PROVINCE).orEmpty()
         )
     }
 }

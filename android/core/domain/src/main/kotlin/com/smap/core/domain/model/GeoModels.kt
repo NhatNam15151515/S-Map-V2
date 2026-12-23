@@ -87,6 +87,8 @@ data class TrafficHazard(
     val name: String = ""
 )
 
+enum class AddressConfidence { EXACT, INTERPOLATED, NEAREST_ANCHOR, NEARBY_ADDRESS, STREET_ONLY }
+
 data class PoiItem(
     val poiKey: String,
     val name: String,
@@ -99,7 +101,13 @@ data class PoiItem(
     val phone: String = "",
     val openingHours: String = "",
     val note: String = "",
-    val isCommunityOverlay: Boolean = false
+    val isCommunityOverlay: Boolean = false,
+    val ward: String = "",
+    val district: String = "",
+    val province: String = "",
+    val confidence: AddressConfidence = AddressConfidence.EXACT,
+    val isAddressPin: Boolean = false,
+    val nearestHouseNumber: String? = null
 )
 
 enum class PoiActionType {

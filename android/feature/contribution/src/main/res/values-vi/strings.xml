@@ -51,4 +51,8 @@
     <string name="poi_dropped_pin_title">Vị trí đã chọn</string>
     <string name="poi_near_street">Gần %1$s</string>
     <string name="poi_no_data_hint">Chưa có dữ liệu địa điểm tại vị trí này. Bạn có thể thêm mới ngoại tuyến.</string>
+    <string name="contribution_nearest_anchor">Ước lượng · Gần số %1$s %2$s</string>
+    <string name="contribution_interpolated">Vị trí ước lượng dọc theo đường</string>
+    <string name="contribution_nearby_address">Số nhà khác trên cùng đường</string>
+    <string name="contribution_street_only">Chỉ xác định được tuyến đường</string>
 </resources>
