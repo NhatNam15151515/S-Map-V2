@@ -27,8 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -341,11 +340,8 @@ private fun SMapScaffold(
 
 @Composable
 private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float, wallpaperFile: File?) {
-    val config = LocalConfiguration.current
-    val density = LocalDensity.current
-    val screenWidthPx = with(density) { config.screenWidthDp.dp.roundToPx() }
-    val screenHeightPx = with(density) { config.screenHeightDp.dp.roundToPx() }
-    val wallpaperBitmap = rememberDecodedWallpaper(wallpaperFile, screenWidthPx, screenHeightPx)
+    val containerSize = LocalWindowInfo.current.containerSize
+    val wallpaperBitmap = rememberDecodedWallpaper(wallpaperFile, containerSize.width, containerSize.height)
     Box(
         Modifier
             .fillMaxSize()
