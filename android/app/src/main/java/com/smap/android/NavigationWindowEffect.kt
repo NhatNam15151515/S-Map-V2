@@ -7,23 +7,22 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import com.smap.feature.routing.RouteDrawingViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun isHomeNavigating(entry: NavBackStackEntry?): Boolean {
     if (entry == null) return false
     val routes: RouteDrawingViewModel = hiltViewModel(entry)
-    val navigating = remember(routes) { routes.ui.map { it.navigating }.distinctUntilChanged() }
-    return navigating.collectAsState(initial = routes.ui.value.navigating).value
+    val routeState = routes.ui.collectAsStateWithLifecycle()
+    return remember(routeState) { derivedStateOf { routeState.value.navigating } }.value
 }
 
 @Composable

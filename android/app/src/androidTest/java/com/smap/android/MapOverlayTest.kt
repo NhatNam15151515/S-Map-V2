@@ -74,10 +74,7 @@ class MapOverlayTest {
                             onRecentSelected = {},
                             onClearRecent = {},
                             onBack = {},
-                            onStartVoiceSearch = {},
-                            onStopVoiceSearch = {},
-                            onRetryVoiceSearch = {},
-                            onDismissVoiceSearch = {},
+                            onToggleVoiceSearch = {},
                             onSubmit = { submitted = it }
                         )
                     )
@@ -148,10 +145,7 @@ class MapOverlayTest {
                                 onRecentSelected = {},
                                 onClearRecent = {},
                                 onBack = { visible.value = false },
-                                onStartVoiceSearch = {},
-                                onStopVoiceSearch = {},
-                                onRetryVoiceSearch = {},
-                                onDismissVoiceSearch = {}
+                                onToggleVoiceSearch = {}
                             )
                         )
                     }

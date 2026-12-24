@@ -37,9 +37,8 @@ data class SMapColors(
     val surface: Color,
     val glassSurface: Color,
     val glassFallback: Color,
-    val glassTint: Color,
     val rimHighlight: Color,
-    val rimLowlight: Color,
+    val selectionContent: Color,
     val shadow: Color
 )
 
@@ -129,46 +128,39 @@ object ColorTokens {
         mutedContent = Color(0xFF5F6368),
         primary = Color(0xFF1A73E8),
         danger = Color(0xFFD93025),
-        surface = Color(0xFFFFFFFF),
+        surface = Color(0xFFF2F5F9),
         // Kính sáng bán trong suốt nhẹ.
-        glassSurface = Color(0xD9FFFFFF),
-        glassFallback = Color(0xFFF8F9FA),
-        glassTint = Color(0xFFFFF0F5),
-        rimHighlight = Color(0xFFFFFFFF),
-        rimLowlight = Color(0xFFDADCE0),
+        glassSurface = Color.White.copy(alpha = 0.28f),
+        glassFallback = Color(0xFFF2F5F9),
+        rimHighlight = Color.White,
+        selectionContent = Color(0xFF174EA6),
         shadow = Color(0xFF202124)
     )
 
     // Bộ màu giao diện tối (Google Maps Dark).
     val dark = SMapColors(
         content = Color(0xFFE8EAED),
-        mutedContent = Color(0xFF9AA0A6),
+        mutedContent = Color(0xFFB7C1CE),
         primary = Color(0xFF8AB4F8),
         danger = Color(0xFFF28B82),
-        surface = Color(0xFF202124),
+        surface = Color(0xFF0B0F14),
         // Kính tối bán trong suốt để giữ hiệu ứng liquid glass (không bị đặc như 0xFF242D39).
-        glassSurface = Color(0xA6202124),
-        glassFallback = Color(0xFF2D2E30),
-        glassTint = Color(0xFF202124),
-        rimHighlight = Color(0x40FFFFFF),
-        rimLowlight = Color(0x26000000),
+        glassSurface = Color(0xFF141B24).copy(alpha = 0.24f),
+        glassFallback = Color(0xFF1E2630),
+        rimHighlight = Color.White,
+        selectionContent = Color.White,
         shadow = Color(0xFF000000)
     )
 
     // Lớp phủ trên bản đồ sáng.
     val mapOverlayLight = light.copy(
         content = Color(0xFF202124),
-        mutedContent = Color(0xFF3C4043),
-        glassSurface = Color(0xE0FFFFFF),
-        glassFallback = Color(0xFFF8F9FA),
-        glassTint = Color(0xFFFFEAF1)
+        mutedContent = Color(0xFF3C4043)
     )
 
     // Lớp phủ trên bản đồ tối.
     val mapOverlayDark = dark.copy(
         content = Color(0xFFFFFFFF),
-        mutedContent = Color(0xFFBDC1C6),
-        glassSurface = Color(0xB8202124),
-        glassFallback = Color(0xFF2D2E30)
+        mutedContent = Color(0xFFBDC1C6)
     )
 }

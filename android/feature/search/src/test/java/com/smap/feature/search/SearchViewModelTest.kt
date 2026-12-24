@@ -68,6 +68,40 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun voicePartialAndFinalUpdateInputAndEndTurnsOffMic() {
+        viewModel.onQueryChanged("old query")
+        viewModel.startVoiceSearch()
+        assertTrue(viewModel.uiState.value.voiceSearch.isListening)
+
+        voiceRecognizer.emit(VoiceRecognitionState.PartialResult("49 duong"))
+        assertEquals("49 duong", viewModel.uiState.value.query)
+        assertTrue(viewModel.uiState.value.voiceSearch.isListening)
+
+        voiceRecognizer.emit(VoiceRecognitionState.Processing("49 duong"))
+        assertFalse(viewModel.uiState.value.voiceSearch.isListening)
+
+        voiceRecognizer.emit(VoiceRecognitionState.FinalResult("49 duong so 9"))
+        assertEquals("49 duong so 9", viewModel.uiState.value.query)
+        assertFalse(viewModel.uiState.value.voiceSearch.isListening)
+    }
+
+    @Test
+    fun stoppingOrReceivingEmptySpeechKeepsTheLastQuery() {
+        viewModel.onQueryChanged("old query")
+        viewModel.startVoiceSearch()
+        voiceRecognizer.emit(VoiceRecognitionState.FinalResult(" "))
+        assertEquals("old query", viewModel.uiState.value.query)
+        assertFalse(viewModel.uiState.value.voiceSearch.isListening)
+
+        viewModel.startVoiceSearch()
+        voiceRecognizer.emit(VoiceRecognitionState.PartialResult("49 duong"))
+        viewModel.cancelVoiceSearch()
+        voiceRecognizer.emit(VoiceRecognitionState.FinalResult("late result"))
+        assertEquals("49 duong", viewModel.uiState.value.query)
+        assertFalse(viewModel.uiState.value.voiceSearch.isListening)
+    }
+
+    @Test
     fun dismissMapResultsClearsBothSheetAndSearchTabButKeepsRecent() = runTest {
         viewModel.submitOnMap("ca phe")
         awaitMapResults("ca phe")
@@ -279,7 +313,11 @@ class SearchViewModelTest {
         override fun isAvailable(): Boolean = true
 
         override fun startListening(preferOffline: Boolean) {
-            mutableState.value = VoiceRecognitionState.Listening()
+            mutableState.value = VoiceRecognitionState.Listening
+        }
+
+        fun emit(state: VoiceRecognitionState) {
+            mutableState.value = state
         }
 
         override fun stopListening() = Unit

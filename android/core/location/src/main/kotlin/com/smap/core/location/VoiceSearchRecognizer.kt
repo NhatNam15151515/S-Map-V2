@@ -24,7 +24,8 @@ enum class VoiceRecognitionError {
 
 sealed interface VoiceRecognitionState {
     data object Idle : VoiceRecognitionState
-    data class Listening(val rmsDb: Float = 0f) : VoiceRecognitionState
+    data object Listening : VoiceRecognitionState
+    data class Processing(val partialText: String?) : VoiceRecognitionState
     data class PartialResult(val text: String) : VoiceRecognitionState
     data class FinalResult(val text: String) : VoiceRecognitionState
     data class Error(val error: VoiceRecognitionError) : VoiceRecognitionState
@@ -62,12 +63,16 @@ class AndroidSpeechRecognizerService(
             return
         }
         runOnMain {
-            val sr = recognizer ?: SpeechRecognizer.createSpeechRecognizer(appContext).also {
-                it.setRecognitionListener(createListener())
-                recognizer = it
+            releaseRecognizer()
+            try {
+                val session = SpeechRecognizer.createSpeechRecognizer(appContext)
+                recognizer = session
+                session.setRecognitionListener(createListener(session))
+                _state.value = VoiceRecognitionState.Listening
+                session.startListening(buildRecognitionIntent(preferOffline))
+            } catch (_: RuntimeException) {
+                finish(VoiceRecognitionState.Error(VoiceRecognitionError.UNKNOWN))
             }
-            _state.value = VoiceRecognitionState.Listening()
-            sr.startListening(buildRecognitionIntent(preferOffline))
         }
     }
 
@@ -77,19 +82,19 @@ class AndroidSpeechRecognizerService(
         }
     }
 
-    override fun cancel() {
-        runOnMain {
-            recognizer?.cancel()
-            _state.value = VoiceRecognitionState.Idle
-        }
+    override fun cancel() = runOnMain { finish(VoiceRecognitionState.Idle) }
+
+    override fun destroy() = cancel()
+
+    private fun releaseRecognizer() {
+        val session = recognizer
+        recognizer = null
+        session?.destroy()
     }
 
-    override fun destroy() {
-        runOnMain {
-            recognizer?.destroy()
-            recognizer = null
-            _state.value = VoiceRecognitionState.Idle
-        }
+    private fun finish(state: VoiceRecognitionState) {
+        releaseRecognizer()
+        _state.value = state
     }
 
     private fun runOnMain(block: () -> Unit) {
@@ -100,27 +105,26 @@ class AndroidSpeechRecognizerService(
         }
     }
 
-    private fun createListener(): RecognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {
-            _state.value = VoiceRecognitionState.Listening()
-        }
-
+    private fun createListener(session: SpeechRecognizer): RecognitionListener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) {
-            if (_state.value is VoiceRecognitionState.Listening) {
-                _state.value = VoiceRecognitionState.Listening(rmsdB)
-            }
-        }
-
+        override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
+        override fun onEndOfSpeech() {
+            if (recognizer !== session || _state.value is VoiceRecognitionState.Processing) return
+            val partial = _state.value as? VoiceRecognitionState.PartialResult
+            _state.value = VoiceRecognitionState.Processing(partial?.text)
+        }
+
         override fun onError(error: Int) {
-            _state.value = VoiceRecognitionState.Error(mapSpeechError(error))
+            if (recognizer !== session) return
+            finish(VoiceRecognitionState.Error(mapSpeechError(error)))
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (recognizer !== session || _state.value is VoiceRecognitionState.Processing) return
             val text = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -132,16 +136,18 @@ class AndroidSpeechRecognizerService(
         }
 
         override fun onResults(results: Bundle?) {
+            if (recognizer !== session) return
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
-            _state.value = if (text.isNotEmpty()) {
+            val result = if (text.isNotEmpty()) {
                 VoiceRecognitionState.FinalResult(text)
             } else {
                 VoiceRecognitionState.Error(VoiceRecognitionError.NO_MATCH)
             }
+            finish(result)
         }
     }
 

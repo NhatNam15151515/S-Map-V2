@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +52,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -131,7 +134,11 @@ fun SearchScreen(
                 finishInput()
                 actions.onSubmit(uiState.query)
             },
-            onVoiceSearch = actions.onStartVoiceSearch,
+            voiceSearch = uiState.voiceSearch,
+            onVoiceSearch = {
+                finishInput()
+                actions.onToggleVoiceSearch()
+            },
             onBack = {
                 finishInput()
                 actions.onBack()
@@ -148,14 +155,6 @@ fun SearchScreen(
             onRecentSelected = actions.onRecentSelected,
             onClearRecent = actions.onClearRecent
         )
-        if (uiState.voiceSearch.status != VoiceSearchStatus.IDLE) {
-            VoiceSearchDialog(
-                state = uiState.voiceSearch,
-                onStop = actions.onStopVoiceSearch,
-                onRetry = actions.onRetryVoiceSearch,
-                onDismiss = actions.onDismissVoiceSearch
-            )
-        }
     }
 }
 
@@ -165,68 +164,77 @@ private fun SearchInputBar(
     query: String,
     onQueryChanged: (String) -> Unit,
     onSearch: () -> Unit,
+    voiceSearch: VoiceSearchUiState,
     onVoiceSearch: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .background(SMapTheme.colors.surface.copy(alpha = SMapTheme.glass.surfaceTintAlpha), SMapTheme.radius.pill)
-            .padding(horizontal = SMapTheme.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(DesignSystemR.string.common_back),
-                tint = SMapTheme.colors.content
-            )
-        }
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChanged,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = SMapTheme.spacing.xs),
-            singleLine = true,
-            textStyle = SMapTheme.typography.body.copy(color = SMapTheme.colors.content),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            decorationBox = { innerTextField ->
-                Box {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(DesignSystemR.string.search_input_hint),
-                            color = SMapTheme.colors.mutedContent,
-                            style = SMapTheme.typography.body,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    innerTextField()
-                }
-            }
-        )
-        if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChanged("") }) {
+    LiquidGlassSurface(modifier = modifier, shape = SMapTheme.radius.input) {
+        Row(
+            modifier = Modifier.padding(horizontal = SMapTheme.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = stringResource(DesignSystemR.string.clear_search),
-                    tint = SMapTheme.colors.mutedContent
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(DesignSystemR.string.common_back),
+                    tint = SMapTheme.colors.content
                 )
             }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChanged,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = SMapTheme.spacing.xs),
+                singleLine = true,
+                textStyle = SMapTheme.typography.body.copy(color = SMapTheme.colors.content),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(DesignSystemR.string.search_input_hint),
+                                color = SMapTheme.colors.mutedContent,
+                                style = SMapTheme.typography.body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChanged("") }) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = stringResource(DesignSystemR.string.clear_search),
+                        tint = SMapTheme.colors.mutedContent
+                    )
+                }
+            }
+            VoiceSearchAction(voiceSearch, onClick = onVoiceSearch)
         }
-        VoiceSearchAction(onClick = onVoiceSearch)
     }
 }
 
 @Composable
-private fun VoiceSearchAction(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+private fun VoiceSearchAction(state: VoiceSearchUiState, onClick: () -> Unit) {
+    val status = stringResource(state.status.messageResource)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            if (state.status != VoiceSearchStatus.IDLE) stateDescription = status
+        }
+    ) {
         Icon(
-            imageVector = Icons.Default.Mic,
-            contentDescription = stringResource(R.string.voice_search_title),
-            tint = SMapTheme.colors.primary
+            imageVector = if (state.isListening) Icons.Default.Stop else Icons.Default.Mic,
+            contentDescription = stringResource(
+                if (state.isListening) R.string.voice_search_stop else R.string.voice_search_title
+            ),
+            tint = if (state.isListening) SMapTheme.colors.primary else SMapTheme.colors.mutedContent
         )
     }
 }
@@ -542,10 +550,7 @@ fun SearchScreenPreview() {
                 onRecentSelected = {},
                 onClearRecent = {},
                 onBack = {},
-                onStartVoiceSearch = {},
-                onStopVoiceSearch = {},
-                onRetryVoiceSearch = {},
-                onDismissVoiceSearch = {}
+                onToggleVoiceSearch = {}
             )
         )
     }

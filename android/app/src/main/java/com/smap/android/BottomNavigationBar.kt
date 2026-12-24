@@ -86,7 +86,7 @@ private fun BottomBarTabs(
             tabs.forEach { tab ->
                 val selected = selectedRoute == tab.route
                 val iconTint by animateColorAsState(
-                    targetValue = if (selected) colors.content else colors.mutedContent,
+                    targetValue = if (selected) colors.selectionContent else colors.mutedContent,
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                     label = "bottomNavIconTint-${tab.route}"
                 )

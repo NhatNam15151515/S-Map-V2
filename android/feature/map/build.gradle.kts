@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.haze)
     implementation(libs.maplibre.android)
+    implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)

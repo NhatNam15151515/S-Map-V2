@@ -43,7 +43,7 @@ private fun LiquidGlassPreviewBackdrop(hazeState: HazeState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.glassTint)
+            .background(colors.surface)
             .hazeSource(hazeState)
             .padding(spacing.xl),
         verticalArrangement = Arrangement.spacedBy(spacing.md)

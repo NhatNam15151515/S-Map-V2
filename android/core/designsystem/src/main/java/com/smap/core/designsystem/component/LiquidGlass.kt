@@ -26,6 +26,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,16 +39,29 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
+val LocalLiquidGlassBackdrop = staticCompositionLocalOf<HazeState?> { null }
+
 enum class LiquidGlassTone {
     Surface,
     Sheet,
     MapOverlay
+}
+
+@Composable
+fun liquidGlassRim(): Brush {
+    val colors = SMapTheme.colors
+    val glass = SMapTheme.glass
+    return Brush.linearGradient(
+        colors = listOf(
+            colors.rimHighlight.copy(alpha = glass.specularTopLeftAlpha),
+            colors.rimHighlight.copy(alpha = glass.specularBottomRightAlpha)
+        )
+    )
 }
 
 @Composable
@@ -62,23 +76,13 @@ fun LiquidGlassSelectionSurface(
 ) {
     val colors = SMapTheme.colors
     val glass = SMapTheme.glass
-    val rim = Brush.linearGradient(
-        colors = listOf(
-            colors.rimHighlight.copy(alpha = glass.specularTopLeftAlpha),
-            colors.rimLowlight.copy(alpha = glass.specularBottomRightAlpha)
-        )
-    )
-    val selectionFill = if (SMapTheme.isDarkTheme) {
-        lerp(colors.glassSurface, colors.content, glass.selectionLightenFraction)
-    } else {
-        colors.glassTint
-    }
+    val rim = liquidGlassRim()
 
     Box(modifier = modifier.clip(shape)) {
         if (selected) {
             Box(
                 Modifier.matchParentSize()
-                    .background(selectionFill.copy(alpha = glass.selectionSurfaceAlpha), shape)
+                    .background(colors.rimHighlight.copy(alpha = glass.selectionSurfaceAlpha), shape)
                     .border(BorderStroke(glass.borderWidth, rim), shape)
             )
         }
@@ -104,60 +108,59 @@ fun LiquidGlassSurface(
 ) {
     val colors = SMapTheme.colors
     val glass = SMapTheme.glass
-    val blurEnabled = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isCameraMovingFast
-    val tint = when {
-        tone == LiquidGlassTone.Sheet -> glass.sheetTintAlpha
-        blurEnabled -> glass.surfaceTintAlpha
-        else -> glass.fallbackTintAlpha
+    val backdrop = hazeState ?: LocalLiquidGlassBackdrop.current
+    val blurEnabled = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isCameraMovingFast
+    val fill = when {
+        tone == LiquidGlassTone.Sheet && !blurEnabled -> colors.glassFallback.copy(alpha = glass.sheetTintAlpha)
+        tone == LiquidGlassTone.MapOverlay && !blurEnabled -> colors.glassFallback.copy(alpha = glass.mapFallbackAlpha)
+        else -> colors.glassSurface
     }
-    val fill = when (tone) {
-        LiquidGlassTone.Surface, LiquidGlassTone.Sheet -> colors.glassSurface
-        LiquidGlassTone.MapOverlay -> colors.glassFallback
-    }
-    val tintColor = if (SMapTheme.isDarkTheme || tone == LiquidGlassTone.Sheet) fill else colors.glassTint
-    val rim = Brush.linearGradient(
-        colors = listOf(
-            colors.rimHighlight.copy(alpha = glass.specularTopLeftAlpha),
-            colors.rimLowlight.copy(alpha = glass.specularBottomRightAlpha)
-        )
-    )
+    val rim = liquidGlassRim()
     val hazeModifier = if (blurEnabled) {
-        Modifier.hazeEffect(state = hazeState) {
-            backgroundColor = fill
-            tints = listOf(dev.chrisbanes.haze.HazeTint(tintColor.copy(alpha = tint)))
+        Modifier.hazeEffect(state = backdrop) {
+            backgroundColor = colors.glassFallback
+            tints = listOf(dev.chrisbanes.haze.HazeTint(fill))
             blurRadius = glass.blurRadius
+            noiseFactor = 0f
+            if (tone == LiquidGlassTone.Sheet) {
+                fallbackTint = dev.chrisbanes.haze.HazeTint(colors.glassFallback.copy(alpha = glass.sheetTintAlpha))
+            }
         }
     } else {
-        Modifier.background(tintColor.copy(alpha = tint), shape)
+        Modifier.background(fill, shape)
     }
 
-    val sheen = Brush.verticalGradient(
-        GLASS_HIGHLIGHT_START to colors.rimHighlight.copy(alpha = glass.highlightAlpha),
-        GLASS_HIGHLIGHT_END to Color.Transparent,
-        GLASS_DEPTH_START to Color.Transparent,
-        GLASS_DEPTH_END to colors.rimLowlight.copy(alpha = glass.edgeDepthAlpha)
-    )
-
     Box(modifier = modifier) {
-        Box(
-            Modifier.matchParentSize()
-                .drawWithCache {
-                    val edge = shape.createOutline(size, layoutDirection, this)
-                    val outline = Path().apply { addOutline(edge) }
-                    onDrawWithContent {
-                        clipPath(outline, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+        if (glass.shadowAlpha > 0f) {
+            val shadow = colors.shadow.copy(alpha = glass.shadowAlpha)
+            Box(
+                Modifier.matchParentSize()
+                    .drawWithCache {
+                        val edge = shape.createOutline(size, layoutDirection, this)
+                        val outline = Path().apply { addOutline(edge) }
+                        onDrawWithContent {
+                            clipPath(outline, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                        }
                     }
-                }
-                .shadow(SMapTheme.spacing.glassElevation, shape, clip = false)
-        )
+                    .shadow(
+                        SMapTheme.spacing.glassElevation,
+                        shape,
+                        clip = false,
+                        ambientColor = shadow,
+                        spotColor = shadow
+                    )
+            )
+        }
         Box(
             Modifier.matchParentSize()
                 .clip(shape)
                 .then(hazeModifier)
-                .background(sheen, shape)
                 .border(BorderStroke(glass.borderWidth, rim), shape)
         )
-        CompositionLocalProvider(LocalContentColor provides colors.content) { content() }
+        CompositionLocalProvider(
+            LocalContentColor provides colors.content,
+            LocalLiquidGlassBackdrop provides null
+        ) { content() }
     }
 }
 
@@ -286,8 +289,3 @@ fun LiquidGlassBottomSheet(
         }
     }
 }
-
-private const val GLASS_HIGHLIGHT_START = 0f
-private const val GLASS_HIGHLIGHT_END = 0.36f
-private const val GLASS_DEPTH_START = 0.78f
-private const val GLASS_DEPTH_END = 1f

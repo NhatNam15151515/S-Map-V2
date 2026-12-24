@@ -2,10 +2,6 @@
 
 package com.smap.feature.map
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +9,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -22,6 +17,7 @@ import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.location.AndroidFusedLocationSource
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -109,7 +105,9 @@ fun MapRoute(
             onDarkMapPersisted(isDark)
         },
         modifier = modifier,
-        hazeState = hazeState
+        hazeState = hazeState,
+        simulatedLocation = simulated,
+        onLocationReady = { if (!navigating && !simulated) viewModel.startLocationUpdates() }
     )
 }
 
@@ -117,28 +115,11 @@ fun MapRoute(
 private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simulated: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) viewModel.startLocationUpdates()
-    }
-
-    fun hasLocationPermission(): Boolean {
-        val fineGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return fineGranted || coarseGranted
-    }
-
     DisposableEffect(lifecycleOwner, navigating, simulated) {
         val observer = LifecycleEventObserver { _, event ->
-            val canResumeUpdates = !navigating && !simulated && hasLocationPermission()
-            if (event == Lifecycle.Event.ON_RESUME && canResumeUpdates) {
+            val canResumeUpdates = !navigating && !simulated
+            val hasPermission = AndroidFusedLocationSource.hasLocationPermission(context)
+            if (event == Lifecycle.Event.ON_RESUME && canResumeUpdates && hasPermission) {
                 viewModel.startLocationUpdates()
             }
         }
@@ -151,15 +132,8 @@ private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simula
             viewModel.stopLocationUpdates()
             return@LaunchedEffect
         }
-        if (hasLocationPermission()) {
+        if (AndroidFusedLocationSource.hasLocationPermission(context)) {
             viewModel.startLocationUpdates()
-        } else {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
         }
     }
 }
