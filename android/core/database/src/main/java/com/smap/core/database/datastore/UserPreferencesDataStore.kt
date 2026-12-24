@@ -37,7 +37,8 @@ data class UserPreferences(
     val aiSpeedSignCameraEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val activeTripSnapshotJson: String? = null,
-    val cachedMapState: CachedMapState = CachedMapState()
+    val cachedMapState: CachedMapState = CachedMapState(),
+    val selectedWallpaperFileName: String? = null
 ) {
     val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
 
@@ -88,7 +89,7 @@ private val Context.userPreferencesDataStore: DataStore<Preferences> by preferen
 )
 
 class UserPreferencesDataStore(
-    private val dataStore: DataStore<Preferences>
+    internal val dataStore: DataStore<Preferences>
 ) {
     constructor(context: Context) : this(context.userPreferencesDataStore)
 
@@ -116,7 +117,8 @@ class UserPreferencesDataStore(
                 bearing = prefs[KEY_LAST_MAP_BEARING],
                 isDarkMap = prefs[KEY_LAST_MAP_DARK],
                 activeProvinceCode = prefs[KEY_LAST_PROVINCE_CODE]
-            )
+            ),
+            selectedWallpaperFileName = prefs[KEY_WALLPAPER_FILE]
         )
     }
 
@@ -174,7 +176,7 @@ class UserPreferencesDataStore(
         }
     }
 
-    private companion object {
+    internal companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_LOCALE = stringPreferencesKey("locale")
         val KEY_SPEED_ALERT_VOICE = booleanPreferencesKey("speed_alert_voice_enabled")
@@ -189,5 +191,16 @@ class UserPreferencesDataStore(
         val KEY_LAST_MAP_BEARING = doublePreferencesKey("last_map_bearing")
         val KEY_LAST_MAP_DARK = booleanPreferencesKey("last_map_style_dark")
         val KEY_LAST_PROVINCE_CODE = stringPreferencesKey("last_province_code")
+        val KEY_WALLPAPER_FILE = stringPreferencesKey("selected_wallpaper_file")
+    }
+}
+
+suspend fun UserPreferencesDataStore.setSelectedWallpaperFileName(fileName: String?) {
+    dataStore.edit { prefs ->
+        if (fileName.isNullOrBlank()) {
+            prefs.remove(UserPreferencesDataStore.KEY_WALLPAPER_FILE)
+        } else {
+            prefs[UserPreferencesDataStore.KEY_WALLPAPER_FILE] = fileName
+        }
     }
 }

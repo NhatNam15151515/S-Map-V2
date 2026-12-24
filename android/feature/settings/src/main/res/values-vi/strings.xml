@@ -37,4 +37,16 @@
     <string name="speed_alert_overspeed_repeat">Khoảng lặp nháy khi tiếp tục vượt tốc độ</string>
     <string name="speed_alert_minutes">%1$d phút</string>
     <string name="speed_alert_seconds">%1$d giây</string>
+    <string name="app_wallpaper_settings">Ảnh nền ứng dụng</string>
+    <string name="wallpaper_picker_title">Chọn ảnh nền</string>
+    <string name="wallpaper_default_label">Mặc định</string>
+    <string name="wallpaper_today_label">Hôm nay</string>
+    <string name="wallpaper_yesterday_label">Hôm qua</string>
+    <string name="wallpaper_add_action">Thêm ảnh</string>
+    <string name="wallpaper_delete_action">Xóa ảnh nền</string>
+    <string name="wallpaper_delete_confirm_title">Xóa ảnh nền này?</string>
+    <string name="wallpaper_delete_confirm_body">Ảnh sẽ được xóa khỏi bộ nhớ của S-Map.</string>
+    <string name="wallpaper_delete_confirm">Xóa</string>
+    <string name="wallpaper_import_error">Không thể tải ảnh này. Vui lòng chọn ảnh hợp lệ.</string>
+    <string name="wallpaper_hint">Áp dụng làm nền cho các màn hình trong ứng dụng dưới lớp kính Liquid Glass. Không thay đổi logo hay màn hình chào.</string>
 </resources>

@@ -88,7 +88,10 @@ fun LiquidGlassSelectionSurface(
         }
         if (includeContentPadding) {
             Box(
-                Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                contentAlignment = Alignment.Center,
                 content = content
             )
         } else {

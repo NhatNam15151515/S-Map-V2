@@ -47,7 +47,8 @@ fun SettingsScreen(
     backdropHaze: HazeState? = null,
     bottomContentPadding: Dp = 0.dp,
     onOpenSpeedAlerts: () -> Unit,
-    onOpenMapContributions: () -> Unit
+    onOpenMapContributions: () -> Unit,
+    onOpenWallpaper: () -> Unit = {}
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
@@ -85,6 +86,9 @@ fun SettingsScreen(
                     Option(prefs.locale == EN, R.string.english) { model.language(EN) }
                 }
             }
+        }
+        item {
+            SettingsLink(R.string.app_wallpaper_settings, onOpenWallpaper, backdropHaze)
         }
         item {
             SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts, backdropHaze)
