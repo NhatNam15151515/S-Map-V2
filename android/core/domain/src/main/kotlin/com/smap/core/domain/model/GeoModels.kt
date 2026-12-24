@@ -107,7 +107,8 @@ data class PoiItem(
     val province: String = "",
     val confidence: AddressConfidence = AddressConfidence.EXACT,
     val isAddressPin: Boolean = false,
-    val nearestHouseNumber: String? = null
+    val nearestHouseNumber: String? = null,
+    val prominence: Int = 0
 )
 
 enum class PoiActionType {

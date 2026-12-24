@@ -77,4 +77,31 @@ object NavigationConfig {
     const val MAP_TAP_QUERY_LIMIT: Int = 12
     const val MAP_TAP_GESTURE_COOLDOWN_MS: Long = 280L
     const val SEARCH_RESULT_PIN_HIT_RADIUS_DP: Float = 28f
+
+    // Offline Query NLU v4.1 & DB-aware ranking
+    const val QUERY_NLU_CONFIDENCE_THRESHOLD: Double = 0.65
+    const val QUERY_NLU_MAX_SEQ_LEN: Int = 48
+    const val QUERY_NLU_MAX_WORDS: Int = 32
+    const val QUERY_NLU_MAX_WORD_CHARS: Int = 64
+    const val QUERY_NLU_INTRA_OP_THREADS: Int = 2
+    const val QUERY_NLU_NEARBY_PROB_THRESHOLD: Double = 0.5
+    const val QUERY_NLU_NEARBY_RADIUS_STEP_1_METERS: Double = 2_000.0
+    const val QUERY_NLU_NEARBY_RADIUS_STEP_2_METERS: Double = 5_000.0
+    const val QUERY_NLU_NEARBY_RADIUS_STEP_3_METERS: Double = 15_000.0
+    const val QUERY_NLU_NEARBY_MIN_HITS_STOP: Int = 10
+    const val QUERY_NLU_RELAXED_FTS_THRESHOLD: Int = 5
+    const val QUERY_NLU_AREA_CATEGORY_OVERSAMPLE: Int = 3
+    const val RANK_POI_EXACT_NAME: Double = 110.0
+    const val RANK_POI_PREFIX_NAME: Double = 75.0
+    const val RANK_POI_CONTAINS_NAME: Double = 45.0
+    const val RANK_HOUSE_EXACT: Double = 40.0
+    const val RANK_STREET_MATCH: Double = 30.0
+    const val RANK_ADMIN_EXACT: Double = 45.0
+    const val RANK_CATEGORY_MATCH: Double = 25.0
+    const val RANK_PROMINENCE_MAX: Double = 35.0
+    const val RANK_PROMINENCE_CAP: Double = 150.0
+    const val RANK_PROXIMITY_DEFAULT: Double = 30.0
+    const val RANK_PROXIMITY_NEARBY: Double = 70.0
+    const val RANK_PROXIMITY_DECAY_METERS: Double = 2_000.0
+    const val RANK_OVERLAY_BOOST: Double = 10.0
 }

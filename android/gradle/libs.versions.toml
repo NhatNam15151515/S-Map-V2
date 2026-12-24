@@ -25,6 +25,7 @@ playServicesLocation = "21.3.0"
 androidxCoreKtx = "1.15.0"
 androidxHilt = "1.2.0"
 graphhopper = "8.0"
+onnxruntime = "1.32.0"
 
 credentials = "1.3.0"
 googleServices = "4.4.2"
@@ -74,6 +75,8 @@ work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "w
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCoreKtx" }
 graphhopper-core = { module = "com.graphhopper:graphhopper-core", version.ref = "graphhopper" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

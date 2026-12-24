@@ -1,8 +1,12 @@
 package com.smap.core.domain.poi
 
+import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.nlu.QueryIntent
+import com.smap.core.domain.nlu.QueryNluNormalizer
+import com.smap.core.domain.nlu.StructuredSearchPlan
 
 data class ParsedVietnameseQuery(
     val rawQuery: String,
@@ -18,11 +22,15 @@ data class ParsedVietnameseQuery(
  */
 object VietnameseAddressParser {
     private val HOUSE_NUMBER_PREFIX = Regex("^(\\d+[a-z]?(?:/\\d+[a-z]?)*)\\s+(.+)$")
+    private val LEADING_SO_RE = Regex("^so +(?=[0-9])")
+    private val D_NUMBER_RE = Regex("^d\\.? *(?=\\d+\\b)")
+    private val D_DOT_RE = Regex("^d\\. *")
+    private val NG_DOT_RE = Regex("^ng\\.? +")
     private val STREET_PREFIXES = listOf("duong ", "hem ", "ngo ", "pho ", "d ")
 
     fun parse(rawQuery: String): ParsedVietnameseQuery {
         val ascii = PoiContributionOverlayHelper.stripVietnameseDiacritics(rawQuery)
-            .replaceFirst(Regex("^so +(?=[0-9])"), "")
+            .replaceFirst(LEADING_SO_RE, "")
         if (ascii.isEmpty()) {
             return ParsedVietnameseQuery(rawQuery, "")
         }
@@ -34,10 +42,7 @@ object VietnameseAddressParser {
         val match = HOUSE_NUMBER_PREFIX.matchEntire(primary)
         val houseNumber = match?.groupValues?.get(1)
         val rawStreet = match?.groupValues?.get(2) ?: primary
-        val expanded = rawStreet.replaceFirst(Regex("^d\\.? *(?=\\d+\\b)"), "so ")
-            .replaceFirst(Regex("^d\\. *"), "")
-            .replaceFirst(Regex("^ng\\.? +"), "nguyen ")
-        val cleanedStreet = stripLeadingStreetPrefix(expanded)
+        val cleanedStreet = normalizeStreetKey(rawStreet)
 
         return ParsedVietnameseQuery(
             rawQuery = rawQuery,
@@ -46,6 +51,19 @@ object VietnameseAddressParser {
             streetQuery = cleanedStreet,
             adminFilter = adminFilter
         )
+    }
+
+    /**
+     * Normalizes Vietnamese street names to match SQLite `address_areas.street_key`
+     * (e.g. `"duong so 9"` -> `"so 9"`, `"d9"` -> `"so 9"`, `"ng. trai"` -> `"nguyen trai"`).
+     */
+    fun normalizeStreetKey(rawStreet: String): String {
+        val ascii = PoiContributionOverlayHelper.stripVietnameseDiacritics(rawStreet)
+        if (ascii.isEmpty()) return ""
+        val expanded = ascii.replaceFirst(D_NUMBER_RE, "so ")
+            .replaceFirst(D_DOT_RE, "")
+            .replaceFirst(NG_DOT_RE, "nguyen ")
+        return stripLeadingStreetPrefix(expanded)
     }
 
     /** Try the longest actual street first. A shorter split needs a matching area from SQLite. */
@@ -104,6 +122,8 @@ object PoiSearchRanker {
     private const val SCORE_OVERLAY_BOOST: Double = 10.0
     private const val DISTANCE_DECAY_METERS: Double = 2_000.0
     private const val MAX_PROXIMITY_SCORE: Double = 30.0
+    private val NON_STREET_CHAR_RE = Regex("[^a-z0-9/ ]+")
+    private val MULTI_SPACE_RE = Regex("\\s+")
 
     fun rank(
         candidates: List<PoiItem>,
@@ -135,5 +155,97 @@ object PoiSearchRanker {
             }
             RankedPoiResult(poi = poi, score = score, distanceMeters = dist)
         }.sortedByDescending { it.score }
+    }
+
+    /**
+     * Ranks candidates using NLU slots, word-boundary administrative matching, SQLite prominence,
+     * category alignment, and stronger proximity weight for `preferNearby` queries.
+     */
+    fun rankWithPlan(
+        candidates: List<PoiItem>,
+        parsedQuery: ParsedVietnameseQuery,
+        plan: StructuredSearchPlan,
+        userLocation: GeoPoint? = null
+    ): List<RankedPoiResult> {
+        val targetName = if (plan.intent == QueryIntent.NEARBY_CATEGORY) {
+            plan.poiName
+        } else {
+            plan.poiName.ifBlank { parsedQuery.normalizedAscii }
+        }
+        val targetHouse = plan.houseNumber.ifBlank { parsedQuery.houseNumber.orEmpty() }
+        val targetStreet = VietnameseAddressParser.normalizeStreetKey(plan.street)
+        val targetAdmin = QueryNluNormalizer.canonicalizeAdminText(plan.adminArea)
+        val dbCategories = plan.category.toDbCategories()
+        val maxProximity = if (plan.preferNearby) {
+            NavigationConfig.RANK_PROXIMITY_NEARBY
+        } else {
+            NavigationConfig.RANK_PROXIMITY_DEFAULT
+        }
+
+        return candidates.map { poi ->
+            var score = scoreNameMatch(poi, targetName)
+            if (targetHouse.isNotEmpty() && poi.houseNumber.equals(targetHouse, ignoreCase = true)) {
+                score += NavigationConfig.RANK_HOUSE_EXACT
+            }
+            if (targetStreet.isNotEmpty() && matchesStreet(poi, targetStreet)) {
+                score += NavigationConfig.RANK_STREET_MATCH
+            }
+            if (targetAdmin.isNotEmpty() && matchesAdminBoundary(poi, targetAdmin)) {
+                score += NavigationConfig.RANK_ADMIN_EXACT
+            }
+            if (dbCategories.isNotEmpty() && poi.category.lowercase() in dbCategories) {
+                score += NavigationConfig.RANK_CATEGORY_MATCH
+            }
+            score += prominenceScore(poi.prominence)
+            if (poi.isCommunityOverlay) {
+                score += NavigationConfig.RANK_OVERLAY_BOOST
+            }
+            val dist = userLocation?.let { MapGeometryUtils.haversineMeters(it, poi.point) }
+            if (dist != null) {
+                score += maxProximity / (1.0 + dist / NavigationConfig.RANK_PROXIMITY_DECAY_METERS)
+            }
+            RankedPoiResult(poi = poi, score = score, distanceMeters = dist)
+        }.sortedByDescending { it.score }
+    }
+
+    private fun scoreNameMatch(poi: PoiItem, targetName: String): Double {
+        if (targetName.isEmpty()) return 0.0
+        val nameAscii = poi.nameAscii.ifBlank {
+            PoiContributionOverlayHelper.stripVietnameseDiacritics(poi.name)
+        }
+        return when {
+            nameAscii == targetName -> NavigationConfig.RANK_POI_EXACT_NAME
+            nameAscii.startsWith(targetName) -> NavigationConfig.RANK_POI_PREFIX_NAME
+            nameAscii.contains(targetName) -> NavigationConfig.RANK_POI_CONTAINS_NAME
+            else -> 0.0
+        }
+    }
+
+    fun matchesStreet(poi: PoiItem, normalizedStreetKey: String): Boolean {
+        val needle = normalizedStreetKey.trim()
+        if (needle.isEmpty()) return false
+        val streetKey = VietnameseAddressParser.normalizeStreetKey(poi.street)
+        val addressNorm = MULTI_SPACE_RE.replace(
+            NON_STREET_CHAR_RE.replace(PoiContributionOverlayHelper.stripVietnameseDiacritics(poi.address), " "),
+            " "
+        ).trim()
+        val paddedNeedle = " $needle "
+        return (streetKey.isNotEmpty() && " $streetKey ".contains(paddedNeedle)) ||
+            (addressNorm.isNotEmpty() && " $addressNorm ".contains(paddedNeedle))
+    }
+
+    fun matchesAdminBoundary(poi: PoiItem, canonicalAdmin: String): Boolean {
+        val needle = " $canonicalAdmin "
+        val fields = listOf(poi.ward, poi.district, poi.province, poi.address)
+        return fields.any { raw ->
+            val canonical = QueryNluNormalizer.canonicalizeAdminText(raw)
+            canonical.isNotEmpty() && " $canonical ".contains(needle)
+        }
+    }
+
+    private fun prominenceScore(prominence: Int): Double {
+        if (prominence <= 0) return 0.0
+        val ratio = (prominence.toDouble() / NavigationConfig.RANK_PROMINENCE_CAP).coerceIn(0.0, 1.0)
+        return ratio * NavigationConfig.RANK_PROMINENCE_MAX
     }
 }

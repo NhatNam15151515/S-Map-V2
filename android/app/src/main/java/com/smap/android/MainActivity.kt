@@ -207,7 +207,10 @@ internal fun MapTabScreen(
     val activePoint = simulatedPosition ?: location.location ?: center
     val activeProvince = home.tiles?.provinceFor(activePoint, home.preferredProvince)
     val selectPoi: (PoiItem) -> Unit = { home.selectResult(places, it) }
-    SideEffect { routes.provinceCode = activeProvince }
+    SideEffect {
+        routes.provinceCode = activeProvince
+        home.search.updateUserLocation(activePoint)
+    }
     val poiInteraction = home.interaction(
         origin = simulatedPosition ?: location.location ?: drawing.position,
         activeProvince = activeProvince

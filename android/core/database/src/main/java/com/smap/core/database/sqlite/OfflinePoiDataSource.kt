@@ -3,6 +3,7 @@ package com.smap.core.database.sqlite
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.nlu.QueryNluNormalizer
 import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import java.io.Closeable
@@ -12,11 +13,21 @@ interface OfflinePoiDataSource : Closeable {
     fun isAvailable(): Boolean
     fun addresses(query: ParsedVietnameseQuery): List<PoiItem> = emptyList()
     fun searchByFts(query: String, limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT): List<PoiItem>
+    fun searchByCategoryAndArea(
+        categories: Set<String>,
+        areaQuery: String,
+        limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT
+    ): List<PoiItem> = emptyList()
     fun queryInBounds(
         bounds: GeoBounds,
         category: String? = null,
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
     ): List<PoiItem>
+    fun queryInBoundsByCategories(
+        bounds: GeoBounds,
+        categories: Set<String>,
+        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    ): List<PoiItem> = queryInBounds(bounds, categories.firstOrNull(), limit)
     fun getPoiById(poiKey: String): PoiItem?
     fun findStreets(prefix: String, limit: Int = OfflineSqliteSchema.DEFAULT_STREET_LIMIT): List<String>
     fun findHouseNumbers(
@@ -51,7 +62,8 @@ class SqliteOfflinePoiDataSource(
         val admin = listOf("ward", "district", "province").joinToString {
             if ("ward_id" in columns || it in columns) "p.$it" else "NULL"
         }
-        "p.osm_id,p.name,p.name_ascii,p.category,p.lat,p.lon,p.address,$street,$house,$admin"
+        val prominence = if ("prominence" in columns) "p.prominence" else "0"
+        "p.osm_id,p.name,p.name_ascii,p.category,p.lat,p.lon,p.address,$street,$house,$admin,$prominence"
     }
 
     private val addressIndex by lazy { AddressIndex(executor) }
@@ -79,7 +91,42 @@ class SqliteOfflinePoiDataSource(
         return executor.query(sql, arrayOf(ftsMatch, limit.toString()), ::mapPoiRow)
     }
 
+    override fun searchByCategoryAndArea(
+        categories: Set<String>,
+        areaQuery: String,
+        limit: Int
+    ): List<PoiItem> {
+        val ftsMatch = buildFtsAreaQuery(areaQuery)
+        if (!isAvailable() || categories.isEmpty() || ftsMatch.isEmpty()) return emptyList()
+        val lowerCats = categories.map { it.lowercase() }
+        val placeholders = lowerCats.joinToString(",") { "?" }
+        val args = buildList {
+            add(ftsMatch)
+            addAll(lowerCats)
+            add(limit.toString())
+        }
+        val sql = """
+            SELECT $projection
+            FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
+            JOIN $table p ON p.id = f.rowid
+            WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
+              AND LOWER(p.category) IN ($placeholders)
+            ORDER BY p.prominence DESC
+            LIMIT ?
+        """.trimIndent()
+        return executor.query(sql, args.toTypedArray(), ::mapPoiRow)
+    }
+
     override fun queryInBounds(bounds: GeoBounds, category: String?, limit: Int): List<PoiItem> {
+        val categories = if (category.isNullOrBlank()) emptySet() else setOf(category)
+        return queryInBoundsByCategories(bounds, categories, limit)
+    }
+
+    override fun queryInBoundsByCategories(
+        bounds: GeoBounds,
+        categories: Set<String>,
+        limit: Int
+    ): List<PoiItem> {
         if (!isAvailable()) return emptyList()
         val args = mutableListOf(
             bounds.minLat.toString(),
@@ -87,9 +134,11 @@ class SqliteOfflinePoiDataSource(
             bounds.minLon.toString(),
             bounds.maxLon.toString()
         )
-        val categoryClause = if (!category.isNullOrBlank()) {
-            args.add(category)
-            "AND p.category = ?"
+        val lowerCats = categories.map { it.lowercase() }.filter { it.isNotBlank() }
+        val categoryClause = if (lowerCats.isNotEmpty()) {
+            args.addAll(lowerCats)
+            val placeholders = lowerCats.joinToString(",") { "?" }
+            "AND LOWER(p.category) IN ($placeholders)"
         } else {
             ""
         }
@@ -162,6 +211,7 @@ class SqliteOfflinePoiDataSource(
         private const val COL_WARD = 9
         private const val COL_DISTRICT = 10
         private const val COL_PROVINCE = 11
+        private const val COL_PROMINENCE = 12
 
         private val TOKEN_CLEAN_REGEX = Regex("[^a-z0-9\\s]")
 
@@ -172,6 +222,19 @@ class SqliteOfflinePoiDataSource(
             return cleaned.split(" ")
                 .filter { it.isNotBlank() }
                 .joinToString(" ") { "$it*" }
+        }
+
+        /**
+         * Keeps numeric tokens exact (no trailing `*`) so `"quan 1"` never falsely matches `"Quận 10"`
+         * or `"1*"` prefix tokens inside other administrative names.
+         */
+        fun buildFtsAreaQuery(raw: String): String {
+            val canonical = QueryNluNormalizer.canonicalizeAdminText(raw)
+            val cleaned = TOKEN_CLEAN_REGEX.replace(canonical, " ").trim()
+            if (cleaned.isEmpty()) return ""
+            return cleaned.split(" ")
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { token -> if (token.any(Char::isDigit)) token else "$token*" }
         }
 
         private fun mapPoiRow(row: SqliteRow): PoiItem = PoiItem(
@@ -185,7 +248,8 @@ class SqliteOfflinePoiDataSource(
             houseNumber = row.getString(COL_HOUSE_NUMBER).orEmpty(),
             ward = row.getString(COL_WARD).orEmpty(),
             district = row.getString(COL_DISTRICT).orEmpty(),
-            province = row.getString(COL_PROVINCE).orEmpty()
+            province = row.getString(COL_PROVINCE).orEmpty(),
+            prominence = row.getInt(COL_PROMINENCE)
         )
     }
 }

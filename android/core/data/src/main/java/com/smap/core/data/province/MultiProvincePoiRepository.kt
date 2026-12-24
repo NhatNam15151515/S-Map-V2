@@ -56,21 +56,53 @@ class MultiProvincePoiRepository(
         return dedup.values.take(limit)
     }
 
-    fun queryInBounds(
-        bounds: GeoBounds,
-        category: String? = null,
-        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    fun searchByCategoryAndArea(
+        categories: Set<String>,
+        areaQuery: String,
+        limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT
     ): List<PoiItem> {
+        val lowerCats = categories.map { it.lowercase() }.toSet()
         val dedup = LinkedHashMap<String, PoiItem>()
         for (overlay in overlaySourcesProvider()) {
-            for (item in overlay.queryOverlayPoisInBounds(bounds)) {
-                if (category.isNullOrBlank() || item.category == category) {
+            for (item in overlay.searchOverlayPois(areaQuery, limit)) {
+                if (lowerCats.isEmpty() || item.category.lowercase() in lowerCats) {
                     dedup.putIfAbsent(item.poiKey, item)
                 }
             }
         }
         for (source in poiSourcesProvider()) {
-            for (item in source.queryInBounds(bounds, category, limit)) {
+            for (item in source.searchByCategoryAndArea(lowerCats, areaQuery, limit)) {
+                dedup.putIfAbsent(item.poiKey, item)
+            }
+        }
+        return dedup.values.take(limit)
+    }
+
+    fun queryInBounds(
+        bounds: GeoBounds,
+        category: String? = null,
+        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    ): List<PoiItem> {
+        val categories = if (category.isNullOrBlank()) emptySet() else setOf(category)
+        return queryInBoundsByCategories(bounds, categories, limit)
+    }
+
+    fun queryInBoundsByCategories(
+        bounds: GeoBounds,
+        categories: Set<String>,
+        limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
+    ): List<PoiItem> {
+        val lowerCats = categories.map { it.lowercase() }.filter { it.isNotBlank() }.toSet()
+        val dedup = LinkedHashMap<String, PoiItem>()
+        for (overlay in overlaySourcesProvider()) {
+            for (item in overlay.queryOverlayPoisInBounds(bounds)) {
+                if (lowerCats.isEmpty() || item.category.lowercase() in lowerCats) {
+                    dedup.putIfAbsent(item.poiKey, item)
+                }
+            }
+        }
+        for (source in poiSourcesProvider()) {
+            for (item in source.queryInBoundsByCategories(bounds, lowerCats, limit)) {
                 dedup.putIfAbsent(item.poiKey, item)
             }
         }

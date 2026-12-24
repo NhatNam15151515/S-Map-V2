@@ -17,6 +17,7 @@ import com.smap.core.database.sqlite.OfflinePoiDataSource
 import com.smap.core.database.sqlite.OverlayDataSource
 import com.smap.core.database.sqlite.SqliteOfflinePoiDataSource
 import com.smap.core.database.sqlite.SqliteOverlayDataSource
+import com.smap.core.domain.nlu.QueryNluEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -90,8 +91,9 @@ object DataModule {
     @Singleton
     fun provideOfflineSearchService(
         poiRepository: MultiProvincePoiRepository,
-        contributionRepository: PoiContributionRepository
-    ): OfflineSearchService = OfflineSearchService(poiRepository, contributionRepository)
+        contributionRepository: PoiContributionRepository,
+        queryNluEngine: QueryNluEngine
+    ): OfflineSearchService = OfflineSearchService(poiRepository, contributionRepository, queryNluEngine)
 
     private fun buildInstalledPoiSources(layout: ProvinceStorageLayout): List<OfflinePoiDataSource> {
         val sources = mutableListOf<OfflinePoiDataSource>()

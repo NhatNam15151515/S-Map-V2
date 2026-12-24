@@ -3,10 +3,13 @@ package com.smap.core.data.search
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.database.sqlite.OfflineSqliteSchema
-import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.nlu.NoOpQueryNluEngine
+import com.smap.core.domain.nlu.QueryIntent
+import com.smap.core.domain.nlu.QueryNluEngine
+import com.smap.core.domain.nlu.StructuredSearchPlan
 import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.domain.poi.PoiSearchRanker
@@ -16,13 +19,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * High-level offline search facade combining [VietnameseAddressParser],
- * [MultiProvincePoiRepository] (FTS5 + R*Tree across installed provinces),
- * local Room [PoiContributionRepository] overlay, and [PoiSearchRanker].
+ * High-level offline search facade combining optional [QueryNluEngine] v4.1 slot extraction,
+ * [VietnameseAddressParser], [MultiProvincePoiRepository] (FTS5 + R*Tree across installed provinces),
+ * local Room [PoiContributionRepository] overlay, and DB-aware [PoiSearchRanker].
  */
 class OfflineSearchService(
     private val poiRepository: MultiProvincePoiRepository,
-    private val contributionRepository: PoiContributionRepository? = null
+    private val contributionRepository: PoiContributionRepository? = null,
+    private val queryNluEngine: QueryNluEngine = NoOpQueryNluEngine
 ) {
     suspend fun search(
         rawQuery: String,
@@ -30,12 +34,16 @@ class OfflineSearchService(
         limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT
     ): List<RankedPoiResult> = withContext(Dispatchers.IO) {
         val parsed = VietnameseAddressParser.parse(rawQuery)
-        if (parsed.normalizedAscii.isEmpty()) {
-            return@withContext emptyList()
+        if (parsed.normalizedAscii.isEmpty()) return@withContext emptyList()
+
+        val plan = parseWithEngine(queryNluEngine, rawQuery)
+        if (plan != null && !plan.fallbackRecommended) {
+            searchWithPlan(rawQuery, parsed, plan, userLocation, limit)
+        } else {
+            val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
+            val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
+            rankWithAddresses(poiRepository.addresses(parsed), merged, parsed, userLocation, plan = null).take(limit)
         }
-        val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
-        val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
-        rankWithAddresses(poiRepository.addresses(parsed), merged, parsed, userLocation).take(limit)
     }
 
     suspend fun searchInViewport(
@@ -59,62 +67,100 @@ class OfflineSearchService(
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
     ): List<PoiItem> = withContext(Dispatchers.IO) {
         val parsed = VietnameseAddressParser.parse(rawQuery)
-        if (parsed.normalizedAscii.isEmpty()) {
-            return@withContext emptyList()
-        }
-        val spatialHits = PoiContributionOverlayHelper.filterPois(
-            pois = poiRepository.queryInBounds(bounds, category = null, limit = VIEWPORT_QUERY_SCAN_LIMIT),
-            query = parsed.normalizedAscii,
-            bounds = bounds
-        )
-        val ftsHits = poiRepository.searchByFts(parsed.normalizedAscii, limit = FTS_VIEWPORT_SCAN_LIMIT)
-            .filter { bounds.contains(it.point) }
-        val combined = (spatialHits + ftsHits).distinctBy(PoiItem::poiKey)
-        val merged = mergeLocalContributions(combined, query = parsed.normalizedAscii, bounds = bounds)
+        if (parsed.normalizedAscii.isEmpty()) return@withContext emptyList()
+
         val viewportCenter = GeoPoint(
             lat = (bounds.minLat + bounds.maxLat) / 2.0,
             lon = (bounds.minLon + bounds.maxLon) / 2.0
         )
-        val addresses = poiRepository.addresses(parsed).filter { bounds.contains(it.point) }
-        rankWithAddresses(addresses, merged, parsed, viewportCenter).map { it.poi }.take(limit)
+        val plan = parseWithEngine(queryNluEngine, rawQuery)
+        val ranked = if (plan != null && !plan.fallbackRecommended) {
+            searchViewportWithPlan(rawQuery, parsed, plan, bounds, viewportCenter)
+        } else {
+            searchViewportFallback(parsed, bounds, viewportCenter)
+        }
+        ranked.map { it.poi }.take(limit)
     }
 
-    private fun rankWithAddresses(
-        addresses: List<PoiItem>,
-        hits: List<PoiItem>,
-        query: ParsedVietnameseQuery,
-        location: GeoPoint?
+    private suspend fun searchViewportFallback(
+        parsed: ParsedVietnameseQuery,
+        bounds: GeoBounds,
+        viewportCenter: GeoPoint
     ): List<RankedPoiResult> {
-        val ranked = PoiSearchRanker.rank(hits, query, location)
-        if (addresses.isEmpty()) return ranked
-        val overlays = hits.filter { it.isCommunityOverlay }.associateBy { it.poiKey }
-        val resolved = addresses.map { address ->
-            overlays[address.poiKey]?.copy(
-                confidence = address.confidence,
-                nearestHouseNumber = address.nearestHouseNumber
-            ) ?: address
+        val combined = fetchViewportTextHits(poiRepository, parsed.normalizedAscii, bounds)
+        val merged = mergeLocalContributions(combined, query = parsed.normalizedAscii, bounds = bounds)
+        val addresses = poiRepository.addresses(parsed).filter { bounds.contains(it.point) }
+        return rankWithAddresses(addresses, merged, parsed, viewportCenter, plan = null)
+    }
+
+    private suspend fun searchWithPlan(
+        rawQuery: String,
+        parsed: ParsedVietnameseQuery,
+        plan: StructuredSearchPlan,
+        userLocation: GeoPoint?,
+        limit: Int
+    ): List<RankedPoiResult> {
+        val request = SearchPlanRequest(rawQuery, parsed, plan, userLocation, limit)
+        return when (plan.intent) {
+            QueryIntent.ADDRESS -> executeAddressSearch(poiRepository, request, ::mergeLocalContributions)
+            QueryIntent.HYBRID -> executeHybridSearch(poiRepository, request, ::mergeLocalContributions)
+            QueryIntent.POI -> executePoiSearch(poiRepository, request, ::mergeLocalContributions)
+            QueryIntent.NEARBY_CATEGORY -> executeNearbyCategorySearch(
+                poiRepository,
+                request,
+                ::mergeLocalContributions
+            )
         }
-        val pins = PoiSearchRanker.rank(resolved, query, location).sortedBy {
-            if (it.poi.confidence == AddressConfidence.NEARBY_ADDRESS) resolved.indexOf(it.poi) else 0
+    }
+
+    private suspend fun searchViewportWithPlan(
+        rawQuery: String,
+        parsed: ParsedVietnameseQuery,
+        plan: StructuredSearchPlan,
+        bounds: GeoBounds,
+        viewportCenter: GeoPoint
+    ): List<RankedPoiResult> {
+        val dbCategories = plan.category.toDbCategories()
+        return if (plan.intent == QueryIntent.NEARBY_CATEGORY && dbCategories.isNotEmpty()) {
+            val catHits = poiRepository.queryInBoundsByCategories(bounds, dbCategories, VIEWPORT_QUERY_SCAN_LIMIT)
+            val ftsHits = if (plan.ftsKeywords.isNotBlank()) {
+                poiRepository.searchByFts(plan.ftsKeywords, FTS_VIEWPORT_SCAN_LIMIT)
+                    .filter { bounds.contains(it.point) }
+            } else {
+                emptyList()
+            }
+            val combined = (catHits + ftsHits).distinctBy(PoiItem::poiKey)
+            val merged = mergeLocalContributions(combined, query = "", bounds = bounds, categories = dbCategories)
+            PoiSearchRanker.rankWithPlan(merged, parsed, plan, viewportCenter)
+        } else {
+            val addrQuery = buildStructuredParsedQuery(rawQuery, parsed, plan)
+            val filterQuery = plan.ftsKeywords.ifBlank { parsed.normalizedAscii }
+            val combined = fetchViewportTextHits(poiRepository, filterQuery, bounds)
+            val merged = mergeLocalContributions(combined, query = filterQuery, bounds = bounds)
+            val addresses = if (addrQuery.houseNumber != null) {
+                poiRepository.addresses(addrQuery).filter { bounds.contains(it.point) }
+            } else {
+                emptyList()
+            }
+            rankWithAddresses(addresses, merged, addrQuery, viewportCenter, plan)
         }
-        val exact = ranked.filter { it.poi.houseNumber.equals(query.houseNumber, ignoreCase = true) }
-        val ordered = if (pins.first().poi.confidence == AddressConfidence.EXACT) pins else exact + pins
-        return (ordered + ranked).distinctBy { it.poi.poiKey }
     }
 
     private suspend fun mergeLocalContributions(
         basePois: List<PoiItem>,
         query: String,
-        bounds: GeoBounds?
+        bounds: GeoBounds?,
+        categories: Set<String> = emptySet()
     ): List<PoiItem> {
         val localContribs = contributionRepository?.getAllContributions().orEmpty()
         if (localContribs.isEmpty()) return basePois
         val overlaid = PoiContributionOverlayHelper.applyOverlay(basePois, localContribs)
-        return PoiContributionOverlayHelper.filterPois(overlaid, query = query, bounds = bounds)
-    }
-
-    private companion object {
-        const val VIEWPORT_QUERY_SCAN_LIMIT = 500
-        const val FTS_VIEWPORT_SCAN_LIMIT = 200
+        val filtered = PoiContributionOverlayHelper.filterPois(overlaid, query = query, bounds = bounds)
+        return if (categories.isEmpty()) {
+            filtered
+        } else {
+            val lowerCats = categories.map { it.lowercase() }.toSet()
+            filtered.filter { it.category.lowercase() in lowerCats }
+        }
     }
 }
