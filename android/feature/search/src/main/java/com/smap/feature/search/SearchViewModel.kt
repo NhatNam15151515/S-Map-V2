@@ -6,6 +6,7 @@ import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.dao.RecentSearchDao
 import com.smap.core.database.entity.RecentSearchEntity
 import com.smap.core.domain.model.GeoBounds
+import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.location.VoiceRecognitionError
 import com.smap.core.location.VoiceRecognitionState
@@ -35,6 +36,7 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var lastViewportBounds: GeoBounds? = null
     private var searchedViewportBounds: GeoBounds? = null
+    private var lastUserLocation: GeoPoint? = null
 
     init {
         viewModelScope.launch {
@@ -47,6 +49,10 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             voiceSearchRecognizer.state.collect(::onVoiceRecognitionState)
         }
+    }
+
+    fun updateUserLocation(location: GeoPoint?) {
+        lastUserLocation = location
     }
 
     fun onQueryChanged(query: String) {
@@ -73,7 +79,7 @@ class SearchViewModel @Inject constructor(
             // otherwise a debounced search removes a trailing space while the user is typing.
             mutableUiState.update { it.copy(isLoading = true, isError = false) }
             try {
-                val results = offlineSearchService.search(normalizedQuery)
+                val results = offlineSearchService.search(normalizedQuery, userLocation = resolveSearchLocation())
                 ensureActive()
                 mutableUiState.update {
                     it.copy(
@@ -97,11 +103,18 @@ class SearchViewModel @Inject constructor(
         onQueryChanged(text)
         mutableUiState.update { it.copy(voiceSearch = VoiceSearchUiState()) }
         showOnMap(text, fit = true) {
-            val matches = offlineSearchService.search(text)
+            val matches = offlineSearchService.search(text, userLocation = resolveSearchLocation())
             rememberQuery(text)
             matches.map { it.poi }
         }
         return true
+    }
+
+    private fun resolveSearchLocation(): GeoPoint? = lastUserLocation ?: lastViewportBounds?.let { bounds ->
+        GeoPoint(
+            lat = (bounds.minLat + bounds.maxLat) / 2.0,
+            lon = (bounds.minLon + bounds.maxLon) / 2.0
+        )
     }
 
     private suspend fun rememberQuery(text: String) {

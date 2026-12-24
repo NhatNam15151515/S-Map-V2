@@ -190,6 +190,140 @@ class OfflineSqliteEngineTest {
         }
     }
 
+    @Test
+    fun searchByCategoryAndAreaAndBoundsByCategoriesWorkWithProminence() {
+        val file = tempFolder.newFile("nlu_sql.db")
+        execAll(
+            file,
+            listOf(
+                """
+                CREATE TABLE pois (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, osm_id TEXT, name TEXT NOT NULL,
+                    name_ascii TEXT NOT NULL, category TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
+                    address TEXT, street TEXT, housenumber TEXT, prominence INTEGER NOT NULL DEFAULT 5
+                )
+                """.trimIndent(),
+                "CREATE VIRTUAL TABLE poi_fts USING fts5(name_ascii, address, content='pois', content_rowid='id')",
+                "CREATE VIRTUAL TABLE poi_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon)",
+                """
+                INSERT INTO pois (
+                    id, osm_id, name, name_ascii, category, lat, lon, address, street, housenumber, prominence
+                ) VALUES
+                    (1, 'node/q1-food', 'Phở Q1', 'pho q1', 'food',
+                     10.77, 106.70, 'Le Loi, Quan 1', '', '', 80),
+                    (2, 'node/q10-food', 'Phở Q10', 'pho q10', 'food',
+                     10.775, 106.67, '3 Thang 2, Quan 10', '', '', 120),
+                    (3, 'node/q1-hotel', 'Hotel Q1', 'hotel q1', 'hotel',
+                     10.776, 106.703, 'Dong Khoi, Quan 1', '', '', 150),
+                    (4, 'node/coffee', 'Coffee Low', 'coffee low', 'coffee',
+                     10.774, 106.702, 'Nguyen Hue, Quan 1', '', '', 40),
+                    (5, 'node/cafe', 'Cafe High', 'cafe high', 'cafe',
+                     10.773, 106.701, 'Pasteur, Quan 1', '', '', 95)
+                """.trimIndent(),
+                """
+                INSERT INTO poi_fts (rowid, name_ascii, address) VALUES
+                    (1, 'pho q1', 'le loi quan 1'),
+                    (2, 'pho q10', '3 thang 2 quan 10'),
+                    (3, 'hotel q1', 'dong khoi quan 1'),
+                    (4, 'coffee low', 'nguyen hue quan 1'),
+                    (5, 'cafe high', 'pasteur quan 1')
+                """.trimIndent(),
+                """
+                INSERT INTO poi_rtree (id, min_lat, max_lat, min_lon, max_lon) VALUES
+                    (1, 10.77, 10.77, 106.70, 106.70),
+                    (2, 10.775, 10.775, 106.67, 106.67),
+                    (3, 10.776, 10.776, 106.703, 106.703),
+                    (4, 10.774, 10.774, 106.702, 106.702),
+                    (5, 10.773, 10.773, 106.701, 106.701)
+                """.trimIndent()
+            )
+        )
+
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use { poi ->
+            val q1FoodShort = poi.searchByCategoryAndArea(setOf("food"), "q1")
+            val q1FoodFull = poi.searchByCategoryAndArea(setOf("food"), "quan 1")
+            assertEquals(listOf("node/q1-food"), q1FoodShort.map { it.poiKey })
+            assertEquals(listOf("node/q1-food"), q1FoodFull.map { it.poiKey })
+            assertEquals(80, q1FoodShort.first().prominence)
+
+            val bounds = GeoBounds(10.76, 10.79, 106.66, 106.71)
+            val coffees = poi.queryInBoundsByCategories(bounds, setOf("coffee", "cafe"))
+            assertEquals(listOf("node/cafe", "node/coffee"), coffees.map { it.poiKey })
+            assertEquals(listOf(95, 40), coffees.map { it.prominence })
+        }
+    }
+
+    @Test
+    fun normalizedStreetKeyResolvesPhuLamAnchorsOnRealSqlite() {
+        val file = tempFolder.newFile("phu_lam_addr.db")
+        seedPhuLamAddressDb(file)
+
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use { poi ->
+            val raw = "49 đường số 9 Phú Lâm"
+            val query = VietnameseAddressParser.parse(raw).copy(
+                houseNumber = "49",
+                streetQuery = VietnameseAddressParser.normalizeStreetKey("duong so 9"),
+                adminFilter = "phu lam"
+            )
+            val resolved = poi.addresses(query)
+            assertEquals("so 9", query.streetQuery)
+            assertTrue(resolved.isNotEmpty())
+            assertTrue(resolved.all { it.ward == "Phường Phú Lâm" })
+            assertEquals(setOf("node/37", "node/46"), resolved.map { it.poiKey }.toSet())
+        }
+    }
+
+    private fun seedPhuLamAddressDb(file: File) {
+        execAll(
+            file,
+            listOf(
+                """
+                CREATE TABLE pois (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, osm_id TEXT, name TEXT NOT NULL,
+                    name_ascii TEXT NOT NULL, category TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
+                    address TEXT, street TEXT, housenumber TEXT, prominence INTEGER NOT NULL DEFAULT 5,
+                    ward TEXT, district TEXT, province TEXT
+                )
+                """.trimIndent(),
+                "CREATE VIRTUAL TABLE poi_fts USING fts5(name_ascii, address, content='pois', content_rowid='id')",
+                "CREATE VIRTUAL TABLE poi_rtree USING rtree(id, min_lat, max_lat, min_lon, max_lon)",
+                "CREATE TABLE address_areas(id,street_key,street,ward,district,province)",
+                """
+                INSERT INTO address_areas VALUES
+                    (1969, 'so 9', 'Đường Số 9', 'Phường Phú Lâm', 'Quận 6', 'Thành phố Hồ Chí Minh'),
+                    (2001, 'so 9', 'Đường Số 9', 'Phường Diên Hồng', 'Quận 10', 'Thành phố Hồ Chí Minh')
+                """.trimIndent(),
+                "CREATE TABLE address_anchor(id,group_id INTEGER,number,lat,lon,line,m,offset_m,poi_id)",
+                "CREATE VIEW house_points AS " +
+                    "SELECT id,group_id,number,lat,lon,line,m,offset_m,poi_id FROM address_anchor",
+                """
+                INSERT INTO pois (
+                    id, osm_id, name, name_ascii, category, lat, lon, address, street, housenumber,
+                    prominence, ward, district, province
+                ) VALUES
+                    (130856, 'node/37', 'Cốc Coffee', 'coc coffee', 'coffee', 10.7518, 106.6275,
+                     '37 Đường Số 9, Phường Phú Lâm', 'Đường Số 9', '37', 20,
+                     'Phường Phú Lâm', 'Quận 6', 'Thành phố Hồ Chí Minh'),
+                    (130852, 'node/46', 'Cà Phê Kén', 'ca phe ken', 'coffee', 10.7523, 106.6274,
+                     '46 Đường Số 9, Phường Phú Lâm', 'Đường Số 9', '46', 25,
+                     'Phường Phú Lâm', 'Quận 6', 'Thành phố Hồ Chí Minh'),
+                    (155524, 'node/dh49', 'Sửa Robot Hút Bụi', 'sua robot hut bui', 'shop', 10.768, 106.663,
+                     '49 Đường Số 9, Phường Diên Hồng', 'Đường Số 9', '49', 40,
+                     'Phường Diên Hồng', 'Quận 10', 'Thành phố Hồ Chí Minh'),
+                    (490175, 'node/td48', 'Tiệm gốm Sân Nhà', 'tiem gom san nha', 'shop', 10.821, 106.762,
+                     '49 Đường Số 48, Phường Phước Long, Quận 9', '', '49', 35,
+                     'Phường Phước Long', 'Thành phố Thủ Đức', 'Thành phố Hồ Chí Minh')
+                """.trimIndent(),
+                """
+                INSERT INTO address_anchor VALUES
+                    (1, 1969, '37', 10.7518, 106.6275, 1492, 151, -4, 130856),
+                    (2, 1969, '46', 10.7523, 106.6274, 1492, 100, 14, 130852),
+                    (3, 2001, '49', 10.768, 106.663, 2100, 50, -5, 155524)
+                """.trimIndent()
+            )
+        )
+    }
+
     private fun execAll(file: File, statements: List<String>) {
         DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { c ->
             c.createStatement().use { st ->

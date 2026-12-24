@@ -29,6 +29,7 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:ai"))
     implementation(project(":core:database"))
     implementation(project(":core:routing"))
     implementation(project(":core:navigation"))

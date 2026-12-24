@@ -197,6 +197,29 @@ class SearchViewModelTest {
         assertEquals(listOf(poiFood), state.viewportResults)
     }
 
+    @Test
+    fun updateUserLocationPrioritizesCloserMatchingPoi() = runTest {
+        val farCafe = PoiItem(
+            poiKey = "coffee-far",
+            name = "Cà phê Xa",
+            nameAscii = "ca phe xa",
+            category = "coffee",
+            point = GeoPoint(FAR_COFFEE_LAT, FAR_COFFEE_LON)
+        )
+        val localSource = FakeOfflinePoiDataSource(listOf(farCafe, poiCoffee))
+        val repository = MultiProvincePoiRepository(
+            poiSourcesProvider = { listOf(localSource) },
+            overlaySourcesProvider = { emptyList() }
+        )
+        val vm = SearchViewModel(OfflineSearchService(repository), recentDao, voiceRecognizer)
+        vm.updateUserLocation(GeoPoint(COFFEE_LAT, COFFEE_LON))
+
+        vm.search("ca phe")
+        vm.uiState.first { !it.isLoading }
+
+        assertEquals(poiCoffee.poiKey, vm.uiState.value.results.first().poi.poiKey)
+    }
+
     private suspend fun awaitMapResults(expectedRecent: String? = null) {
         viewModel.uiState.first {
             val recentReady = expectedRecent == null || it.recentSearches.firstOrNull() == expectedRecent
@@ -272,6 +295,8 @@ class SearchViewModelTest {
     private companion object {
         const val COFFEE_LAT = 10.77
         const val COFFEE_LON = 106.69
+        const val FAR_COFFEE_LAT = 10.95
+        const val FAR_COFFEE_LON = 106.85
         const val FOOD_LAT = 10.78
         const val FOOD_LON = 106.70
         const val BOUNDS_MIN_LAT = 10.76

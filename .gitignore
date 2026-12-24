@@ -41,6 +41,7 @@ data-pipeline/output/
 *.ghz
 *.zip
 *.onnx
+!android/core/ai/src/main/assets/query_nlu/query_nlu_int8.onnx
 
 bin/
 data-pipeline/data/
