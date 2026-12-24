@@ -2,15 +2,24 @@
 
 package com.smap.feature.settings
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,17 +35,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
+import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import java.text.DateFormat
@@ -60,31 +73,43 @@ fun MapContributionsScreen(
         modifier = Modifier.fillMaxSize().padding(horizontal = SMapTheme.spacing.md),
         contentPadding = PaddingValues(
             top = SMapTheme.spacing.md,
-            bottom = bottomContentPadding
+            bottom = bottomContentPadding + SMapTheme.spacing.md
         ),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item {
-            Row(
+            LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                shape = SMapTheme.radius.card
             ) {
-                LiquidGlassIconButton(
-                    onBack,
-                    stringResource(DesignSystemR.string.common_back),
-                    Icons.AutoMirrored.Filled.ArrowBack
-                )
-                Text(
-                    stringResource(R.string.map_contributions),
-                    modifier = Modifier.padding(start = SMapTheme.spacing.xs),
-                    style = SMapTheme.typography.title
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(SMapTheme.spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiquidGlassIconButton(
+                        onBack,
+                        stringResource(DesignSystemR.string.common_back),
+                        Icons.AutoMirrored.Filled.ArrowBack
+                    )
+                    Text(
+                        stringResource(R.string.map_contributions),
+                        modifier = Modifier.weight(1f).padding(horizontal = SMapTheme.spacing.xs),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = SMapTheme.typography.title
+                    )
+                    Spacer(Modifier.size(SMapTheme.spacing.iconButtonSize))
+                }
             }
         }
         item { ContributionTabs(tab) { tab = it } }
         when (val snapshot = state) {
             MapContributionsState.Loading -> item {
-                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillParentMaxWidth().padding(vertical = SMapTheme.spacing.xxl),
+                    contentAlignment = Alignment.Center
+                ) {
                     CircularProgressIndicator(color = SMapTheme.colors.primary)
                 }
             }
@@ -100,29 +125,53 @@ fun MapContributionsScreen(
 
 @Composable
 private fun ContributionTabs(selected: ContributionTab, onSelect: (ContributionTab) -> Unit) {
+    val selectedIndex = ContributionTab.entries.indexOf(selected).coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(durationMillis = SMapTheme.motion.standardMillis, easing = FastOutSlowInEasing),
+        label = "contributionTabSelection"
+    )
     LiquidGlassPill(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
         horizontalPadding = SMapTheme.spacing.xxs,
         tone = LiquidGlassTone.Surface
     ) {
-        ContributionTab.entries.forEach { tab ->
-            val active = tab == selected
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().height(SMapTheme.spacing.segmentedTabHeight)
+        ) {
+            val tabWidth = maxWidth / ContributionTab.entries.size
             LiquidGlassSelectionSurface(
-                selected = active,
-                modifier = Modifier.weight(1f)
-                    .heightIn(min = SMapTheme.spacing.iconButtonSize)
-                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) }),
-                horizontalPadding = SMapTheme.spacing.xxs,
-                verticalPadding = SMapTheme.spacing.xs
-            ) {
-                Text(
-                    stringResource(tab.label),
-                    modifier = Modifier.align(Alignment.Center),
-                    textAlign = TextAlign.Center,
-                    style = SMapTheme.typography.body,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) SMapTheme.colors.content else SMapTheme.colors.mutedContent
-                )
+                selected = true,
+                modifier = Modifier
+                    .offset { IntOffset(x = (tabWidth * animatedIndex).roundToPx(), y = 0) }
+                    .width(tabWidth)
+                    .fillMaxHeight(),
+                shape = SMapTheme.radius.pill,
+                includeContentPadding = false
+            ) {}
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                ContributionTab.entries.forEach { tab ->
+                    val active = tab == selected
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(SMapTheme.radius.pill)
+                            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
+                            .padding(horizontal = SMapTheme.spacing.xs),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            stringResource(tab.label),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = SMapTheme.typography.label,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent
+                        )
+                    }
+                }
             }
         }
     }
@@ -184,12 +233,17 @@ private fun ContributionCard(title: String, location: String, timestamp: Long, s
 
 @Composable
 private fun ContributionMessage(message: Int) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            stringResource(message),
-            textAlign = TextAlign.Center,
-            style = SMapTheme.typography.body,
-            color = SMapTheme.colors.mutedContent
-        )
+    SettingsCard {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = SMapTheme.spacing.xl),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                stringResource(message),
+                textAlign = TextAlign.Center,
+                style = SMapTheme.typography.body,
+                color = SMapTheme.colors.mutedContent
+            )
+        }
     }
 }

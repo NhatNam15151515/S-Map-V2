@@ -13,7 +13,10 @@ data class GlassTokens(
     val selectionSurfaceAlpha: Float,
     val shadowAlpha: Float,
     val sheetTintAlpha: Float,
-    val scrimAlpha: Float
+    val scrimAlpha: Float,
+    val wallpaperScrimAlpha: Float,
+    val badgeSurfaceAlpha: Float,
+    val inactiveRingAlpha: Float
 )
 
 object GlassTokenValues {
@@ -27,7 +30,10 @@ object GlassTokenValues {
         selectionSurfaceAlpha = 0.90f,
         shadowAlpha = 0.08f,
         sheetTintAlpha = 0.985f,
-        scrimAlpha = 0.38f
+        scrimAlpha = 0.38f,
+        wallpaperScrimAlpha = 0.22f,
+        badgeSurfaceAlpha = 0.78f,
+        inactiveRingAlpha = 0.85f
     )
 
     val dark = GlassTokens(
@@ -40,6 +46,9 @@ object GlassTokenValues {
         selectionSurfaceAlpha = 0.18f,
         shadowAlpha = 0f,
         sheetTintAlpha = 0.97f,
-        scrimAlpha = 0.50f
+        scrimAlpha = 0.50f,
+        wallpaperScrimAlpha = 0.42f,
+        badgeSurfaceAlpha = 0.68f,
+        inactiveRingAlpha = 0.75f
     )
 }

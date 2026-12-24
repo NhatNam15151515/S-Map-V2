@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,12 @@ import androidx.navigation.compose.rememberNavController
 import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
+import com.smap.core.data.wallpaper.FileAppWallpaperRepository
 import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
+import com.smap.core.designsystem.component.rememberDecodedWallpaper
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
@@ -58,8 +61,10 @@ import com.smap.feature.settings.ProvinceMapViewModel
 import com.smap.feature.settings.SettingsScreen
 import com.smap.feature.settings.SettingsViewModel
 import com.smap.feature.settings.SpeedAlertSettingsScreen
+import com.smap.feature.settings.WallpaperSettingsScreen
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import java.io.File
 
 private object AppRoute {
     const val SPLASH = "splash"
@@ -72,6 +77,7 @@ private object AppRoute {
     const val SPEED_ALERT_SETTINGS = "speed_alert_settings"
     const val MAP_CONTRIBUTIONS = "map_contributions"
     const val MAP_DOWNLOADS = "map_downloads"
+    const val APP_WALLPAPER = "app_wallpaper"
 }
 
 internal data class BottomTab(
@@ -93,6 +99,7 @@ internal fun SMapNavigation(
     alerts: SpeedAlertPreferences,
     onboardingCompleted: Boolean = false,
     cachedMapState: CachedMapState = CachedMapState(),
+    selectedWallpaperFileName: String? = null,
     tileSource: MultiProvinceTileSource? = null
 ) {
     val navController = rememberNavController()
@@ -186,6 +193,11 @@ internal fun SMapNavigation(
         provinceMap,
         activity,
         onboardingCompleted = onboardingCompleted,
+        wallpaperFile = remember(activity, selectedWallpaperFileName) {
+            FileAppWallpaperRepository(
+                File(activity.filesDir, FileAppWallpaperRepository.WALLPAPERS_DIR_NAME)
+            ).resolveWallpaperFile(selectedWallpaperFileName)
+        },
         tileSource = tileSource,
         onSearchResultSelected = {
             restoreMapResultsAfterPoiClose = false
@@ -211,10 +223,14 @@ private fun SMapNavigationContent(
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
     onboardingCompleted: Boolean,
+    wallpaperFile: File?,
     tileSource: MultiProvinceTileSource?,
     onSearchResultSelected: () -> Unit
 ) {
     val glassBackdrop = if (currentRoute == AppRoute.HOME) homeMap.backdrop ?: backdropHaze else backdropHaze
+    val activeWallpaper = wallpaperFile.takeIf {
+        currentRoute != AppRoute.SPLASH && currentRoute != AppRoute.ONBOARDING
+    }
     // The completed-trip modal uses its own Window and needs the sheet tint fallback.
     CompletedTripSheet(hiltViewModel())
     CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
@@ -225,6 +241,7 @@ private fun SMapNavigationContent(
             homeMap,
             hideHomeBottomBar,
             searchSelected,
+            activeWallpaper,
             navController::selectTab
         ) { map, modifier, bottomBarContentPadding ->
             SMapNavHost(
@@ -267,6 +284,7 @@ private fun SMapScaffold(
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
     searchSelected: Boolean,
+    wallpaperFile: File?,
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
@@ -310,7 +328,7 @@ private fun SMapScaffold(
             Modifier.hazeSource(haze)
         }
         Box(Modifier.fillMaxSize().then(sourceModifier)) {
-            ScaffoldBackdrop(backdropHaze, backgroundLogoAlpha)
+            ScaffoldBackdrop(backdropHaze, backgroundLogoAlpha, wallpaperFile)
             content(
                 homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()),
                 contentPadding,
@@ -321,21 +339,37 @@ private fun SMapScaffold(
 }
 
 @Composable
-private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float) {
+private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float, wallpaperFile: File?) {
+    val containerSize = LocalWindowInfo.current.containerSize
+    val wallpaperBitmap = rememberDecodedWallpaper(wallpaperFile, containerSize.width, containerSize.height)
     Box(
         Modifier
             .fillMaxSize()
             .hazeSource(backdropHaze)
             .background(SMapTheme.colors.surface)
     ) {
-        Image(
-            painter = painterResource(R.drawable.smap_logo),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = logoAlpha
-            }
-        )
+        if (wallpaperBitmap != null) {
+            Image(
+                bitmap = wallpaperBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(SMapTheme.colors.surface.copy(alpha = SMapTheme.glass.wallpaperScrimAlpha))
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.smap_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = logoAlpha
+                }
+            )
+        }
     }
 }
 
@@ -475,7 +509,8 @@ private fun SMapNavHost(
                 backdropHaze = backdropHaze,
                 bottomContentPadding = bottomBarContentPadding,
                 onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) },
-                onOpenMapContributions = { navController.navigate(AppRoute.MAP_CONTRIBUTIONS) }
+                onOpenMapContributions = { navController.navigate(AppRoute.MAP_CONTRIBUTIONS) },
+                onOpenWallpaper = { navController.navigate(AppRoute.APP_WALLPAPER) }
             )
         }
         composable(AppRoute.SPEED_ALERT_SETTINGS) {
@@ -485,6 +520,14 @@ private fun SMapNavHost(
             MapContributionsScreen(
                 model = hiltViewModel(),
                 onBack = { navController.popBackStack() },
+                bottomContentPadding = bottomBarContentPadding
+            )
+        }
+        composable(AppRoute.APP_WALLPAPER) {
+            WallpaperSettingsScreen(
+                model = hiltViewModel(),
+                onBack = { navController.popBackStack() },
+                defaultLogoRes = R.drawable.smap_logo,
                 bottomContentPadding = bottomBarContentPadding
             )
         }

@@ -15,7 +15,10 @@ data class SpacingTokens(
     val glassElevation: Dp,
     val sheetHandleWidth: Dp,
     val sheetHandleHeight: Dp,
-    val splashLogoSize: Dp
+    val splashLogoSize: Dp,
+    val selectionBadgeSize: Dp,
+    val tileBorderWidth: Dp,
+    val segmentedTabHeight: Dp
 )
 
 val SMapSpacing = SpacingTokens(
@@ -30,5 +33,8 @@ val SMapSpacing = SpacingTokens(
     glassElevation = 8.dp,
     sheetHandleWidth = 32.dp,
     sheetHandleHeight = 4.dp,
-    splashLogoSize = 112.dp
+    splashLogoSize = 112.dp,
+    selectionBadgeSize = 24.dp,
+    tileBorderWidth = 1.5.dp,
+    segmentedTabHeight = 52.dp
 )

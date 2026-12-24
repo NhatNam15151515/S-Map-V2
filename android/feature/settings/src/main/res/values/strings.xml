@@ -37,4 +37,16 @@
     <string name="speed_alert_overspeed_repeat">Overspeed flash interval</string>
     <string name="speed_alert_minutes">%1$d min</string>
     <string name="speed_alert_seconds">%1$d s</string>
+    <string name="app_wallpaper_settings">App wallpaper</string>
+    <string name="wallpaper_picker_title">Choose wallpaper</string>
+    <string name="wallpaper_default_label">Default</string>
+    <string name="wallpaper_today_label">Today</string>
+    <string name="wallpaper_yesterday_label">Yesterday</string>
+    <string name="wallpaper_add_action">Add photo</string>
+    <string name="wallpaper_delete_action">Remove wallpaper</string>
+    <string name="wallpaper_delete_confirm_title">Remove this wallpaper?</string>
+    <string name="wallpaper_delete_confirm_body">The photo will be removed from S-Map local storage.</string>
+    <string name="wallpaper_delete_confirm">Remove</string>
+    <string name="wallpaper_import_error">Could not load that image. Please choose a valid photo.</string>
+    <string name="wallpaper_hint">Applies behind app screens and Liquid Glass surfaces. Logo and welcome screens stay unchanged.</string>
 </resources>

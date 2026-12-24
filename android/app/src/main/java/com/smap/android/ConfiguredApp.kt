@@ -67,6 +67,7 @@ internal fun ConfiguredApp(
                     alerts = currentPrefs.speedAlerts,
                     onboardingCompleted = currentPrefs.onboardingCompleted,
                     cachedMapState = currentPrefs.cachedMapState,
+                    selectedWallpaperFileName = currentPrefs.selectedWallpaperFileName,
                     tileSource = tileSource
                 )
             }
