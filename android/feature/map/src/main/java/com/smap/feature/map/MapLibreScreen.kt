@@ -123,12 +123,15 @@ fun MapLibreScreen(
     onCameraSaved: (SavedCameraState) -> Unit = {},
     onDarkMapChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    simulatedLocation: Boolean = false,
+    onLocationReady: () -> Unit = {}
 ) {
     val theme = SMapTheme.colors
     val dark = theme == ColorTokens.mapOverlayDark || theme == ColorTokens.dark
     var isDarkMap by remember(dark, uiState.initialDarkMap) { mutableStateOf(uiState.initialDarkMap ?: dark) }
     var isFollowingUser by remember { mutableStateOf(uiState.savedCamera?.isFollowingUser ?: true) }
+    var locationRecenterPending by remember { mutableStateOf(false) }
     var manualPanSequence by remember { mutableIntStateOf(0) }
     var cameraBearing by remember { mutableFloatStateOf(uiState.savedCamera?.bearing?.toFloat() ?: 0f) }
     var isHeadingUp by remember { mutableStateOf(uiState.isNavigating) }
@@ -386,6 +389,25 @@ fun MapLibreScreen(
         if (uiState.isNavigating) isFollowingUser = true
     }
 
+    val recenterOnLocation: () -> Unit = {
+        onLocationReady()
+        locationRecenterPending = true
+    }
+    val requestLocation = rememberLocationButtonAction(recenterOnLocation)
+    LaunchedEffect(locationRecenterPending, styleReady, map, uiState.location) {
+        if (!locationRecenterPending || !styleReady) return@LaunchedEffect
+        val fix = uiState.location ?: return@LaunchedEffect
+        val currentMap = map ?: return@LaunchedEffect
+        locationRecenterPending = false
+        isFollowingUser = true
+        manualPanSequence = 0
+        MapCameraController(currentMap, motion.mapCameraMillis).recenter(
+            fix,
+            uiState.headingDegrees,
+            uiState.isNavigating && isHeadingUp
+        )
+    }
+
     LaunchedEffect(uiState.recenterRequest) {
         if (uiState.recenterRequest > 0 && uiState.isNavigating) {
             isFollowingUser = true
@@ -459,7 +481,7 @@ fun MapLibreScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surface)
+            .background(theme.surface)
             .pointerInput(uiState.isNavigating, panThresholdPx, tapGuard) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -528,7 +550,7 @@ fun MapLibreScreen(
                     val pixel = map?.projection?.toScreenLocation(LatLng(point.lat, point.lon)) ?: return@Canvas
                     val center = Offset(pixel.x, pixel.y)
                     drawCircle(ColorTokens.locationDot.copy(alpha = haloAlpha), spacing.xl.toPx(), center)
-                    drawCircle(ColorTokens.light.surface, spacing.sm.toPx(), center)
+                    drawCircle(ColorTokens.light.rimHighlight, spacing.sm.toPx(), center)
                     drawCircle(ColorTokens.locationDot, spacing.xs.toPx(), center)
                 }
             }
@@ -543,22 +565,10 @@ fun MapLibreScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LiquidGlassIconButton(
-                onClick = {
-                    val fix = uiState.location ?: return@LiquidGlassIconButton
-                    isFollowingUser = true
-                    manualPanSequence = 0
-                    map?.let {
-                        MapCameraController(it, motion.mapCameraMillis).recenter(
-                            fix,
-                            uiState.headingDegrees,
-                            uiState.isNavigating && isHeadingUp
-                        )
-                    }
-                },
+                onClick = if (simulatedLocation) recenterOnLocation else requestLocation,
                 contentDescription = stringResource(R.string.map_recenter),
                 icon = Icons.Default.MyLocation,
-                hazeState = hazeState,
-                enabled = styleReady && uiState.location != null
+                hazeState = hazeState
             )
             LiquidGlassIconButton(
                 onClick = {

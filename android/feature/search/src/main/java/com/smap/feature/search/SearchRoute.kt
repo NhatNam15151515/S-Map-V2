@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.domain.model.PoiItem
 
@@ -31,6 +33,7 @@ fun SearchRoute(
     DisposableEffect(viewModel) {
         onDispose { viewModel.cancelVoiceSearch() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.cancelVoiceSearch() }
     val voicePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -41,7 +44,9 @@ fun SearchRoute(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        if (hasPermission) {
+        if (viewModel.uiState.value.voiceSearch.isListening) {
+            viewModel.cancelVoiceSearch()
+        } else if (hasPermission) {
             viewModel.startVoiceSearch()
         } else {
             voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -57,10 +62,7 @@ fun SearchRoute(
             onSubmit = onSubmit,
             onClearRecent = viewModel::clearRecentSearches,
             onBack = onBack,
-            onStartVoiceSearch = requestVoiceSearch,
-            onStopVoiceSearch = viewModel::stopVoiceSearch,
-            onRetryVoiceSearch = requestVoiceSearch,
-            onDismissVoiceSearch = viewModel::dismissVoiceSearch
+            onToggleVoiceSearch = requestVoiceSearch
         ),
         modifier = modifier
     )

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 data class RadiusTokens(
     val pill: Shape,
     val card: Shape,
+    val input: Shape,
     val sheet: Shape,
     val cardSize: Dp,
     val speedometerDialSize: Dp,
@@ -17,6 +18,7 @@ data class RadiusTokens(
 val SMapRadius = RadiusTokens(
     pill = RoundedCornerShape(999.dp),
     card = RoundedCornerShape(24.dp),
+    input = RoundedCornerShape(18.dp),
     sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     cardSize = 24.dp,
     speedometerDialSize = 72.dp,

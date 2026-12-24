@@ -20,17 +20,24 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun AccountCard(model: SettingsViewModel, activity: Activity, url: String, clientId: String) {
+internal fun AccountCard(
+    model: SettingsViewModel,
+    activity: Activity,
+    url: String,
+    clientId: String,
+    hazeState: HazeState?
+) {
     val account by model.session.collectAsState()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val credentials = remember(activity) { CredentialManager.create(activity) }
-    SettingsCard {
+    SettingsCard(hazeState = hazeState) {
         Text(account?.displayName?.ifBlank { account?.email.orEmpty() } ?: stringResource(R.string.guest))
         AccountAction(signedIn = account != null, enabled = !busy) {
             busy = true

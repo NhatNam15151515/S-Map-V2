@@ -4,6 +4,7 @@ package com.smap.android
 
 import android.app.Activity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -23,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -41,6 +42,7 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
+import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
@@ -104,6 +106,7 @@ internal fun SMapNavigation(
     val activeMapState = activeMap(activity, currentRoute, provinceMap, places, navController, tileSource)
     val tiles = activeMapState.tiles
     val haze = remember { HazeState() }
+    val backdropHaze = remember { HazeState() }
     val backdrop = haze.takeIf { tiles != null }
     var restoreMapResultsAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var showMapNotice by rememberSaveable { mutableStateOf(false) }
@@ -138,7 +141,6 @@ internal fun SMapNavigation(
     val openSearch = { navController.selectTab(AppRoute.SEARCH) }
     PromptForOfflineMap(currentRoute, tiles, requestMap)
     NavigationWindowEffect(activity, navigating && !(showMapNotice && tiles == null))
-    CompletedTripSheet(hiltViewModel())
     val homeMap = HomeMapUi(
         tiles = tiles,
         backdrop = backdrop,
@@ -174,6 +176,7 @@ internal fun SMapNavigation(
     SMapNavigationContent(
         currentRoute,
         haze,
+        backdropHaze,
         homeMap,
         searchUiState.showingMapResults || navigating,
         currentRoute == AppRoute.SEARCH,
@@ -198,6 +201,7 @@ internal fun SMapNavigation(
 private fun SMapNavigationContent(
     currentRoute: String?,
     haze: HazeState,
+    backdropHaze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
     searchSelected: Boolean,
@@ -210,27 +214,34 @@ private fun SMapNavigationContent(
     tileSource: MultiProvinceTileSource?,
     onSearchResultSelected: () -> Unit
 ) {
-    SMapScaffold(
-        currentRoute,
-        haze,
-        homeMap,
-        hideHomeBottomBar,
-        searchSelected,
-        navController::selectTab
-    ) { map, modifier, bottomBarContentPadding ->
-        SMapNavHost(
-            navController,
-            places,
-            settings,
-            provinceMap,
-            activity,
-            map,
-            modifier,
-            bottomBarContentPadding,
-            onboardingCompleted,
-            tileSource,
-            onSearchResultSelected
-        )
+    val glassBackdrop = if (currentRoute == AppRoute.HOME) homeMap.backdrop ?: backdropHaze else backdropHaze
+    // The completed-trip modal uses its own Window and needs the sheet tint fallback.
+    CompletedTripSheet(hiltViewModel())
+    CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
+        SMapScaffold(
+            currentRoute,
+            haze,
+            backdropHaze,
+            homeMap,
+            hideHomeBottomBar,
+            searchSelected,
+            navController::selectTab
+        ) { map, modifier, bottomBarContentPadding ->
+            SMapNavHost(
+                navController,
+                places,
+                settings,
+                provinceMap,
+                activity,
+                map,
+                backdropHaze,
+                modifier,
+                bottomBarContentPadding,
+                onboardingCompleted,
+                tileSource,
+                onSearchResultSelected
+            )
+        }
     }
 }
 
@@ -252,6 +263,7 @@ private fun PromptForOfflineMap(currentRoute: String?, tiles: InstalledTiles?, r
 private fun SMapScaffold(
     currentRoute: String?,
     haze: HazeState,
+    backdropHaze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
     searchSelected: Boolean,
@@ -261,7 +273,7 @@ private fun SMapScaffold(
     val backgroundLogoAlpha =
         if (SMapTheme.isDarkTheme) BACKGROUND_LOGO_DARK_ALPHA else BACKGROUND_LOGO_LIGHT_ALPHA
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = SMapTheme.colors.surface,
         bottomBar = {
             if (currentRoute in bottomBarRoutes &&
                 !(currentRoute == AppRoute.HOME && hideHomeBottomBar)
@@ -298,20 +310,32 @@ private fun SMapScaffold(
             Modifier.hazeSource(haze)
         }
         Box(Modifier.fillMaxSize().then(sourceModifier)) {
-            Image(
-                painter = painterResource(R.drawable.smap_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    alpha = backgroundLogoAlpha
-                }
-            )
+            ScaffoldBackdrop(backdropHaze, backgroundLogoAlpha)
             content(
                 homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()),
                 contentPadding,
                 bottomBarContentPadding
             )
         }
+    }
+}
+
+@Composable
+private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .hazeSource(backdropHaze)
+            .background(SMapTheme.colors.surface)
+    ) {
+        Image(
+            painter = painterResource(R.drawable.smap_logo),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                alpha = logoAlpha
+            }
+        )
     }
 }
 
@@ -379,6 +403,7 @@ private fun SMapNavHost(
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
     homeMap: HomeMapUi,
+    backdropHaze: HazeState,
     modifier: Modifier,
     bottomBarContentPadding: Dp,
     onboardingCompleted: Boolean,
@@ -447,6 +472,7 @@ private fun SMapNavHost(
                 BuildConfig.API_BASE_URL,
                 BuildConfig.GOOGLE_WEB_CLIENT_ID,
                 provinceMap,
+                backdropHaze = backdropHaze,
                 bottomContentPadding = bottomBarContentPadding,
                 onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) },
                 onOpenMapContributions = { navController.navigate(AppRoute.MAP_CONTRIBUTIONS) }

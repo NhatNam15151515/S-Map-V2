@@ -18,6 +18,7 @@
     <string name="voice_search_error">Không nhận dạng được. Hãy thử lại.</string>
     <string name="voice_search_permission_denied">Cần quyền sử dụng micrô</string>
     <string name="voice_search_unavailable">Thiết bị chưa hỗ trợ nhận dạng giọng nói</string>
+    <string name="voice_search_processing">Đang xử lý giọng nói</string>
     <string name="voice_search_stop">Dừng nghe</string>
     <string name="search_map_results">Địa điểm trong khu vực</string>
     <string name="search_close_results">Đóng kết quả</string>

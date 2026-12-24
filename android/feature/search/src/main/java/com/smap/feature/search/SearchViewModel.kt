@@ -56,6 +56,13 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onQueryChanged(query: String) {
+        if (uiState.value.voiceSearch.isListening || uiState.value.voiceSearch.status == VoiceSearchStatus.PROCESSING) {
+            cancelVoiceSearch()
+        }
+        updateQuery(query)
+    }
+
+    private fun updateQuery(query: String) {
         searchJob?.cancel()
         mutableUiState.update {
             it.copy(
@@ -159,14 +166,10 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun stopVoiceSearch() = voiceSearchRecognizer.stopListening()
-
     fun cancelVoiceSearch() {
         voiceSearchRecognizer.cancel()
         mutableUiState.update { it.copy(voiceSearch = VoiceSearchUiState()) }
     }
-
-    fun dismissVoiceSearch() = cancelVoiceSearch()
 
     fun onViewportChanged(bounds: GeoBounds) {
         lastViewportBounds = bounds
@@ -302,24 +305,31 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun onVoiceRecognitionState(recognitionState: VoiceRecognitionState) {
-        when (recognitionState) {
-            VoiceRecognitionState.Idle -> Unit
-            is VoiceRecognitionState.Listening -> mutableUiState.update {
-                it.copy(voiceSearch = it.voiceSearch.copy(status = VoiceSearchStatus.LISTENING))
+        val voice = uiState.value.voiceSearch
+        if (!voice.isListening && voice.status != VoiceSearchStatus.PROCESSING) return
+
+        val status = when (recognitionState) {
+            VoiceRecognitionState.Idle -> VoiceSearchStatus.IDLE
+            VoiceRecognitionState.Listening -> VoiceSearchStatus.LISTENING
+            is VoiceRecognitionState.PartialResult -> {
+                applyVoiceText(recognitionState.text)
+                VoiceSearchStatus.LISTENING
             }
-            is VoiceRecognitionState.PartialResult -> mutableUiState.update {
-                it.copy(voiceSearch = it.voiceSearch.copy(recognizedText = recognitionState.text))
+            is VoiceRecognitionState.Processing -> {
+                applyVoiceText(recognitionState.partialText)
+                VoiceSearchStatus.PROCESSING
             }
             is VoiceRecognitionState.FinalResult -> {
-                mutableUiState.update {
-                    it.copy(voiceSearch = VoiceSearchUiState(VoiceSearchStatus.SUCCESS, recognitionState.text))
-                }
-                search(recognitionState.text)
+                applyVoiceText(recognitionState.text)
+                VoiceSearchStatus.SUCCESS
             }
-            is VoiceRecognitionState.Error -> mutableUiState.update {
-                it.copy(voiceSearch = VoiceSearchUiState(mapVoiceRecognitionError(recognitionState.error)))
-            }
+            is VoiceRecognitionState.Error -> mapVoiceRecognitionError(recognitionState.error)
         }
+        mutableUiState.update { it.copy(voiceSearch = VoiceSearchUiState(status)) }
+    }
+
+    private fun applyVoiceText(text: String?) {
+        if (!text.isNullOrBlank() && text != uiState.value.query) updateQuery(text)
     }
 
     companion object {

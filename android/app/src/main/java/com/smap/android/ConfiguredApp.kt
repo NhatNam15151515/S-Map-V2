@@ -2,16 +2,23 @@
 
 package com.smap.android
 
-import android.app.Activity
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -23,7 +30,7 @@ import java.util.Locale
 
 @Composable
 internal fun ConfiguredApp(
-    activity: Activity,
+    activity: ComponentActivity,
     tileSource: MultiProvinceTileSource? = null
 ) {
     val model: SettingsViewModel = hiltViewModel()
@@ -46,15 +53,23 @@ internal fun ConfiguredApp(
         LocalConfiguration provides localized.resources.configuration,
         LocalContext provides localized
     ) {
-        SMapTheme(darkTheme = dark, mapOverlay = true) {
-            SMapNavigation(
-                activity = activity,
-                settings = model,
-                alerts = currentPrefs.speedAlerts,
-                onboardingCompleted = currentPrefs.onboardingCompleted,
-                cachedMapState = currentPrefs.cachedMapState,
-                tileSource = tileSource
-            )
+        SMapTheme(darkTheme = dark) {
+            val background = SMapTheme.colors.surface
+            LaunchedEffect(activity, dark) {
+                val barColor = background.toArgb()
+                val style = if (dark) SystemBarStyle.dark(barColor) else SystemBarStyle.light(barColor, barColor)
+                activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            Box(Modifier.fillMaxSize().background(background)) {
+                SMapNavigation(
+                    activity = activity,
+                    settings = model,
+                    alerts = currentPrefs.speedAlerts,
+                    onboardingCompleted = currentPrefs.onboardingCompleted,
+                    cachedMapState = currentPrefs.cachedMapState,
+                    tileSource = tileSource
+                )
+            }
         }
     }
 }

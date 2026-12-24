@@ -34,6 +34,7 @@ import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 @Suppress("LongParameterList")
@@ -43,6 +44,7 @@ fun SettingsScreen(
     url: String,
     clientId: String,
     provinceMap: ProvinceMapViewModel = hiltViewModel(),
+    backdropHaze: HazeState? = null,
     bottomContentPadding: Dp = 0.dp,
     onOpenSpeedAlerts: () -> Unit,
     onOpenMapContributions: () -> Unit
@@ -61,16 +63,16 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { Text(stringResource(R.string.settings_title), style = SMapTheme.typography.title) }
-        item { AccountCard(model, activity, url, clientId) }
-        item { ProvinceMapPanel(provinceMap) }
+        item { AccountCard(model, activity, url, clientId, backdropHaze) }
+        item { ProvinceMapPanel(provinceMap, backdropHaze) }
         item {
-            SettingsCard {
+            SettingsCard(hazeState = backdropHaze) {
                 Text(stringResource(R.string.offline))
                 Text(stringResource(R.string.packs, packs.base, packs.overlay))
             }
         }
         item {
-            SettingsCard {
+            SettingsCard(hazeState = backdropHaze) {
                 Text(stringResource(R.string.theme))
                 Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
                     AppThemeMode.entries.forEach { mode ->
@@ -85,15 +87,18 @@ fun SettingsScreen(
             }
         }
         item {
-            SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts)
+            SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts, backdropHaze)
         }
-        item { SettingsLink(R.string.map_contributions, onOpenMapContributions) }
+        item { SettingsLink(R.string.map_contributions, onOpenMapContributions, backdropHaze) }
     }
 }
 
 @Composable
-private fun SettingsLink(label: Int, onOpen: () -> Unit) {
-    SettingsCard(Modifier.clickable(role = Role.Button, onClick = onOpen)) {
+private fun SettingsLink(label: Int, onOpen: () -> Unit, hazeState: HazeState?) {
+    SettingsCard(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onOpen),
+        hazeState = hazeState
+    ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(stringResource(label), Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
@@ -136,7 +141,7 @@ private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
     ) {
         Text(
             stringResource(label),
-            color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
+            color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent
         )
     }
 }
@@ -153,8 +158,12 @@ internal fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    LiquidGlassSurface(modifier.fillMaxWidth()) {
+internal fun SettingsCard(
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    content: @Composable () -> Unit
+) {
+    LiquidGlassSurface(modifier.fillMaxWidth(), hazeState = hazeState) {
         Column(
             Modifier.padding(SMapTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
