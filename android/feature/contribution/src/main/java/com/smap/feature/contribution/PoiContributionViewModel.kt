@@ -2,11 +2,11 @@ package com.smap.feature.contribution
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.data.poi.MapPointAddressSuggestions
-import com.smap.core.data.poi.splitVietnameseStreet
+import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.poi.ResolvedMapPoint
+import com.smap.core.data.poi.splitVietnameseStreet
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiActionType as DomainPoiActionType
@@ -216,10 +216,11 @@ class PoiContributionViewModel @Inject constructor(
     }
 }
 
-private fun composePoiAddress(houseNumber: String, alley: String, street: String): String =
-    listOf(houseNumber.trim(), alley.trim(), street.trim())
-        .filter(String::isNotBlank)
-        .joinToString(" ")
+private fun composePoiAddress(houseNumber: String, alley: String, street: String): String = listOf(
+    houseNumber.trim(),
+    alley.trim(),
+    street.trim()
+).filter(String::isNotBlank).joinToString(" ")
 
 private fun shouldPrefillStreet(
     prefix: String,
