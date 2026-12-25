@@ -51,6 +51,7 @@ import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.feature.activity.ActivityScreen
+import com.smap.feature.contribution.PoiContributionDraft
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.map.MapLibreScreen
@@ -417,7 +418,7 @@ private fun PoiContributionOverlay(
     hazeState: HazeState?,
     onDismissMapResults: () -> Unit,
     isPickingLocation: Boolean,
-    onChangeLocation: () -> Unit
+    onChangeLocation: (PoiContributionDraft) -> Unit
 ) {
     PoiContributionRoute(
         viewModel = places,
