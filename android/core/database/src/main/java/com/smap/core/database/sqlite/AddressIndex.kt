@@ -75,7 +75,11 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
             if (match?.confidence == AddressConfidence.EXACT) {
                 listOf(match.poiId?.let(poi) ?: pin(area, number, match))
             } else {
-                val predicted = prediction(area, number, filter)?.let(poi)
+                val predicted = if (hasPredictions) {
+                    db.findPrediction(area.id, number, hasLegacy) { area.matches(filter, it) }?.let(poi)
+                } else {
+                    null
+                }
                 when {
                     predicted != null -> listOf(predicted)
                     match?.confidence == AddressConfidence.INTERPOLATED -> listOf(pin(area, number, match))
@@ -83,19 +87,6 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
                 }
             }
         }
-    }
-
-    private fun prediction(area: Area, number: String, filter: String): Long? {
-        if (!hasPredictions) return null
-        val legacy = if (hasLegacy) "LEFT JOIN legacy_area l ON l.id=a.legacy_id" else ""
-        val names = if (hasLegacy) "l.names" else "NULL"
-        val sql = """
-            SELECT a.poi_id,$names FROM address_interpolation a $legacy
-            WHERE a.group_id=? AND a.number=?
-        """.trimIndent()
-        return db.query(sql, arrayOf(area.id.toString(), number)) { row ->
-            row.getLong(0).takeIf { area.matches(filter, row.text(1)) }
-        }.firstOrNull()
     }
 
     private fun suggestions(
@@ -217,3 +208,20 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
 }
 
 private fun SqliteRow.text(i: Int) = getString(i).orEmpty()
+
+private fun SqliteQueryExecutor.findPrediction(
+    group: Long,
+    number: String,
+    hasLegacy: Boolean,
+    matches: (String) -> Boolean
+): Long? {
+    val legacy = if (hasLegacy) "LEFT JOIN legacy_area l ON l.id=a.legacy_id" else ""
+    val names = if (hasLegacy) "l.names" else "NULL"
+    val sql = """
+        SELECT a.poi_id,$names FROM address_interpolation a $legacy
+        WHERE a.group_id=? AND a.number=?
+    """.trimIndent()
+    return query(sql, arrayOf(group.toString(), number)) { row ->
+        row.getLong(0).takeIf { matches(row.text(1)) }
+    }.firstOrNull()
+}

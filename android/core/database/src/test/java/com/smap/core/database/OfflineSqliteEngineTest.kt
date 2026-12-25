@@ -296,9 +296,11 @@ class OfflineSqliteEngineTest {
             val predicted = poi.addresses(query).single()
             assertEquals(AddressConfidence.INTERPOLATED, predicted.confidence)
             assertEquals(10.75, predicted.point.lat, 0.000001)
-            assertTrue(poi.searchByFts("49 duong so 9").any {
-                it.poiKey == predicted.poiKey && it.confidence == AddressConfidence.INTERPOLATED
-            })
+            assertTrue(
+                poi.searchByFts("49 duong so 9").any {
+                    it.poiKey == predicted.poiKey && it.confidence == AddressConfidence.INTERPOLATED
+                }
+            )
             assertEquals("node/46", poi.addresses(query.copy(houseNumber = "46")).single().poiKey)
         }
     }
