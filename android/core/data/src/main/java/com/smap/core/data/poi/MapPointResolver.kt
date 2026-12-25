@@ -51,7 +51,7 @@ interface MapPointResolver {
         point: GeoPoint,
         preferredProvinceCode: String? = null
     ): MapPointAddressSuggestions {
-        val parts = suggestStreets(point = point, limit = 5).map(::splitVietnameseStreet)
+        val parts = suggestStreets(prefix = "", point = point, limit = 5).map(::splitVietnameseStreet)
         val streets = parts.map(MapPointAddressParts::street).filter(String::isNotBlank).distinct()
         val alleys = (listOf("") + parts.map(MapPointAddressParts::alley).filter(String::isNotBlank)).distinct()
         return MapPointAddressSuggestions(

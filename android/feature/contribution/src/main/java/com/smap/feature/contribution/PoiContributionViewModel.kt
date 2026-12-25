@@ -19,6 +19,7 @@ import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,10 +40,10 @@ data class PoiContributionUiState(
 @HiltViewModel
 class PoiContributionViewModel @Inject constructor(
     private val repository: PoiContributionRepository,
-    private val pointResolver: MapPointResolver,
+    internal val pointResolver: MapPointResolver,
     private val authSyncManager: AuthSyncManager? = null
 ) : ViewModel() {
-    private val state = MutableStateFlow(PoiContributionUiState())
+    internal val state = MutableStateFlow(PoiContributionUiState())
     val uiState = state.asStateFlow()
     private var resolveJob: Job? = null
     private var addressSuggestionJob: Job? = null
@@ -101,7 +102,12 @@ class PoiContributionViewModel @Inject constructor(
                 error = null
             )
         }
-        loadAddressSuggestions(poi.point)
+        addressSuggestionJob = viewModelScope.launchAddressSuggestions(
+            addressSuggestionJob,
+            state,
+            pointResolver,
+            poi.point
+        )
     }
 
     fun create(point: GeoPoint, preferredProvinceCode: String? = null) {
@@ -109,7 +115,13 @@ class PoiContributionViewModel @Inject constructor(
         state.update {
             it.copy(selected = null, isDroppedPin = false, draft = PoiContributionDraft(point = point), error = null)
         }
-        loadAddressSuggestions(point, preferredProvinceCode)
+        addressSuggestionJob = viewModelScope.launchAddressSuggestions(
+            addressSuggestionJob,
+            state,
+            pointResolver,
+            point,
+            preferredProvinceCode
+        )
     }
 
     fun edit(poi: PoiItem) {
@@ -128,7 +140,12 @@ class PoiContributionViewModel @Inject constructor(
             point = poi.point
         )
         state.update { it.copy(selected = poi, isDroppedPin = false, draft = draft, error = null) }
-        loadAddressSuggestions(poi.point)
+        addressSuggestionJob = viewModelScope.launchAddressSuggestions(
+            addressSuggestionJob,
+            state,
+            pointResolver,
+            poi.point
+        )
     }
 
     fun updateDraft(draft: PoiContributionDraft) {
@@ -136,46 +153,16 @@ class PoiContributionViewModel @Inject constructor(
     }
 
     fun updateDraftPoint(point: GeoPoint, preferredProvinceCode: String? = null) {
-        state.update { current -> current.copy(draft = current.draft?.copy(point = point)) }
-        loadAddressSuggestions(point, preferredProvinceCode)
-    }
-
-    private fun loadAddressSuggestions(point: GeoPoint, preferredProvinceCode: String? = null) {
-        addressSuggestionJob?.cancel()
-        addressSuggestionJob = viewModelScope.launch {
-            val suggestions = runCatching {
-                pointResolver.suggestAddress(point, preferredProvinceCode)
-            }.getOrDefault(MapPointAddressSuggestions())
-            state.update { current ->
-                val draft = current.draft ?: return@update current
-                current.copy(
-                    draft = draft.copy(
-                        alley = suggestions.primaryAlley,
-                        street = suggestions.primaryStreet
-                    ),
-                    alleyOptions = suggestions.alleyOptions,
-                    streetOptions = suggestions.streetOptions
-                )
-            }
+        state.update { current ->
+            current.copy(draft = current.draft?.copy(point = point, alley = "", street = ""))
         }
-    }
-
-    fun loadStreetOptions(prefix: String = "", point: GeoPoint? = null) {
-        viewModelScope.launch {
-            val streets = runCatching { pointResolver.suggestStreets(prefix, point) }.getOrDefault(emptyList())
-            state.update { current ->
-                val draft = current.draft
-                val nearestStreet = streets.firstOrNull().orEmpty()
-                current.copy(
-                    streetOptions = streets,
-                    draft = if (shouldPrefillStreet(prefix, draft, nearestStreet)) {
-                        requireNotNull(draft).copy(street = nearestStreet)
-                    } else {
-                        draft
-                    }
-                )
-            }
-        }
+        addressSuggestionJob = viewModelScope.launchAddressSuggestions(
+            addressSuggestionJob,
+            state,
+            pointResolver,
+            point,
+            preferredProvinceCode
+        )
     }
 
     fun save(draft: PoiContributionDraft) {
@@ -216,17 +203,55 @@ class PoiContributionViewModel @Inject constructor(
     }
 }
 
+internal fun PoiContributionViewModel.loadStreetOptions(prefix: String = "", point: GeoPoint? = null) {
+    viewModelScope.launch {
+        val streets = runCatching { pointResolver.suggestStreets(prefix, point) }.getOrDefault(emptyList())
+        state.update { current ->
+            val draft = current.draft
+            val nearestStreet = streets.firstOrNull().orEmpty()
+            current.copy(
+                streetOptions = streets,
+                draft = if (prefix.isBlank() && draft?.street?.isBlank() == true && nearestStreet.isNotBlank()) {
+                    requireNotNull(draft).copy(street = nearestStreet)
+                } else {
+                    draft
+                }
+            )
+        }
+    }
+}
+
+private fun CoroutineScope.launchAddressSuggestions(
+    previousJob: Job?,
+    state: MutableStateFlow<PoiContributionUiState>,
+    pointResolver: MapPointResolver,
+    point: GeoPoint,
+    preferredProvinceCode: String? = null
+): Job {
+    previousJob?.cancel()
+    return launch {
+        val suggestions = runCatching {
+            pointResolver.suggestAddress(point, preferredProvinceCode)
+        }.getOrDefault(MapPointAddressSuggestions())
+        state.update { current ->
+            val draft = current.draft ?: return@update current
+            current.copy(
+                draft = draft.copy(
+                    alley = suggestions.primaryAlley.ifBlank { draft.alley },
+                    street = suggestions.primaryStreet.ifBlank { draft.street }
+                ),
+                alleyOptions = suggestions.alleyOptions,
+                streetOptions = suggestions.streetOptions
+            )
+        }
+    }
+}
+
 private fun composePoiAddress(houseNumber: String, alley: String, street: String): String = listOf(
     houseNumber.trim(),
     alley.trim(),
     street.trim()
 ).filter(String::isNotBlank).joinToString(" ")
-
-private fun shouldPrefillStreet(
-    prefix: String,
-    draft: PoiContributionDraft?,
-    nearestStreet: String
-): Boolean = prefix.isBlank() && draft?.street?.isBlank() == true && nearestStreet.isNotBlank()
 
 private const val LOCAL_PREFIX = "local:"
 private const val DROPPED_PIN_COORD_FORMAT = "%.5f,%.5f"

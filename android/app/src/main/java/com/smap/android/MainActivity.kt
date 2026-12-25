@@ -60,6 +60,7 @@ import com.smap.feature.map.MapViewModel
 import com.smap.feature.map.SavedCameraState
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
+import com.smap.feature.routing.MapCenterPickerAction
 import com.smap.feature.routing.MapCenterPickerTarget
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.routing.RoutePreviewViewModel
@@ -312,10 +313,10 @@ internal fun MapTabScreen(
             MapCenterPickerTarget(
                 center = center,
                 enabled = center != null,
-                actionLabel = com.smap.feature.contribution.R.string.poi_form_confirm_location,
-                onPickCenter = { centerRequest++ },
-                cancelLabel = DesignSystemR.string.common_cancel,
-                onCancel = {
+                action = MapCenterPickerAction(
+                    com.smap.feature.contribution.R.string.poi_form_confirm_location
+                ) { centerRequest++ },
+                cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel) {
                     pendingCreateAtCenter = false
                     isPickingPoiLocation = false
                 },

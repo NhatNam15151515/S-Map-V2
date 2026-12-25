@@ -91,20 +91,19 @@ fun BoxScope.DrawingTarget(
     MapCenterPickerTarget(
         center = center,
         enabled = center != null && center != state.points.lastOrNull(),
-        actionLabel = R.string.route_add,
-        onPickCenter = onPickCenter,
+        action = MapCenterPickerAction(R.string.route_add, onPickCenter),
         hazeState = hazeState
     )
 }
+
+data class MapCenterPickerAction(val label: Int, val onClick: () -> Unit)
 
 @Composable
 fun BoxScope.MapCenterPickerTarget(
     center: GeoPoint?,
     enabled: Boolean,
-    actionLabel: Int,
-    onPickCenter: () -> Unit,
-    cancelLabel: Int? = null,
-    onCancel: (() -> Unit)? = null,
+    action: MapCenterPickerAction,
+    cancelAction: MapCenterPickerAction? = null,
     hazeState: HazeState? = null
 ) {
     Icon(
@@ -117,8 +116,8 @@ fun BoxScope.MapCenterPickerTarget(
         modifier = Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2),
         hazeState = hazeState
     ) {
-        Action(actionLabel, enabled && center != null, onPickCenter)
-        if (cancelLabel != null && onCancel != null) Action(cancelLabel, onClick = onCancel)
+        Action(action.label, enabled && center != null, action.onClick)
+        cancelAction?.let { Action(it.label, onClick = it.onClick) }
     }
 }
 
