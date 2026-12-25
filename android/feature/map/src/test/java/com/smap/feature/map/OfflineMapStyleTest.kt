@@ -29,7 +29,7 @@ class OfflineMapStyleTest {
 
             assertEquals("smap-vietnam", building.getString("source"))
             assertEquals("building", building.getString("source-layer"))
-            assertEquals(13, building.getInt("minzoom"))
+            assertEquals(BUILDING_MIN_ZOOM, building.getInt("minzoom"))
             assertEquals(palette.fill.toArgb(), android.graphics.Color.parseColor(paint.getString("fill-color")))
             assertEquals(
                 palette.outline.toArgb(),
@@ -91,6 +91,7 @@ class OfflineMapStyleTest {
     }
 
     private companion object {
+        const val BUILDING_MIN_ZOOM = 13
         const val STYLE_TEMPLATE_FIXTURE = """
             {
               "version": 8,
