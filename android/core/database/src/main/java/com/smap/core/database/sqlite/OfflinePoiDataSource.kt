@@ -171,7 +171,7 @@ class SqliteOfflinePoiDataSource(
 
     override fun findStreets(prefix: String, limit: Int): List<String> {
         val clean = prefix.trim()
-        if (!isAvailable() || clean.isEmpty()) return emptyList()
+        if (!isAvailable()) return emptyList()
         val sql = """
             SELECT DISTINCT street
             FROM ${OfflineSqliteSchema.TABLE_POIS}

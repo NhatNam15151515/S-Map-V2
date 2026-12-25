@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +50,7 @@ import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
+import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
@@ -60,6 +65,7 @@ import com.smap.feature.map.MapViewModel
 import com.smap.feature.map.SavedCameraState
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
+import com.smap.feature.routing.MapCenterPickerTarget
 import com.smap.feature.routing.RouteDrawingViewModel
 import com.smap.feature.routing.RoutePreviewViewModel
 import com.smap.feature.routing.append
@@ -179,6 +185,8 @@ internal fun MapTabScreen(
     val routePreview by routePreviewModel.uiState.collectAsState()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
     var centerRequest by remember { mutableIntStateOf(0) }
+    var isPickingPoiLocation by remember { mutableStateOf(false) }
+    var pendingCreateAtCenter by remember { mutableStateOf(false) }
     var resultsSheetCollapseRequest by remember { mutableIntStateOf(0) }
     val searchUiState by home.search.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
@@ -219,10 +227,20 @@ internal fun MapTabScreen(
         val focus = placeState.selected
         MapRoute(
             pmtilesUri = pmtilesUri,
-            onAddPlace = { if (pmtilesUri == null) home.requestMap() else places.create(it) },
+            onAddPlace = {
+                if (pmtilesUri == null) {
+                    home.requestMap()
+                } else {
+                    places.select(null)
+                    pendingCreateAtCenter = true
+                    isPickingPoiLocation = true
+                }
+            },
             onMapTap = { point, hint ->
-                home.onProvinceFocusConsumed()
-                places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
+                if (!isPickingPoiLocation) {
+                    home.onProvinceFocusConsumed()
+                    places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
+                }
             },
             hazeState = home.backdrop,
             onPoiSelected = selectPoi,
@@ -252,10 +270,24 @@ internal fun MapTabScreen(
             routePreviewActive = routePreview.visible,
             routeFitRequest = routePreview.requestId,
             drawing = drawing.active,
+            drawingInputPaused = isPickingPoiLocation,
             navigating = drawing.navigating,
             onCenter = { center = it },
             centerRequest = centerRequest,
-            onCenterPicked = routes::append,
+            onCenterPicked = { point ->
+                if (isPickingPoiLocation) {
+                    val province = home.tiles?.provinceFor(point, activeProvince)
+                    if (pendingCreateAtCenter) {
+                        places.create(point, province)
+                        pendingCreateAtCenter = false
+                    } else {
+                        places.updateDraftPoint(point, province)
+                    }
+                    isPickingPoiLocation = false
+                } else {
+                    routes.append(point)
+                }
+            },
             onSketchPoint = routes::append,
             viewModel = mapModel
         )
@@ -266,14 +298,35 @@ internal fun MapTabScreen(
             routes,
             poiInteraction,
             home.backdrop,
-            dismissMapResults
+            dismissMapResults,
+            isPickingPoiLocation,
+            onChangeLocation = { draft ->
+                places.updateDraft(draft)
+                pendingCreateAtCenter = false
+                isPickingPoiLocation = true
+            }
         )
-        DrawingTarget(
-            center = center,
-            model = routes,
-            onPickCenter = { centerRequest++ },
-            hazeState = home.backdrop
-        )
+        if (!isPickingPoiLocation) {
+            DrawingTarget(
+                center = center,
+                model = routes,
+                onPickCenter = { centerRequest++ },
+                hazeState = home.backdrop
+            )
+        } else {
+            MapCenterPickerTarget(
+                center = center,
+                enabled = center != null,
+                actionLabel = com.smap.feature.contribution.R.string.poi_form_confirm_location,
+                onPickCenter = { centerRequest++ },
+                cancelLabel = DesignSystemR.string.common_cancel,
+                onCancel = {
+                    pendingCreateAtCenter = false
+                    isPickingPoiLocation = false
+                },
+                hazeState = home.backdrop
+            )
+        }
         MapBottomControls(
             home,
             routes,
@@ -366,11 +419,15 @@ private fun PoiContributionOverlay(
     routes: RouteDrawingViewModel,
     interaction: MapPoiInteraction,
     hazeState: HazeState?,
-    onDismissMapResults: () -> Unit
+    onDismissMapResults: () -> Unit,
+    isPickingLocation: Boolean,
+    onChangeLocation: () -> Unit
 ) {
     PoiContributionRoute(
         viewModel = places,
         location = location,
+        isPickingLocation = isPickingLocation,
+        onChangeLocation = onChangeLocation,
         hazeState = hazeState,
         onDirections = { poi ->
             if (interaction.offlineMapAvailable) {

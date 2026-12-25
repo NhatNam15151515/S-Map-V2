@@ -75,6 +75,14 @@ func TestCommunityPoiService_CreateUpdateAndValidation(t *testing.T) {
 		t.Fatalf("expected ErrInvalidInput when target_poi_key missing, got %v", err)
 	}
 
+	// a place name is optional when a category is available
+	ids, err = svc.SyncBatch(context.Background(), uid, []service.SyncCommunityPoiInput{
+		{ClientID: "p_without_name", ActionType: "create", Category: "food", Lat: 10.7, Lon: 106.7},
+	})
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("expected unnamed categorized POI to sync, got ids=%v err=%v", ids, err)
+	}
+
 	// name > 160 runes must fail
 	_, err = svc.SyncBatch(context.Background(), uid, []service.SyncCommunityPoiInput{
 		{ClientID: "bad2", ActionType: "create", Name: strings.Repeat("a", 161), Lat: 10.7, Lon: 106.7},

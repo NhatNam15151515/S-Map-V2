@@ -100,6 +100,7 @@ data class MapUiState(
     val routePreviewActive: Boolean = false,
     val routeFitRequest: Int = 0,
     val drawing: Boolean = false,
+    val drawingInputPaused: Boolean = false,
     val sketch: List<GeoPoint> = emptyList(),
     val replay: Boolean = false,
     val destinationPin: GeoPoint? = null,
@@ -167,6 +168,7 @@ fun MapLibreScreen(
     val routeGeometry = renderedRouteLines.map(MapRouteLine::points)
 
     val drawing by rememberUpdatedState(uiState.drawing)
+    val drawingInputPaused by rememberUpdatedState(uiState.drawingInputPaused)
     val isMapBusy = uiState.drawing || uiState.isNavigating || uiState.routePreviewActive
     val latestSearchResultsActive by rememberUpdatedState(uiState.searchResultsActive)
     val latestViewportPois by rememberUpdatedState(uiState.viewportPois)
@@ -275,7 +277,7 @@ fun MapLibreScreen(
                 readyMap.addOnMapClickListener { point ->
                     val tapped = GeoPoint(point.latitude, point.longitude)
                     when {
-                        drawing -> {
+                        drawing && !drawingInputPaused -> {
                             append(tapped)
                             true
                         }
@@ -305,7 +307,8 @@ fun MapLibreScreen(
                     }
                 }
                 readyMap.addOnMapLongClickListener { point ->
-                    val allowLongPress = latestCanTapMap && tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
+                    val allowLongPress = !drawingInputPaused &&
+                        latestCanTapMap && tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
                     if (allowLongPress) addPlace(GeoPoint(point.latitude, point.longitude))
                     allowLongPress
                 }

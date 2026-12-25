@@ -2,6 +2,7 @@
 
 package com.smap.feature.contribution
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,7 @@ data class PoiContributionDraft(
     val category: String = PoiCategory.OTHER,
     val address: String = "",
     val houseNumber: String = "",
+    val alley: String = "",
     val street: String = "",
     val phone: String = "",
     val openingHours: String = "",
@@ -55,6 +57,9 @@ data class PoiContributionDraft(
 )
 
 data class PoiCategoryOption(val key: String, val label: Int)
+
+private const val HOUSE_NUMBER_WEIGHT = 0.35f
+private const val STREET_WEIGHT = 0.65f
 
 object PoiCategory {
     const val FOOD = "food"
@@ -82,6 +87,10 @@ object PoiCategory {
 fun PoiContributionSheet(
     action: PoiContributionAction,
     initialDraft: PoiContributionDraft,
+    streetOptions: List<String> = emptyList(),
+    alleyOptions: List<String> = listOf(""),
+    onStreetQueryChange: (String) -> Unit = {},
+    onChangeLocation: (PoiContributionDraft) -> Unit = {},
     onDismiss: () -> Unit,
     onSubmit: (PoiContributionDraft) -> Unit,
     isSaving: Boolean = false,
@@ -90,16 +99,18 @@ fun PoiContributionSheet(
 ) {
     var name by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.name) }
     var category by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.category) }
-    var address by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.address) }
     var houseNumber by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.houseNumber) }
+    var alley by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.alley) }
     var street by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.street) }
     var phone by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.phone) }
     var openingHours by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.openingHours) }
     var note by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.note) }
-    var latitude by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.point.lat.toString()) }
-    var longitude by rememberSaveable(initialDraft) { mutableStateOf(initialDraft.point.lon.toString()) }
     var categoryMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var nameError by rememberSaveable { mutableStateOf(false) }
+    var alleyMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var streetMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var streetSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var streetQuery by rememberSaveable { mutableStateOf("") }
+    var additionalInfoExpanded by rememberSaveable { mutableStateOf(false) }
     var coordinateError by rememberSaveable { mutableStateOf(false) }
 
     LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
@@ -139,10 +150,48 @@ fun PoiContributionSheet(
                     )
                 }
             }
-            PoiFormField(name, {
-                name = it
-                nameError = false
-            }, R.string.poi_form_name, hasError = nameError)
+            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+                PoiFormField(
+                    value = houseNumber,
+                    onValueChange = { houseNumber = it },
+                    label = R.string.poi_form_house_number,
+                    modifier = Modifier.weight(HOUSE_NUMBER_WEIGHT)
+                )
+                PoiAddressSelector(
+                    value = alley,
+                    label = R.string.poi_form_alley,
+                    placeholder = R.string.poi_form_no_alley,
+                    options = alleyOptions,
+                    expanded = alleyMenuExpanded,
+                    onExpandedChange = { alleyMenuExpanded = it },
+                    onSelected = { alley = it },
+                    noSelectionLabel = R.string.poi_form_no_alley,
+                    modifier = Modifier.weight(STREET_WEIGHT)
+                )
+            }
+            PoiAddressSelector(
+                value = street,
+                label = R.string.poi_form_street,
+                placeholder = R.string.poi_form_select_street,
+                options = streetOptions + listOf(street).filter(String::isNotBlank),
+                expanded = streetMenuExpanded,
+                onExpandedChange = { streetMenuExpanded = it },
+                onSelected = { street = it },
+                query = streetQuery,
+                onQueryChange = {
+                    streetQuery = it
+                    onStreetQueryChange(it)
+                },
+                searchLabel = R.string.poi_form_search_streets,
+                searchExpanded = streetSearchExpanded,
+                onSearchExpandedChange = { streetSearchExpanded = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+            PoiFormField(
+                value = name,
+                onValueChange = { name = it },
+                label = R.string.poi_form_name_optional
+            )
             LiquidGlassPill {
                 Text(
                     text = stringResource(R.string.poi_form_category),
@@ -159,10 +208,7 @@ fun PoiContributionSheet(
                     )
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                 }
-                DropdownMenu(
-                    expanded = categoryMenuExpanded,
-                    onDismissRequest = { categoryMenuExpanded = false }
-                ) {
+                DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
                     PoiCategory.options.forEach { option ->
                         DropdownMenuItem(
                             text = { Text(stringResource(option.label)) },
@@ -174,86 +220,87 @@ fun PoiContributionSheet(
                     }
                 }
             }
-            PoiFormField(address, { address = it }, R.string.poi_form_address)
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                PoiFormField(
-                    value = houseNumber,
-                    onValueChange = { houseNumber = it },
-                    label = R.string.poi_form_house_number,
-                    modifier = Modifier.weight(1f)
-                )
-                PoiFormField(
-                    value = street,
-                    onValueChange = { street = it },
-                    label = R.string.poi_form_street,
-                    modifier = Modifier.weight(1f)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+            ) {
+                LiquidGlassPill(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(
+                            R.string.poi_form_coordinates,
+                            initialDraft.point.lat,
+                            initialDraft.point.lon
+                        ),
+                        color = SMapTheme.colors.content,
+                        style = SMapTheme.typography.label,
+                        maxLines = 1
+                    )
+                }
+                TextButton(onClick = {
+                    onChangeLocation(
+                        PoiContributionDraft(
+                            name = name,
+                            category = category,
+                            houseNumber = houseNumber,
+                            alley = alley,
+                            street = street,
+                            phone = phone,
+                            openingHours = openingHours,
+                            note = note,
+                            point = initialDraft.point
+                        )
+                    )
+                }) {
+                    Text(stringResource(R.string.poi_form_change_location), maxLines = 1)
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                PoiFormField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = R.string.poi_form_phone,
-                    modifier = Modifier.weight(1f)
-                )
-                PoiFormField(
-                    value = openingHours,
-                    onValueChange = { openingHours = it },
-                    label = R.string.poi_form_opening_hours,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            PoiFormField(note, { note = it }, R.string.poi_form_note, maxLines = 3)
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                PoiFormField(
-                    value = latitude,
-                    onValueChange = {
-                        latitude = it
-                        coordinateError = false
-                    },
-                    label = R.string.poi_form_latitude,
-                    modifier = Modifier.weight(1f),
-                    hasError = coordinateError
-                )
-                PoiFormField(
-                    value = longitude,
-                    onValueChange = {
-                        longitude = it
-                        coordinateError = false
-                    },
-                    label = R.string.poi_form_longitude,
-                    modifier = Modifier.weight(1f),
-                    hasError = coordinateError
-                )
-            }
-            if (nameError) Text(stringResource(R.string.poi_form_name_required), color = SMapTheme.colors.danger)
             if (coordinateError) {
-                Text(stringResource(R.string.poi_form_invalid_coordinates), color = SMapTheme.colors.danger)
+                Text(
+                    stringResource(R.string.poi_form_invalid_coordinates),
+                    color = SMapTheme.colors.danger
+                )
+            }
+            TextButton(onClick = { additionalInfoExpanded = !additionalInfoExpanded }) {
+                Text(
+                    stringResource(
+                        if (additionalInfoExpanded) {
+                            R.string.poi_form_hide_additional
+                        } else {
+                            R.string.poi_form_additional
+                        }
+                    )
+                )
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            }
+            if (additionalInfoExpanded) {
+                PoiFormField(phone, { phone = it }, R.string.poi_form_phone)
+                PoiFormField(openingHours, { openingHours = it }, R.string.poi_form_opening_hours)
+                PoiFormField(note, { note = it }, R.string.poi_form_note, maxLines = 3)
             }
             errorMessage?.let { Text(it, color = SMapTheme.colors.danger, style = SMapTheme.typography.label) }
             Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(DesignSystemR.string.common_cancel))
+                    Text(stringResource(DesignSystemR.string.common_cancel), maxLines = 1)
                 }
                 Button(
                     onClick = {
-                        val lat = latitude.toDoubleOrNull()
-                        val lon = longitude.toDoubleOrNull()
-                        val validationError = validatePoiContributionForm(name, lat, lon)
-                        nameError = validationError == PoiContributionFormError.NAME_REQUIRED
+                        val validationError = validatePoiContributionForm(
+                            initialDraft.point.lat,
+                            initialDraft.point.lon
+                        )
                         coordinateError = validationError == PoiContributionFormError.INVALID_COORDINATES
                         if (validationError == null) {
                             onSubmit(
                                 PoiContributionDraft(
                                     name = name.trim(),
                                     category = category,
-                                    address = address,
                                     houseNumber = houseNumber,
+                                    alley = alley,
                                     street = street,
                                     phone = phone,
                                     openingHours = openingHours,
                                     note = note,
-                                    point = GeoPoint(requireNotNull(lat), requireNotNull(lon))
+                                    point = initialDraft.point
                                 )
                             )
                         }
@@ -269,10 +316,77 @@ fun PoiContributionSheet(
                             } else {
                                 R.string.poi_form_save_changes
                             }
-                        )
+                        ),
+                        maxLines = 1
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun PoiAddressSelector(
+    value: String,
+    label: Int,
+    placeholder: Int,
+    options: List<String>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    noSelectionLabel: Int? = null,
+    query: String = "",
+    onQueryChange: ((String) -> Unit)? = null,
+    searchLabel: Int? = null,
+    searchExpanded: Boolean = false,
+    onSearchExpandedChange: (Boolean) -> Unit = {}
+) {
+    val displayValue = if (value.isBlank() && noSelectionLabel != null) {
+        stringResource(noSelectionLabel)
+    } else {
+        value
+    }
+    OutlinedTextField(
+        value = displayValue,
+        onValueChange = {},
+        readOnly = true,
+        modifier = modifier.fillMaxWidth().clickable { onExpandedChange(true) },
+        label = { Text(stringResource(label)) },
+        placeholder = { Text(stringResource(placeholder)) },
+        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+        textStyle = SMapTheme.typography.body,
+        shape = SMapTheme.radius.card
+    )
+    DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+        if (searchLabel != null && onQueryChange != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(searchLabel)) },
+                onClick = { onSearchExpandedChange(!searchExpanded) }
+            )
+            if (searchExpanded) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    label = { Text(stringResource(searchLabel)) },
+                    singleLine = true
+                )
+            }
+        }
+        options.distinct().forEach { option ->
+            val optionLabel = if (option.isBlank() && noSelectionLabel != null) {
+                stringResource(noSelectionLabel)
+            } else {
+                option
+            }
+            DropdownMenuItem(
+                text = { Text(optionLabel) },
+                onClick = {
+                    onSelected(option)
+                    onExpandedChange(false)
+                }
+            )
         }
     }
 }
@@ -283,8 +397,7 @@ private fun PoiFormField(
     onValueChange: (String) -> Unit,
     label: Int,
     modifier: Modifier = Modifier,
-    maxLines: Int = 1,
-    hasError: Boolean = false
+    maxLines: Int = 1
 ) {
     OutlinedTextField(
         value = value,
@@ -292,7 +405,6 @@ private fun PoiFormField(
         modifier = modifier.fillMaxWidth(),
         label = { Text(stringResource(label)) },
         maxLines = maxLines,
-        isError = hasError,
         textStyle = SMapTheme.typography.body,
         shape = SMapTheme.radius.card
     )

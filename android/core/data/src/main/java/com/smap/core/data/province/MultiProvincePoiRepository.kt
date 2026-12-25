@@ -21,6 +21,16 @@ class MultiProvincePoiRepository(
     private val poiSourcesProvider: () -> List<OfflinePoiDataSource>,
     private val overlaySourcesProvider: () -> List<OverlayDataSource>
 ) : Closeable {
+    fun findStreets(prefix: String, limit: Int = 50): List<String> {
+        if (limit <= 0) return emptyList()
+        return poiSourcesProvider().asSequence()
+            .flatMap { it.findStreets(prefix, limit).asSequence() }
+            .distinctBy { it.lowercase() }
+            .sorted()
+            .take(limit)
+            .toList()
+    }
+
     fun addresses(query: ParsedVietnameseQuery): List<PoiItem> {
         if (query.houseNumber == null) return emptyList()
         val matches = poiSourcesProvider().flatMap { it.addresses(query) }.sortedBy { it.confidence }

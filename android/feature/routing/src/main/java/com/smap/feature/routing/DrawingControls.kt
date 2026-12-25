@@ -88,6 +88,25 @@ fun BoxScope.DrawingTarget(
 ) {
     val state by model.ui.collectAsState()
     if (!state.active || state.navigating) return
+    MapCenterPickerTarget(
+        center = center,
+        enabled = center != null && center != state.points.lastOrNull(),
+        actionLabel = R.string.route_add,
+        onPickCenter = onPickCenter,
+        hazeState = hazeState
+    )
+}
+
+@Composable
+fun BoxScope.MapCenterPickerTarget(
+    center: GeoPoint?,
+    enabled: Boolean,
+    actionLabel: Int,
+    onPickCenter: () -> Unit,
+    cancelLabel: Int? = null,
+    onCancel: (() -> Unit)? = null,
+    hazeState: HazeState? = null
+) {
     Icon(
         Icons.Default.GpsFixed,
         stringResource(R.string.route_target),
@@ -98,7 +117,8 @@ fun BoxScope.DrawingTarget(
         modifier = Modifier.align(Alignment.Center).padding(top = SMapTheme.spacing.iconButtonSize * 2),
         hazeState = hazeState
     ) {
-        Action(R.string.route_add, center != null && center != state.points.lastOrNull(), onPickCenter)
+        Action(actionLabel, enabled && center != null, onPickCenter)
+        if (cancelLabel != null && onCancel != null) Action(cancelLabel, onClick = onCancel)
     }
 }
 
