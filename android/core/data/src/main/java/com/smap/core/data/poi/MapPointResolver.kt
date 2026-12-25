@@ -22,12 +22,14 @@ data class MapPointAddressSuggestions(
     val streetOptions: List<String> = emptyList()
 )
 
+private const val STREET_WITH_ALLEY_PART_COUNT = 3
+
 fun splitVietnameseStreet(value: String): MapPointAddressParts {
     val cleaned = value.trim()
-    val parts = cleaned.split(' ', limit = 3)
+    val parts = cleaned.split(' ', limit = STREET_WITH_ALLEY_PART_COUNT)
     val alleyPrefix = parts.firstOrNull()?.lowercase(Locale.ROOT)
     val isAlley = alleyPrefix in setOf("hẻm", "hem", "ngõ", "ngo", "ngách", "ngach")
-    return if (isAlley && parts.size == 3) {
+    return if (isAlley && parts.size == STREET_WITH_ALLEY_PART_COUNT) {
         MapPointAddressParts(alley = "${parts[0]} ${parts[1]}", street = parts[2])
     } else {
         MapPointAddressParts(alley = "", street = cleaned)
