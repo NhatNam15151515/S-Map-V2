@@ -308,7 +308,8 @@ fun MapLibreScreen(
                 }
                 readyMap.addOnMapLongClickListener { point ->
                     val allowLongPress = !drawingInputPaused &&
-                        latestCanTapMap && tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
+                        latestCanTapMap &&
+                        tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
                     if (allowLongPress) addPlace(GeoPoint(point.latitude, point.longitude))
                     allowLongPress
                 }
