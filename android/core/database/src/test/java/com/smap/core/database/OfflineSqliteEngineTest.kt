@@ -273,6 +273,36 @@ class OfflineSqliteEngineTest {
         }
     }
 
+    @Test
+    fun buildingPredictionIsSearchableAndDoesNotOverrideAnObservedAddress() {
+        val file = tempFolder.newFile("building_address.db")
+        seedPhuLamAddressDb(file)
+        execAll(
+            file,
+            listOf(
+                "CREATE TABLE address_interpolation(group_id INTEGER,number TEXT,poi_id INTEGER,legacy_id INTEGER)",
+                "INSERT INTO address_interpolation VALUES(1969,'49',777,NULL),(1969,'46',777,NULL)",
+                """
+                INSERT INTO pois VALUES(777,'interpolated-address:1969:49','49 Duong So 9','49 duong so 9',
+                    'address',10.75,106.62,'49 Duong So 9','Duong So 9','49',0,'Phuong Phu Lam',
+                    'Quan 6','Thanh pho Ho Chi Minh')
+                """.trimIndent(),
+                "INSERT INTO poi_fts(poi_fts) VALUES('rebuild')"
+            )
+        )
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use { poi ->
+            val query = VietnameseAddressParser.parse("49 duong so 9 phu lam")
+                .copy(houseNumber = "49", streetQuery = "so 9", adminFilter = "phu lam")
+            val predicted = poi.addresses(query).single()
+            assertEquals(AddressConfidence.INTERPOLATED, predicted.confidence)
+            assertEquals(10.75, predicted.point.lat, 0.000001)
+            assertTrue(poi.searchByFts("49 duong so 9").any {
+                it.poiKey == predicted.poiKey && it.confidence == AddressConfidence.INTERPOLATED
+            })
+            assertEquals("node/46", poi.addresses(query.copy(houseNumber = "46")).single().poiKey)
+        }
+    }
+
     private fun seedPhuLamAddressDb(file: File) {
         execAll(
             file,

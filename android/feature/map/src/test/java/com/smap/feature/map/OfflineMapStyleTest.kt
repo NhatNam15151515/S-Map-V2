@@ -1,6 +1,7 @@
 package com.smap.feature.map
 
 import android.net.Uri
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import com.smap.core.designsystem.tokens.ColorTokens
 import java.io.File
@@ -14,6 +15,30 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineMapStyleTest {
+    @Test
+    fun bundledOfflineStylesRenderBuildingFootprintsAtStreetZoom() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (isDark in listOf(false, true)) {
+            val colors = if (isDark) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
+            val palette = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
+            val layers = JSONObject(OfflineMapStyle.load(context, "file:/tiles.pmtiles", colors, isDark))
+                .getJSONArray("layers")
+            val building = (0 until layers.length()).map(layers::getJSONObject)
+                .single { it.getString("id") == "smap-buildings" }
+            val paint = building.getJSONObject("paint")
+
+            assertEquals("smap-vietnam", building.getString("source"))
+            assertEquals("building", building.getString("source-layer"))
+            assertEquals(13, building.getInt("minzoom"))
+            assertEquals(palette.fill.toArgb(), android.graphics.Color.parseColor(paint.getString("fill-color")))
+            assertEquals(
+                palette.outline.toArgb(),
+                android.graphics.Color.parseColor(paint.getString("fill-outline-color"))
+            )
+            assertFalse(palette.fill.toArgb() == colors.surface.toArgb())
+        }
+    }
+
     @Test
     fun offlineStyleUsesLocalPmtilesAndRemovesRemoteGlyphLayers() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

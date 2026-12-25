@@ -29,6 +29,8 @@ data class RouteLinePalette(
     val alternative: Color
 )
 
+data class BuildingFootprintPalette(val fill: Color, val outline: Color)
+
 data class SMapColors(
     val content: Color,
     val mutedContent: Color,
@@ -43,6 +45,15 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val buildingFootprintLight = BuildingFootprintPalette(
+        fill = Color(0xFFD5DDE5),
+        outline = Color(0xFF9DAAB7)
+    )
+    val buildingFootprintDark = BuildingFootprintPalette(
+        fill = Color(0xFF354252),
+        outline = Color(0xFF586D82)
+    )
+
     val speedBelowLimit = Color(0xFF188038)
     val speedNearLimit = Color(0xFFE5A600)
 

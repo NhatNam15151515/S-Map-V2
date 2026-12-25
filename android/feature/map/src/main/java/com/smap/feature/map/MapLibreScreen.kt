@@ -81,6 +81,8 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.PropertyFactory
 
 data class MapUiState(
     val pmtilesUri: String?,
@@ -316,6 +318,7 @@ fun MapLibreScreen(
                 Style.Builder().fromUri(if (isDarkMap) OPENFREEMAP_DARK_STYLE_URL else OPENFREEMAP_LIGHT_STYLE_URL)
             }
             readyMap.setStyle(styleBuilder) {
+                if (pmtilesUri == null) applyOnlineBuildingStyle(it, isDarkMap)
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
                 styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
@@ -747,6 +750,7 @@ internal object OfflineMapStyle {
             if (layers.getJSONObject(index).optString("type") == SYMBOL_LAYER_TYPE) layers.remove(index)
         }
 
+        val buildings = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
         val replacements = mapOf(
             "__MAP_BACKGROUND__" to colors.surface,
             "__LAND_WOOD__" to colors.glassSurface,
@@ -768,8 +772,8 @@ internal object OfflineMapStyle {
             "__BOUNDARY_LINE__" to colors.mutedContent,
             "__AEROWAY_FILL__" to colors.glassSurface,
             "__AEROWAY_LINE__" to colors.mutedContent,
-            "__BUILDING_FILL__" to colors.glassFallback,
-            "__BUILDING_OUTLINE__" to colors.mutedContent,
+            "__BUILDING_FILL__" to buildings.fill,
+            "__BUILDING_OUTLINE__" to buildings.outline,
             "__ROAD_CASING__" to colors.mutedContent,
             "__ROAD_SURFACE__" to colors.surface,
             "__LABEL_PRIMARY__" to colors.content,
@@ -811,6 +815,15 @@ internal object OfflineMapStyle {
     private const val RGB_CHANNEL_MASK = 0xFFFFFF
 }
 
+private fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {
+    val buildings = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
+    style.getLayerAs<FillLayer>(OPENFREEMAP_BUILDING_LAYER)?.setProperties(
+        PropertyFactory.fillColor(buildings.fill.toArgb()),
+        PropertyFactory.fillOutlineColor(buildings.outline.toArgb())
+    )
+}
+
+private const val OPENFREEMAP_BUILDING_LAYER = "building"
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MIN_ROUTE_LINE_POINTS = 2
 private const val OPENFREEMAP_LIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"

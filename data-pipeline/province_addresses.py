@@ -312,7 +312,7 @@ def enrich(db, boundaries, roads_path, polygon, *, overture=(), connect=True, re
         if str(root) != number:
             db.execute("INSERT INTO house_label VALUES(?,?)", (row.lastrowid, number.lower()))
         stats[source + "_anchors"] += 1
-        if number.isdecimal() and all(admin):
+        if "/" not in number and all(admin):
             by_street[key].append((row.lastrowid, coord))
 
     roads, observations = read_osm(roads_path, polygon, stats)
