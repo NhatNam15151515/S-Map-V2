@@ -12,23 +12,20 @@ class PoiContributionValidationTest {
     }
 
     @Test
-    fun `requires a place name`() {
-        assertEquals(
-            PoiContributionFormError.NAME_REQUIRED,
-            validatePoiContributionForm("  ", TEST_LATITUDE, TEST_LONGITUDE)
-        )
+    fun `allows an unnamed place with valid coordinates`() {
+        assertNull(validatePoiContributionForm(TEST_LATITUDE, TEST_LONGITUDE))
     }
 
     @Test
     fun `rejects coordinates outside geographic ranges`() {
         assertEquals(
             PoiContributionFormError.INVALID_COORDINATES,
-            validatePoiContributionForm("Place", INVALID_LATITUDE, TEST_LONGITUDE)
+            validatePoiContributionForm(INVALID_LATITUDE, TEST_LONGITUDE)
         )
     }
 
     @Test
     fun `accepts a named place with valid coordinates`() {
-        assertNull(validatePoiContributionForm("Place", TEST_LATITUDE, TEST_LONGITUDE))
+        assertNull(validatePoiContributionForm(TEST_LATITUDE, TEST_LONGITUDE))
     }
 }

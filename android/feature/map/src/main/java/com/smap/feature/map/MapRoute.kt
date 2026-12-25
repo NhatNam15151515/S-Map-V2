@@ -36,6 +36,7 @@ fun MapRoute(
     routePreviewActive: Boolean = false,
     routeFitRequest: Int = 0,
     drawing: Boolean,
+    drawingInputPaused: Boolean = false,
     navigating: Boolean,
     simulated: Boolean,
     navigationPosition: GeoPoint?,
@@ -83,6 +84,7 @@ fun MapRoute(
             routePreviewActive = routePreviewActive,
             routeFitRequest = routeFitRequest,
             drawing = drawing,
+            drawingInputPaused = drawingInputPaused,
             isNavigating = navigating,
             recenterRequest = locationState.recenterRequest
         ),

@@ -88,7 +88,7 @@ def split_tiles(source, regions):
             writer.finalize(header, reader.metadata())
 
 
-def split_pois(source, folder, polygon, boundaries=None, roads=None, **options):
+def split_pois(source, folder, polygon, boundaries=None, roads=None, *, interpolate_addresses=False, **options):
     """Keep national IDs and schema, plus the Android pack table names."""
     target = folder / "poi.db"
     target.unlink(missing_ok=True)
@@ -111,6 +111,11 @@ def split_pois(source, folder, polygon, boundaries=None, roads=None, **options):
         copy_selected(db)
         if boundaries is not None:
             enrich(db, boundaries, roads, polygon, **options)
+            if interpolate_addresses:
+                from interpolate_addresses import populate
+                populate(db, folder / "tiles.pmtiles", polygon)
+        elif interpolate_addresses:
+            raise ValueError("Building-aware interpolation requires address enrichment")
         content = "poi_display" if boundaries is not None else "pois"
         db.executescript(f"""
             CREATE INDEX poi_key ON pois(osm_id);

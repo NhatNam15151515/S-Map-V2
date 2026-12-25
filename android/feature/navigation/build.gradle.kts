@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":core:location"))
     implementation(project(":core:navigation"))
     implementation(project(":core:routing"))
+    implementation(project(":core:sync"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)

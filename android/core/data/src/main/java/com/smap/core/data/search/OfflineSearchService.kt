@@ -46,6 +46,10 @@ class OfflineSearchService(
         }
     }
 
+    suspend fun findStreets(prefix: String, limit: Int = 50): List<String> = withContext(Dispatchers.IO) {
+        poiRepository.findStreets(prefix, limit)
+    }
+
     suspend fun searchInViewport(
         bounds: GeoBounds,
         category: String? = null,

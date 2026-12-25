@@ -112,6 +112,8 @@ def main() -> None:
     parser.add_argument("--pbf", type=Path, required=True)
     parser.add_argument("--legacy-pbf", type=Path, required=True, help="Vietnam before July 2025")
     parser.add_argument("--crosswalk", type=Path, required=True, help="2025 xa-cu-moi.csv")
+    parser.add_argument("--interpolate-addresses", action="store_true",
+                        help="Add predicted addresses from the province PMTiles building layer")
     parser.add_argument("--overture-dir", type=Path, help="Optional per-province GeoParquet samples")
     parser.add_argument("--hdx", type=Path, required=True, help="Full HDX vnm_admin_boundaries.geojson.zip")
     parser.add_argument("--tiles", type=Path, required=True)
@@ -147,7 +149,8 @@ def main() -> None:
         code = folder.name.upper()
         print(f"Building {code}", flush=True)
         files = sorted(args.overture_dir.glob(f"{folder.name}-*.parquet")) if args.overture_dir else []
-        split_pois(args.poi, folder, polygon, boundaries, folder / "roads.osm.pbf", overture=files)
+        split_pois(args.poi, folder, polygon, boundaries, folder / "roads.osm.pbf", overture=files,
+                   interpolate_addresses=args.interpolate_addresses)
         build_graph(args.jar, folder)
         stats[code] = package_province_zip(code, args.version, [folder / p for p in REQUIRED_FILES],
                                            args.output_dir)

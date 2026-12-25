@@ -1,5 +1,6 @@
 package com.smap.core.database.sqlite
 
+import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
@@ -170,7 +171,7 @@ class SqliteOfflinePoiDataSource(
 
     override fun findStreets(prefix: String, limit: Int): List<String> {
         val clean = prefix.trim()
-        if (!isAvailable() || clean.isEmpty()) return emptyList()
+        if (!isAvailable()) return emptyList()
         val sql = """
             SELECT DISTINCT street
             FROM ${OfflineSqliteSchema.TABLE_POIS}
@@ -225,7 +226,7 @@ class SqliteOfflinePoiDataSource(
         }
 
         /**
-         * Keeps numeric tokens exact (no trailing `*`) so `"quan 1"` never falsely matches `"Quận 10"`
+         * Keeps numeric tokens exact (no trailing `*`) so `"quan 1"` never falsely matches `"Quáº­n 10"`
          * or `"1*"` prefix tokens inside other administrative names.
          */
         fun buildFtsAreaQuery(raw: String): String {
@@ -250,6 +251,12 @@ class SqliteOfflinePoiDataSource(
             district = row.getString(COL_DISTRICT).orEmpty(),
             province = row.getString(COL_PROVINCE).orEmpty(),
             prominence = row.getInt(COL_PROMINENCE)
-        )
+        ).let { item ->
+            if (item.poiKey.startsWith("interpolated-address:")) {
+                item.copy(confidence = AddressConfidence.INTERPOLATED, isAddressPin = true)
+            } else {
+                item
+            }
+        }
     }
 }

@@ -33,7 +33,7 @@ import org.junit.Test
 class PoiContributionViewModelTest {
     private val repo = TestPlaces()
     private val resolver = TestMapPointResolver()
-    private val model = PoiContributionViewModel(repo, resolver)
+    private val model = PoiContributionViewModel(repo, resolver, null)
     private val point = GeoPoint(1.0, 1.0)
     private val draft = PoiContributionDraft(name = "Quán Đỏ", note = "Gác", point = point)
 
@@ -94,10 +94,8 @@ class PoiContributionViewModelTest {
     }
 
     @Test
-    fun failedSaveKeepsEditorAndCanRetry() {
+    fun failedSaveKeepsEditorAndCanRetry() = runTest {
         model.create(point)
-        model.save(draft.copy(name = " "))
-        assertTrue(repo.rows.isEmpty())
         repo.fail = true
         model.save(draft)
         assertEquals(R.string.poi_form_save_failed, model.uiState.value.error)
@@ -105,6 +103,13 @@ class PoiContributionViewModelTest {
         repo.fail = false
         model.save(draft)
         assertEquals(draft.note, model.uiState.value.selected?.note)
+    }
+
+    @Test
+    fun savesUnnamedPlaceLocally() = runTest {
+        model.create(point)
+        model.save(draft.copy(name = ""))
+        assertEquals("", repo.getAllContributions().single().name)
     }
 
     @Test

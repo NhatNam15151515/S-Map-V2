@@ -13,6 +13,29 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
 
+data class MapPointAddressParts(val alley: String, val street: String)
+
+data class MapPointAddressSuggestions(
+    val primaryAlley: String = "",
+    val alleyOptions: List<String> = listOf(""),
+    val primaryStreet: String = "",
+    val streetOptions: List<String> = emptyList()
+)
+
+private const val STREET_WITH_ALLEY_PART_COUNT = 3
+
+fun splitVietnameseStreet(value: String): MapPointAddressParts {
+    val cleaned = value.trim()
+    val parts = cleaned.split(' ', limit = STREET_WITH_ALLEY_PART_COUNT)
+    val alleyPrefix = parts.firstOrNull()?.lowercase(Locale.ROOT)
+    val isAlley = alleyPrefix in setOf("hẻm", "hem", "ngõ", "ngo", "ngách", "ngach")
+    return if (isAlley && parts.size == STREET_WITH_ALLEY_PART_COUNT) {
+        MapPointAddressParts(alley = "${parts[0]} ${parts[1]}", street = parts[2])
+    } else {
+        MapPointAddressParts(alley = "", street = cleaned)
+    }
+}
+
 sealed interface ResolvedMapPoint {
     data class ExistingPlace(val poi: PoiItem) : ResolvedMapPoint
     data class DroppedPin(
@@ -22,6 +45,23 @@ sealed interface ResolvedMapPoint {
 }
 
 interface MapPointResolver {
+    suspend fun suggestStreets(prefix: String, point: GeoPoint? = null, limit: Int = 50): List<String> = emptyList()
+
+    suspend fun suggestAddress(
+        point: GeoPoint,
+        preferredProvinceCode: String? = null
+    ): MapPointAddressSuggestions {
+        val parts = suggestStreets(prefix = "", point = point, limit = 5).map(::splitVietnameseStreet)
+        val streets = parts.map(MapPointAddressParts::street).filter(String::isNotBlank).distinct()
+        val alleys = (listOf("") + parts.map(MapPointAddressParts::alley).filter(String::isNotBlank)).distinct()
+        return MapPointAddressSuggestions(
+            primaryAlley = parts.firstOrNull { it.alley.isNotBlank() }?.alley.orEmpty(),
+            alleyOptions = alleys,
+            primaryStreet = streets.firstOrNull().orEmpty(),
+            streetOptions = streets
+        )
+    }
+
     suspend fun resolve(
         point: GeoPoint,
         renderedHint: MapFeatureHint? = null,
@@ -39,6 +79,73 @@ class OfflineMapPointResolver(
     private val searchService: OfflineSearchService,
     private val routingManager: MultiProvinceRoutingManager
 ) : MapPointResolver {
+    override suspend fun suggestAddress(
+        point: GeoPoint,
+        preferredProvinceCode: String?
+    ): MapPointAddressSuggestions {
+        val snappedStreet = runCatching { routingManager.snapToRoad(point, preferredProvinceCode) }
+            .getOrNull()
+            ?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
+            ?.streetName
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+        val nearbyPois = runCatching {
+            searchService.searchInViewport(
+                bounds = boundsAround(point, ADDRESS_SUGGESTION_RADIUS_METERS),
+                limit = ADDRESS_SUGGESTION_POI_LIMIT
+            )
+        }.getOrDefault(emptyList())
+        val nearbyStreets = nearbyPois
+            .mapNotNull { poi ->
+                poi.street.trim().takeIf(String::isNotBlank)
+                    ?.let { MapGeometryUtils.haversineMeters(point, poi.point) to it }
+            }
+            .sortedBy { it.first }
+            .map { it.second }
+        val parts = (listOfNotNull(snappedStreet) + nearbyStreets)
+            .map(::splitVietnameseStreet)
+        val localStreetOptions = parts.map(MapPointAddressParts::street)
+            .filter(String::isNotBlank)
+            .distinctBy(String::lowercase)
+            .take(NEARBY_STREET_SUGGESTION_LIMIT)
+        val fallbackStreetOptions = if (localStreetOptions.isEmpty()) {
+            searchService.findStreets("", NEARBY_STREET_SUGGESTION_LIMIT)
+                .map(::splitVietnameseStreet)
+                .map(MapPointAddressParts::street)
+                .filter(String::isNotBlank)
+                .distinctBy(String::lowercase)
+        } else {
+            emptyList()
+        }
+        val streets = (localStreetOptions + fallbackStreetOptions).take(NEARBY_STREET_SUGGESTION_LIMIT)
+        val closest = parts.firstOrNull { it.street.isNotBlank() }
+        return MapPointAddressSuggestions(
+            primaryAlley = parts.firstOrNull { it.alley.isNotBlank() }?.alley.orEmpty(),
+            alleyOptions = (listOf("") + parts.map(MapPointAddressParts::alley).filter(String::isNotBlank))
+                .distinctBy(String::lowercase),
+            primaryStreet = closest?.street ?: streets.firstOrNull().orEmpty(),
+            streetOptions = streets
+        )
+    }
+
+    override suspend fun suggestStreets(prefix: String, point: GeoPoint?, limit: Int): List<String> {
+        val localStreets = searchService.findStreets(prefix, limit).toMutableList()
+        if (prefix.isBlank() && point != null) {
+            val nearest = runCatching { routingManager.snapToRoad(point, null) }
+                .getOrNull()
+                ?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
+                ?.streetName
+                ?.trim()
+                .orEmpty()
+            if (nearest.isNotBlank()) localStreets.add(0, nearest)
+        }
+        return localStreets.map(::splitVietnameseStreet)
+            .map(MapPointAddressParts::street)
+            .filter(String::isNotBlank)
+            .distinctBy(String::lowercase)
+            .take(limit)
+    }
+
     override suspend fun resolve(
         point: GeoPoint,
         renderedHint: MapFeatureHint?,
@@ -127,5 +234,8 @@ class OfflineMapPointResolver(
         const val METERS_PER_LAT_DEGREE: Double = 111_320.0
         const val MIN_COS_LAT: Double = 1e-6
         const val COORD_FORMAT: String = "%.5f,%.5f"
+        const val ADDRESS_SUGGESTION_RADIUS_METERS: Double = 250.0
+        const val ADDRESS_SUGGESTION_POI_LIMIT: Int = 100
+        const val NEARBY_STREET_SUGGESTION_LIMIT: Int = 5
     }
 }

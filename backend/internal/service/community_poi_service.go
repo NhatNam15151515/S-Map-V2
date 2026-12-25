@@ -126,7 +126,7 @@ func validateCommunityPoiInput(item SyncCommunityPoiInput) error {
 		return ValidationError{Field: "target_poi_key"}
 	}
 	nameLen := utf8.RuneCountInString(strings.TrimSpace(item.Name))
-	if nameLen == 0 || nameLen > maxPoiNameRunes {
+	if nameLen > maxPoiNameRunes {
 		return ValidationError{Field: "name"}
 	}
 	if !isValidLatLon(item.Lat, item.Lon) {

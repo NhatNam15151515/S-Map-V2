@@ -150,3 +150,21 @@ Mã vùng 0 là toàn gói, 1 gồm quận và thành phố cũ, 2 gồm phần 
 Giữ 250 m làm mặc định thử nghiệm. Tăng lên 800 m chỉ thêm 53 và 21 điểm ở hai mẫu. Tại TP.HCM P90 tăng khoảng 10 m. Tại Lâm Đồng P90 toàn gói vẫn trên 300 m. Nhóm ngoài đô thị có ít điểm nội suy nên P90 nhạy với vài địa chỉ sai. Không dùng mốc gần nhất như vị trí thực, nhất là ngoài đô thị TP.HCM nơi P90 vượt 2 km.
 
 Truy vấn “68 Đường số 10, Bình Tân, TP.HCM” tìm thấy cặp 56–76 ở Phường Bình Tân. Kotlin trả INTERPOLATED tại 10.7917003, 106.5929177. Chưa có tọa độ thực địa của số 68 để xác nhận.
+## Nội suy theo khối nhà khi tạo gói
+
+Bật `--interpolate-addresses` trong `build_province_packs.py` và truyền PMTiles có lớp `building` qua `--tiles`. Có thể chọn tỉnh bằng `--provinces`, hoặc bỏ tùy chọn này để chạy toàn bộ. Script dùng đường và địa chỉ quan sát đã nhập vào gói.
+
+Để cập nhật một bản sao `poi.db` đã có `house_points` và `address_vertex`, chạy từ thư mục gốc:
+
+```powershell
+python data-pipeline/interpolate_addresses.py path/to/poi.db path/to/tiles.pmtiles
+```
+
+Bản ghi sinh ra nằm trong `pois`, `poi_fts` và `poi_rtree`. Bảng `address_interpolation` giữ nguồn, cách gán điểm và độ tin cậy. Chạy lại chỉ thay dữ liệu của lần nội suy trước. Điểm tự sinh không được dùng lại làm mốc. Điểm ghép khối nhà dùng centroid hoặc điểm nằm trong polygon, trong dải 25 m từ tim đường. Điểm chia đều dịch 7 m sang đúng phía. Ngoại suy chỉ ghép vào khối nhà, tối đa 30 m và ba bước số. Confidence là trọng số quy tắc, chưa được hiệu chuẩn theo sai số thực địa.
+## Đóng gói dữ liệu 1.2.0 từ bản 1.1.0
+
+```powershell
+python data-pipeline/enrich_province_buildings.py <thu-muc-1.1.0> <thu-muc-1.2.0> <overture-collections.parquet> --version 1.2.0 --microsoft-index <dataset-links.csv> --interpolate-addresses --release-url https://github.com/NhatNam15151515/S-Map-V2/releases/download/province-packs-v1.2.0
+```
+
+Giữ bản chỉ mục của hai nguồn cùng kết quả build để đối chiếu SHA-256 khi chạy tiếp. Kiểm tra đủ 34 gói ZIP và các mục tương ứng trong manifest trước khi chuyển URL mặc định sang bản 1.2.0.

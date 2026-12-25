@@ -8,6 +8,7 @@ import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.SpeedSource
 import com.smap.core.location.VoiceAlertPriority
 import com.smap.core.location.VoiceAlertSpeaker
+import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import java.util.UUID
@@ -26,7 +27,8 @@ data class SpeedometerUiState(
 @HiltViewModel
 class NavigationSpeedometerViewModel @Inject constructor(
     private val speedLimitDao: SpeedLimitContributionDao,
-    private val voiceAlertSpeaker: VoiceAlertSpeaker
+    private val voiceAlertSpeaker: VoiceAlertSpeaker,
+    private val authSyncManager: AuthSyncManager? = null
 ) : ViewModel() {
     private val state = MutableStateFlow(SpeedometerUiState())
     val uiState = state.asStateFlow()
@@ -53,6 +55,7 @@ class NavigationSpeedometerViewModel @Inject constructor(
                     )
                 )
             }.onSuccess {
+                authSyncManager?.enqueueBackgroundSync()
                 state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
             }.onFailure {
                 state.update { it.copy(isSaving = false, saveFailed = true) }
