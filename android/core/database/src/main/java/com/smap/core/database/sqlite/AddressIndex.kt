@@ -221,7 +221,18 @@ private fun SqliteQueryExecutor.findPrediction(
         SELECT a.poi_id,$names FROM address_interpolation a $legacy
         WHERE a.group_id=? AND a.number=?
     """.trimIndent()
-    return query(sql, arrayOf(group.toString(), number)) { row ->
-        row.getLong(0).takeIf { matches(row.text(1)) }
-    }.firstOrNull()
+    val candidates = buildList {
+        add(number)
+        if ('/' !in number) {
+            val digits = number.takeWhile(Char::isDigit)
+            if (digits.isNotEmpty() && digits != number) add(digits)
+        }
+    }
+    for (candidate in candidates) {
+        val hit = query(sql, arrayOf(group.toString(), candidate)) { row ->
+            row.getLong(0).takeIf { matches(row.text(1)) }
+        }.firstOrNull()
+        if (hit != null) return hit
+    }
+    return null
 }

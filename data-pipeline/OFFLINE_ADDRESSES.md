@@ -161,10 +161,10 @@ python data-pipeline/interpolate_addresses.py path/to/poi.db path/to/tiles.pmtil
 ```
 
 Bản ghi sinh ra nằm trong `pois`, `poi_fts` và `poi_rtree`. Bảng `address_interpolation` giữ nguồn, cách gán điểm và độ tin cậy. Chạy lại chỉ thay dữ liệu của lần nội suy trước. Điểm tự sinh không được dùng lại làm mốc. Điểm ghép khối nhà dùng centroid hoặc điểm nằm trong polygon, trong dải 25 m từ tim đường. Điểm chia đều dịch 7 m sang đúng phía. Ngoại suy chỉ ghép vào khối nhà, tối đa 30 m và ba bước số. Confidence là trọng số quy tắc, chưa được hiệu chuẩn theo sai số thực địa.
-## Đóng gói dữ liệu 1.2.0 từ bản 1.1.0
+## Đóng gói dữ liệu 1.2.1 từ bản 1.1.0
 
 ```powershell
-python data-pipeline/enrich_province_buildings.py <thu-muc-1.1.0> <thu-muc-1.2.0> <overture-collections.parquet> --version 1.2.0 --microsoft-index <dataset-links.csv> --interpolate-addresses --release-url https://github.com/NhatNam15151515/S-Map-V2/releases/download/province-packs-v1.2.0
+python data-pipeline/enrich_province_buildings.py <thu-muc-1.1.0> <thu-muc-1.2.1> <overture-collections.parquet> --version 1.2.1 --interpolate-addresses --release-url https://github.com/NhatNam15151515/S-Map-V2/releases/download/province-packs-v1.2.1
 ```
 
-Giữ bản chỉ mục của hai nguồn cùng kết quả build để đối chiếu SHA-256 khi chạy tiếp. Kiểm tra đủ 34 gói ZIP và các mục tương ứng trong manifest trước khi chuyển URL mặc định sang bản 1.2.0.
+Giữ bản chỉ mục cùng kết quả build để đối chiếu SHA-256 khi chạy tiếp. Kiểm tra đủ 34 gói ZIP và các mục tương ứng trong manifest trước khi chuyển URL mặc định sang bản 1.2.1.

@@ -14,7 +14,10 @@ from shapely import STRtree, box
 from shapely.geometry import shape
 
 ATTRIBUTION = "Microsoft Global ML Building Footprints (CDLA Permissive 2.0)"
-MIN_OVERLAP = 0.2
+MIN_OVERLAP = 0.05
+# ~2.5m proximity guard in degrees near Vietnam (~10-22 deg lat) to avoid
+# ghost double-footprints when Bing imagery is shifted relative to OSM/Overture.
+NEAR_DUPLICATE_DEG = 0.000025
 
 
 def shard_bounds(key):
@@ -75,15 +78,26 @@ def geometries(index, cache, bounds):
 
 
 def merge(primary, extras):
-    """Keep the Overture geometry when differently shaped footprints overlap."""
+    """Keep the Overture geometry when differently shaped or slightly shifted footprints overlap."""
     additions = []
     for candidate in extras:
-        matches = primary.query(candidate, predicate="intersects")
-        if not any(
-            candidate.intersection(primary.geometries[i]).area >=
-            MIN_OVERLAP * min(candidate.area, primary.geometries[i].area)
-            for i in matches
-        ):
+        if candidate.is_empty or candidate.area <= 0:
+            continue
+        search_area = candidate.buffer(NEAR_DUPLICATE_DEG)
+        matches = primary.query(search_area, predicate="intersects")
+        duplicate = False
+        for i in matches:
+            existing = primary.geometries[i]
+            overlap = candidate.intersection(existing).area
+            if overlap >= MIN_OVERLAP * min(candidate.area, existing.area):
+                duplicate = True
+                break
+            # If centroids are within ~2.5m and areas are comparable, treat as a shifted duplicate.
+            if (candidate.centroid.distance(existing.centroid) <= NEAR_DUPLICATE_DEG
+                    and 0.3 <= (candidate.area / max(existing.area, 1e-12)) <= 3.3):
+                duplicate = True
+                break
+        if not duplicate:
             additions.append(candidate)
     print(f"{len(additions):,} Microsoft footprints with limited Overture overlap", flush=True)
     if not additions:
