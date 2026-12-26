@@ -8,6 +8,9 @@
     <string name="poi_quick_edit">Sửa thông tin</string>
     <string name="poi_quick_add">Thêm địa điểm còn thiếu</string>
     <string name="poi_quick_directions">Chỉ đường</string>
+    <string name="poi_quick_pick_origin">Chọn điểm bắt đầu</string>
+    <string name="poi_quick_pick_stop">Chọn điểm dừng</string>
+    <string name="poi_quick_pick_destination">Chọn điểm kết thúc</string>
     <string name="poi_quick_route">Vẽ lộ trình</string>
     <string name="poi_quick_phone">Điện thoại</string>
     <string name="poi_quick_opening_hours">Giờ mở cửa</string>
@@ -34,7 +37,7 @@
     <string name="poi_form_address">Địa chỉ</string>
     <string name="poi_form_house_number">Số nhà</string>
     <string name="poi_form_alley">Hẻm</string>
-    <string name="poi_form_no_alley">Không</string>
+    <string name="poi_form_no_alley">Không có hẻm</string>
     <string name="poi_form_street">Tên đường</string>
     <string name="poi_form_phone">Số điện thoại</string>
     <string name="poi_form_opening_hours">Giờ mở cửa</string>

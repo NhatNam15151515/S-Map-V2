@@ -3,7 +3,6 @@
 package com.smap.feature.navigation
 
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -61,22 +60,11 @@ fun BoxScope.NavigationHud(
         (state.status == NavigationStatus.NAVIGATING || state.status == NavigationStatus.REROUTING)
     if (guiding) {
         NavigationTurnVoiceEffect(state, actions.speakTurnInstruction)
-        Column(
-            Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            TurnBanner(state, Modifier.fillMaxWidth(), hazeState)
-            if (state.matchedHazards.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                    state.matchedHazards.take(MAX_VISIBLE_HAZARDS).forEach { matched ->
-                        HazardBadge(matched.hazard.type, matched.aheadMeters, hazeState)
-                    }
-                }
-            }
-        }
+        NavigationTurnBannerGroup(
+            state = state,
+            hazeState = hazeState,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         BoxWithConstraints(Modifier.fillMaxSize()) {
             DraggableBottomEtaPill(
                 state = state,
@@ -112,57 +100,6 @@ data class NavigationHudActions(
     val speedAlerts: SpeedAlertPreferences = SpeedAlertPreferences(),
     val onSpeedLimitConflictChoice: ((SpeedLimitConflict, SpeedLimitChoice) -> Unit)? = null
 )
-
-@Composable
-private fun TurnBanner(state: NavigationState, modifier: Modifier, hazeState: HazeState?) {
-    LiquidGlassSurface(
-        modifier = modifier,
-        hazeState = hazeState,
-        shape = SMapTheme.radius.card,
-        tone = LiquidGlassTone.MapOverlay
-    ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
-        ) {
-            ManeuverIcon(state.currentManeuver)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(
-                        R.string.navigation_turn_distance,
-                        formatDistance(state.distanceToNextTurnMeters)
-                    ),
-                    style = SMapTheme.typography.title,
-                    color = SMapTheme.colors.content
-                )
-                Text(
-                    text = state.currentStreetName,
-                    style = SMapTheme.typography.body,
-                    color = SMapTheme.colors.content,
-                    maxLines = 1
-                )
-                state.nextManeuver?.takeIf { state.nextStreetName.isNotBlank() }?.let { nextManeuver ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.navigation_after),
-                            style = SMapTheme.typography.label,
-                            color = SMapTheme.colors.mutedContent
-                        )
-                        ManeuverIcon(nextManeuver, SMapTheme.spacing.md)
-                        Text(
-                            state.nextStreetName,
-                            style = SMapTheme.typography.label,
-                            color = SMapTheme.colors.mutedContent,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun BoxWithConstraintsScope.DraggableBottomEtaPill(
@@ -269,7 +206,7 @@ private fun StopButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun formatDistance(meters: Double): String = if (meters >= METERS_PER_KILOMETER) {
+internal fun formatDistance(meters: Double): String = if (meters >= METERS_PER_KILOMETER) {
     stringResource(R.string.navigation_kilometers, meters / METERS_PER_KILOMETER)
 } else {
     stringResource(R.string.navigation_meters, meters.toInt())
@@ -296,5 +233,3 @@ private fun arrivalTime(seconds: Double): String {
 private const val METERS_PER_KILOMETER = 1_000.0
 private const val SECONDS_PER_MINUTE = 60.0
 private const val MINUTES_PER_HOUR = 60
-
-private const val MAX_VISIBLE_HAZARDS = 2

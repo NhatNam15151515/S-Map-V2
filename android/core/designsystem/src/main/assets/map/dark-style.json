@@ -1,12 +1,12 @@
 {
   "version": 8,
-  "name": "S-Map Offline Minimal",
+  "name": "S-Map Offline Dark",
+  "glyphs": "asset://map/glyphs/{fontstack}/{range}.pbf",
   "metadata": {
     "smap:purpose": "offline-vietnam-vector-map",
     "smap:labels": "local-font-faces"
   },
   "font-faces": {
-    "Montserrat Regular": "__FONT_URL__"
   },
   "sources": {
     "smap-vietnam": {
@@ -964,7 +964,6 @@
           "→"
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": [
           "interpolate",
@@ -997,20 +996,130 @@
       }
     },
     {
-      "id": "smap-road-labels",
+      "id": "smap-road-labels-alley",
       "type": "symbol",
       "metadata": {
-        "comment": "Tên đường chạy dọc theo tuyến đường (văn bản bo theo đường cong)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation_name",
-      "minzoom": 10,
+      "minzoom": 16,
       "filter": [
-        "has",
-        "name"
+        [
+          "any",
+          [
+            "has",
+            "name:vi"
+          ],
+          [
+            "has",
+            "name"
+          ]
+        ],
+        [
+          "any",
+          [
+            "in",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "literal",
+              [
+                "service",
+                "alley",
+                "living_street",
+                "path",
+                "track"
+              ]
+            ]
+          ],
+          [
+            "in",
+            [
+              "slice",
+              [
+                "downcase",
+                [
+                  "coalesce",
+                  [
+                    "get",
+                    "name:vi"
+                  ],
+                  [
+                    "get",
+                    "name"
+                  ],
+                  ""
+                ]
+              ],
+              0,
+              4
+            ],
+            [
+              "literal",
+              [
+                "hẻm ",
+                "hem ",
+                "ngõ ",
+                "ngo "
+              ]
+            ]
+          ],
+          [
+            "==",
+            [
+              "slice",
+              [
+                "downcase",
+                [
+                  "coalesce",
+                  [
+                    "get",
+                    "name:vi"
+                  ],
+                  [
+                    "get",
+                    "name"
+                  ],
+                  ""
+                ]
+              ],
+              0,
+              8
+            ],
+            "đường số"
+          ],
+          [
+            "==",
+            [
+              "slice",
+              [
+                "downcase",
+                [
+                  "coalesce",
+                  [
+                    "get",
+                    "name:vi"
+                  ],
+                  [
+                    "get",
+                    "name"
+                  ],
+                  ""
+                ]
+              ],
+              0,
+              8
+            ],
+            "duong so"
+          ]
+        ]
       ],
       "layout": {
         "symbol-placement": "line",
+        "symbol-spacing": 135,
+        "text-max-angle": 45,
         "text-field": [
           "coalesce",
           [
@@ -1023,7 +1132,6 @@
           ]
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": [
           "interpolate",
@@ -1033,20 +1141,226 @@
           [
             "zoom"
           ],
-          10,
-          9,
-          14,
-          13
+          16,
+          11.0,
+          18,
+          12.0,
+          20,
+          12.8
         ],
-        "text-max-width": 7,
-        "text-padding": 2,
+        "text-max-width": 8,
+        "text-padding": 1.5,
+        "text-keep-upright": true,
         "text-allow-overlap": false
       },
       "paint": {
         "text-color": "__LABEL_SECONDARY__",
         "text-halo-color": "__LABEL_HALO__",
-        "text-halo-width": 1.4,
-        "text-halo-blur": 0.1
+        "text-halo-width": 1.8,
+        "text-halo-blur": 0.2
+      }
+    },
+    {
+      "id": "smap-road-labels-secondary",
+      "type": "symbol",
+      "metadata": {
+        "comment": "Nhãn đường khu vực và đường nhánh (tertiary, residential, unclassified, minor) hiện từ zoom 14+"
+      },
+      "source": "smap-vietnam",
+      "source-layer": "transportation_name",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "any",
+          [
+            "has",
+            "name:vi"
+          ],
+          [
+            "has",
+            "name"
+          ]
+        ],
+        [
+          "in",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "literal",
+            [
+              "tertiary",
+              "minor",
+              "residential",
+              "unclassified"
+            ]
+          ]
+        ],
+        [
+          "!",
+          [
+            "in",
+            [
+              "slice",
+              [
+                "downcase",
+                [
+                  "coalesce",
+                  [
+                    "get",
+                    "name:vi"
+                  ],
+                  [
+                    "get",
+                    "name"
+                  ],
+                  ""
+                ]
+              ],
+              0,
+              4
+            ],
+            [
+              "literal",
+              [
+                "hẻm ",
+                "hem ",
+                "ngõ ",
+                "ngo "
+              ]
+            ]
+          ]
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 210,
+        "text-max-angle": 38,
+        "text-field": [
+          "coalesce",
+          [
+            "get",
+            "name:vi"
+          ],
+          [
+            "get",
+            "name"
+          ]
+        ],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          11.0,
+          16,
+          12.2,
+          18,
+          13.2
+        ],
+        "text-max-width": 9,
+        "text-padding": 2,
+        "text-keep-upright": true,
+        "text-allow-overlap": false
+      },
+      "paint": {
+        "text-color": "__LABEL_SECONDARY__",
+        "text-halo-color": "__LABEL_HALO__",
+        "text-halo-width": 1.8,
+        "text-halo-blur": 0.2
+      }
+    },
+    {
+      "id": "smap-road-labels-major",
+      "type": "symbol",
+      "metadata": {
+        "comment": "Nhãn đường lớn và trục chính (motorway, trunk, primary, secondary) hiện từ zoom 12+"
+      },
+      "source": "smap-vietnam",
+      "source-layer": "transportation_name",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "any",
+          [
+            "has",
+            "name:vi"
+          ],
+          [
+            "has",
+            "name"
+          ]
+        ],
+        [
+          "in",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "literal",
+            [
+              "motorway",
+              "trunk",
+              "primary",
+              "secondary"
+            ]
+          ]
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 240,
+        "text-max-angle": 35,
+        "text-field": [
+          "coalesce",
+          [
+            "get",
+            "name:vi"
+          ],
+          [
+            "get",
+            "name"
+          ]
+        ],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          11.0,
+          15,
+          13.0,
+          18,
+          14.0
+        ],
+        "text-max-width": 10,
+        "text-padding": 3,
+        "text-keep-upright": true,
+        "text-allow-overlap": false
+      },
+      "paint": {
+        "text-color": "__LABEL_PRIMARY__",
+        "text-halo-color": "__LABEL_HALO__",
+        "text-halo-width": 2.0,
+        "text-halo-blur": 0.2
       }
     },
     {
@@ -1106,7 +1420,6 @@
           ]
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": [
           "step",
@@ -1161,7 +1474,6 @@
           ]
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": [
           "interpolate",
@@ -1296,7 +1608,6 @@
           ]
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": [
           "interpolate",
@@ -1326,13 +1637,27 @@
       "paint": {
         "icon-opacity": [
           "case",
-          ["boolean", ["feature-state", "selected"], false],
+          [
+            "boolean",
+            [
+              "feature-state",
+              "selected"
+            ],
+            false
+          ],
           0,
           1
         ],
         "text-opacity": [
           "case",
-          ["boolean", ["feature-state", "selected"], false],
+          [
+            "boolean",
+            [
+              "feature-state",
+              "selected"
+            ],
+            false
+          ],
           0,
           1
         ],
@@ -1369,7 +1694,6 @@
           "housenumber"
         ],
         "text-font": [
-          "Montserrat Regular"
         ],
         "text-size": 8,
         "text-padding": 1,
@@ -1390,6 +1714,9 @@
           "get",
           "name"
         ],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": [
           "get",
           "textSize"
@@ -1407,7 +1734,7 @@
           "get",
           "textColor"
         ],
-        "text-halo-color": "#FFFFFF",
+        "text-halo-color": "__LABEL_HALO__",
         "text-halo-width": 2.0
       }
     }

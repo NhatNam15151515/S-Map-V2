@@ -6,6 +6,7 @@
     <string name="map_toggle_style">Đổi giao diện bản đồ</string>
     <string name="map_compass">Đổi hướng bản đồ</string>
     <string name="map_add_place">Thêm địa điểm</string>
+    <string name="map_add_stop_search">Tìm thêm điểm dừng</string>
     <string name="map_point_index">%1$d</string>
     <string name="map_destination">Điểm đến</string>
     <string name="map_selected_point">Điểm đã chọn</string>

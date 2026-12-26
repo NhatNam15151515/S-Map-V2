@@ -1,5 +1,15 @@
 <resources>
     <string name="navigation_continue">Tiếp tục theo tuyến</string>
+    <string name="navigation_continue_ahead">Đi tiếp</string>
+    <string name="navigation_straight_distance">Đi thẳng %1$s</string>
+    <string name="navigation_on_street">trên %1$s</string>
+    <string name="navigation_toward_street">về hướng %1$s</string>
+    <string name="navigation_action_onto_street">%1$s vào %2$s</string>
+    <string name="navigation_uturn_at_street">Quay đầu tại %1$s</string>
+    <string name="navigation_uturn_short">Quay đầu</string>
+    <string name="navigation_arrive_distance">Còn %1$s</string>
+    <string name="navigation_arrive_at_place">Đến %1$s</string>
+    <string name="navigation_arrive_destination">Đến điểm đến</string>
     <string name="navigation_turn_distance">Sau %1$s</string>
     <string name="navigation_after">Sau đó</string>
     <string name="navigation_maneuver_straight">Đi thẳng</string>

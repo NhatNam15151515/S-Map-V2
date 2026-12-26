@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +107,7 @@ data class MapUiState(
     val sketch: List<GeoPoint> = emptyList(),
     val replay: Boolean = false,
     val destinationPin: GeoPoint? = null,
+    val stopPins: List<GeoPoint> = emptyList(),
     val savedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
     val searchResultsActive: Boolean = false
@@ -125,6 +129,8 @@ fun MapLibreScreen(
     onSearchResultsFitted: () -> Unit = {},
     onCameraSaved: (SavedCameraState) -> Unit = {},
     onDarkMapChanged: (Boolean) -> Unit = {},
+    onActiveNavSearch: () -> Unit = {},
+    onMapInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     simulatedLocation: Boolean = false,
@@ -179,6 +185,7 @@ fun MapLibreScreen(
     val append by rememberUpdatedState(onSketchPoint)
     val addPlace by rememberUpdatedState(onAddPlace)
     val latestOnCameraSaved by rememberUpdatedState(onCameraSaved)
+    val latestOnMapInteraction by rememberUpdatedState(onMapInteraction)
     val latestOnSearchResultsFitted by rememberUpdatedState(onSearchResultsFitted)
     val latestIsFollowing by rememberUpdatedState(isFollowingUser)
     val latestCameraRestored by rememberUpdatedState(cameraRestored)
@@ -187,8 +194,8 @@ fun MapLibreScreen(
         if (!positioned || cameraRestored) return@LaunchedEffect
         val saved = uiState.savedCamera
         val currentMap = map ?: return@LaunchedEffect
-        val isFreeBrowse = !uiState.isNavigating && !uiState.routePreviewActive && !uiState.fitSearchResults
-        if (saved != null && isFreeBrowse) {
+        val canRestoreSaved = !uiState.isNavigating && !uiState.fitSearchResults
+        if (saved != null && canRestoreSaved) {
             currentMap.moveCamera(
                 CameraUpdateFactory.newCameraPosition(
                     CameraPosition.Builder()
@@ -275,6 +282,7 @@ fun MapLibreScreen(
                     )
                 }
                 readyMap.addOnMapClickListener { point ->
+                    latestOnMapInteraction()
                     val tapped = GeoPoint(point.latitude, point.longitude)
                     when {
                         drawing && !drawingInputPaused -> {
@@ -359,10 +367,13 @@ fun MapLibreScreen(
         map?.style?.let { RouteLineLayers.update(it, renderedRouteLines) }
     }
 
+    var lastFittedRouteRequest by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(positioned, uiState.routePreviewActive, uiState.routeFitRequest, routeGeometry) {
         if (!positioned || !uiState.routePreviewActive || uiState.routeFitRequest == 0) return@LaunchedEffect
+        if (uiState.routeFitRequest <= lastFittedRouteRequest) return@LaunchedEffect
         val points = routeGeometry.flatten().map { LatLng(it.lat, it.lon) }.distinct()
         if (points.size >= MIN_ROUTE_LINE_POINTS) {
+            lastFittedRouteRequest = uiState.routeFitRequest
             val bounds = LatLngBounds.Builder().includes(points).build()
             val edgePadding = with(density) { spacing.lg.roundToPx() }
             val bottomPadding = with(density) { routeLineTokens.previewBottomInset.roundToPx() }
@@ -504,6 +515,7 @@ fun MapLibreScreen(
                         if (!hasMoved && distance >= panThresholdPx) {
                             hasMoved = true
                             isFollowingUser = false
+                            latestOnMapInteraction()
                             if (uiState.isNavigating) {
                                 manualPanSequence += 1
                             }
@@ -544,6 +556,9 @@ fun MapLibreScreen(
         } else if (styleReady && uiState.viewportPois.isNotEmpty()) {
             ViewportPoiPins(map, uiState.viewportPois, onPoiSelected) { cameraFrame }
         } else if (styleReady && showDestinationPin) {
+            if (uiState.stopPins.isNotEmpty()) {
+                StopPins(map, uiState.stopPins) { cameraFrame }
+            }
             val destination = uiState.destinationPin ?: uiState.sketch.lastOrNull()
             if (destination != null) {
                 DestinationPin(map, destination) { cameraFrame }
@@ -641,6 +656,14 @@ fun MapLibreScreen(
                 hazeState = hazeState,
                 enabled = (styleReady || uiState.location != null) && !drawing
             )
+            if (uiState.isNavigating) {
+                LiquidGlassIconButton(
+                    onClick = onActiveNavSearch,
+                    contentDescription = stringResource(R.string.map_add_stop_search),
+                    icon = Icons.Default.Search,
+                    hazeState = hazeState
+                )
+            }
         }
     }
 }
@@ -665,6 +688,38 @@ private fun ViewportPoiPins(
                 IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
             }.size(size).clickable { onPoiSelected(poi) }
         )
+    }
+}
+
+@Composable
+private fun StopPins(
+    map: MapLibreMap?,
+    stops: List<GeoPoint>,
+    frame: () -> Int
+) {
+    val currentMap = map ?: return
+    val size = SMapTheme.spacing.lg
+    val colors = SMapTheme.colors
+    stops.forEachIndexed { index, point ->
+        Box(
+            modifier = Modifier
+                .offset {
+                    frame()
+                    val pixel = currentMap.projection.toScreenLocation(LatLng(point.lat, point.lon))
+                    val half = size.roundToPx() / 2
+                    IntOffset(pixel.x.toInt() - half, pixel.y.toInt() - half)
+                }
+                .size(size)
+                .background(colors.surface, CircleShape)
+                .border(SMapTheme.glass.borderWidth * 2, colors.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.map_point_index, index + 1),
+                color = colors.primary,
+                style = SMapTheme.typography.label
+            )
+        }
     }
 }
 
@@ -738,7 +793,8 @@ internal object OfflineMapStyle {
     fun build(template: String, pmtilesUri: String, colors: SMapColors, isDark: Boolean): String {
         val root = JSONObject(template)
         root.put("name", if (isDark) DARK_STYLE_NAME else LIGHT_STYLE_NAME)
-        root.remove("glyphs")
+        val hasLocalGlyphs = root.optString("glyphs").startsWith(ASSET_SCHEME_PREFIX)
+        if (!hasLocalGlyphs) root.remove("glyphs")
         root.remove("font-faces")
 
         val source = root.getJSONObject("sources").getJSONObject(OFFLINE_SOURCE_ID)
@@ -749,10 +805,7 @@ internal object OfflineMapStyle {
             source.put("url", PMTILES_PROTOCOL_PREFIX + pmtilesUri)
         }
 
-        val layers = root.getJSONArray("layers")
-        for (index in layers.length() - 1 downTo 0) {
-            if (layers.getJSONObject(index).optString("type") == SYMBOL_LAYER_TYPE) layers.remove(index)
-        }
+        filterOfflineLayers(root, hasLocalGlyphs)
 
         val buildings = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
         val replacements = mapOf(
@@ -796,6 +849,18 @@ internal object OfflineMapStyle {
         return json
     }
 
+    private fun filterOfflineLayers(root: JSONObject, hasLocalGlyphs: Boolean) {
+        val layers = root.getJSONArray("layers")
+        for (index in layers.length() - 1 downTo 0) {
+            val layer = layers.getJSONObject(index)
+            val isSymbol = layer.optString("type") == SYMBOL_LAYER_TYPE
+            val isMissingSpriteLayer = layer.optString("id") == POI_SPRITE_LAYER_ID
+            if ((!hasLocalGlyphs && isSymbol) || isMissingSpriteLayer) {
+                layers.remove(index)
+            }
+        }
+    }
+
     private fun Color.toStyleHex(): String = String.format(
         Locale.ROOT,
         HEX_COLOR_FORMAT,
@@ -805,10 +870,12 @@ internal object OfflineMapStyle {
     private const val DARK_STYLE_ASSET = "map/dark-style.json"
     private const val LIGHT_STYLE_ASSET = "map/light-style.json"
     private const val OFFLINE_SOURCE_ID = "smap-vietnam"
+    private const val ASSET_SCHEME_PREFIX = "asset://"
     private const val PMTILES_PROTOCOL_PREFIX = "pmtiles://"
     private const val HTTP_SCHEME_PREFIX = "http://"
     private const val HTTPS_SCHEME_PREFIX = "https://"
     private const val SYMBOL_LAYER_TYPE = "symbol"
+    private const val POI_SPRITE_LAYER_ID = "smap-poi-markers"
     private const val DARK_STYLE_NAME = "S-Map Offline Dark"
     private const val LIGHT_STYLE_NAME = "S-Map Offline Light"
     private const val QUOTED_ROAD_CASING_OPACITY = "\"__ROAD_CASING_OPACITY__\""

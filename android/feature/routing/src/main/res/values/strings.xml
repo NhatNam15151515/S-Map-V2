@@ -32,6 +32,7 @@
     <string name="route_target">Map center</string>
     <string name="route_preview_title">Choose a route</string>
     <string name="route_preview_endpoints">%1$s → %2$s</string>
+    <string name="route_preview_endpoints_with_stops">%1$s → +%2$d stops → %3$s</string>
     <string name="route_origin_current_location">My location</string>
     <string name="route_preview_destination">Destination</string>
     <string name="route_profile_motorcycle">Motorcycle</string>
@@ -39,6 +40,11 @@
     <string name="route_preview_summary">%1$.1f km · %2$d min</string>
     <string name="route_preview_start">Start navigation</string>
     <string name="route_preview_draw">Draw route</string>
+    <string name="route_preview_add_stop">Add stop</string>
+    <string name="route_banner_expand">Expand stops</string>
+    <string name="route_banner_collapse">Collapse stops</string>
+    <string name="route_banner_remove_stop">Remove stop</string>
+    <string name="route_banner_swap">Reverse route</string>
     <string name="route_preview_location_required">Current location is not available yet.</string>
     <string name="route_preview_graph_missing">No offline routing pack is installed for this area.</string>
     <string name="route_preview_invalid">Choose a valid origin and destination.</string>

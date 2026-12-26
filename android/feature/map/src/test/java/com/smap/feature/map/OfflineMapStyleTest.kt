@@ -90,8 +90,37 @@ class OfflineMapStyleTest {
         assertFalse(source.has("bounds"))
     }
 
+    @Test
+    fun bundledOfflineStylesExposeTieredRoadLabelsAndOfflineGlyphs() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (isDark in listOf(false, true)) {
+            val colors = if (isDark) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
+            val root = JSONObject(OfflineMapStyle.load(context, "file:/tiles.pmtiles", colors, isDark))
+            assertEquals("asset://map/glyphs/{fontstack}/{range}.pbf", root.getString("glyphs"))
+            val layers = root.getJSONArray("layers")
+            val byId = (0 until layers.length()).map(layers::getJSONObject).associateBy { it.getString("id") }
+
+            val major = requireNotNull(byId["smap-road-labels-major"])
+            val secondary = requireNotNull(byId["smap-road-labels-secondary"])
+            val alley = requireNotNull(byId["smap-road-labels-alley"])
+
+            assertEquals(MAJOR_LABEL_MIN_ZOOM, major.getInt("minzoom"))
+            assertEquals(SECONDARY_LABEL_MIN_ZOOM, secondary.getInt("minzoom"))
+            assertEquals(ALLEY_LABEL_MIN_ZOOM, alley.getInt("minzoom"))
+            assertEquals("line", alley.getJSONObject("layout").getString("symbol-placement"))
+            assertTrue(alley.getJSONObject("layout").getInt("symbol-spacing") in ALLEY_SPACING_MIN..ALLEY_SPACING_MAX)
+            assertTrue(alley.getJSONObject("paint").getDouble("text-halo-width") > 0.0)
+            assertFalse(byId.containsKey("smap-poi-markers"))
+        }
+    }
+
     private companion object {
         const val BUILDING_MIN_ZOOM = 13
+        const val MAJOR_LABEL_MIN_ZOOM = 12
+        const val SECONDARY_LABEL_MIN_ZOOM = 14
+        const val ALLEY_LABEL_MIN_ZOOM = 16
+        const val ALLEY_SPACING_MIN = 120
+        const val ALLEY_SPACING_MAX = 150
         const val STYLE_TEMPLATE_FIXTURE = """
             {
               "version": 8,

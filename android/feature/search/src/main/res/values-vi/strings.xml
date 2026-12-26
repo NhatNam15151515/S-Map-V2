@@ -26,4 +26,10 @@
     <string name="search_interpolated">Vị trí ước lượng dọc theo đường</string>
     <string name="search_nearby_address">Số nhà khác trên cùng đường</string>
     <string name="search_street_only">Chỉ xác định được tuyến đường</string>
+    <string name="search_route_origin_hint">Chọn vị trí bắt đầu</string>
+    <string name="search_route_stop_hint">Chọn điểm dừng</string>
+    <string name="search_route_destination_hint">Chọn điểm đến</string>
+    <string name="search_route_swap">Đảo chiều điểm đi và điểm đến</string>
+    <string name="search_use_current_location">Vị trí của bạn</string>
+    <string name="search_pick_on_map">Chọn trên bản đồ</string>
 </resources>

@@ -51,10 +51,13 @@ fun MapRoute(
     fitSearchResults: Boolean = false,
     initialCenter: GeoPoint? = null,
     destinationPin: GeoPoint? = null,
+    stopPins: List<GeoPoint> = emptyList(),
     initialCachedCamera: SavedCameraState? = null,
     initialDarkMap: Boolean? = null,
     onCameraPersisted: (SavedCameraState) -> Unit = {},
     onDarkMapPersisted: (Boolean) -> Unit = {},
+    onActiveNavSearch: () -> Unit = {},
+    onMapInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
     hazeState: HazeState? = null
@@ -75,6 +78,7 @@ fun MapRoute(
             focus = focus,
             initialCenter = initialCenter,
             destinationPin = destinationPin,
+            stopPins = stopPins,
             savedCamera = locationState.savedCamera ?: initialCachedCamera,
             initialDarkMap = locationState.isDarkMapOverride ?: initialDarkMap,
             searchResultsActive = searchResultsActive,
@@ -106,6 +110,8 @@ fun MapRoute(
             viewModel.saveDarkMap(isDark)
             onDarkMapPersisted(isDark)
         },
+        onActiveNavSearch = onActiveNavSearch,
+        onMapInteraction = onMapInteraction,
         modifier = modifier,
         hazeState = hazeState,
         simulatedLocation = simulated,

@@ -26,7 +26,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import com.smap.feature.activity.ActivityScreen
 import com.smap.feature.contribution.PoiContributionDraft
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.contribution.resolvePointLabel
 import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapUiState
@@ -63,18 +66,24 @@ import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
 import com.smap.feature.routing.MapCenterPickerAction
 import com.smap.feature.routing.MapCenterPickerTarget
+import com.smap.feature.routing.MultiStopRouteRequest
 import com.smap.feature.routing.RouteDrawingViewModel
+import com.smap.feature.routing.RoutePlace
 import com.smap.feature.routing.RoutePreviewViewModel
+import com.smap.feature.routing.RouteStopsBannerActions
+import com.smap.feature.routing.RouteStopsTopBanner
 import com.smap.feature.routing.append
 import com.smap.feature.search.MapResultsSheet
 import com.smap.feature.search.SearchCategoryChips
 import com.smap.feature.search.SearchCategoryId
 import com.smap.feature.search.SearchLauncherBar
+import com.smap.feature.search.SearchTargetMode
 import com.smap.feature.search.SearchThisAreaButton
 import com.smap.feature.search.SearchViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import dev.chrisbanes.haze.HazeState
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -180,13 +189,16 @@ internal fun MapTabScreen(
     val drawing by routes.ui.collectAsState()
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
+    val scope = rememberCoroutineScope()
     var center by remember { mutableStateOf<GeoPoint?>(null) }
     var centerRequest by remember { mutableIntStateOf(0) }
     var isPickingPoiLocation by remember { mutableStateOf(false) }
     var pendingCreateAtCenter by remember { mutableStateOf(false) }
     var resultsSheetCollapseRequest by remember { mutableIntStateOf(0) }
+    var routeBannerExpanded by rememberSaveable(routePreview.visible) { mutableStateOf(true) }
     val searchUiState by home.search.uiState.collectAsState()
     var selectedCategory by remember { mutableStateOf(SearchCategoryId.ALL) }
+    val isPickingCenterPoint = isPickingPoiLocation || home.isPickingRoutePointOnMap
     LaunchedEffect(placeState.saved) {
         if (placeState.saved != null) home.search.searchThisArea(selectedCategory)
     }
@@ -197,9 +209,15 @@ internal fun MapTabScreen(
         }
     }
     val dismissMapResults: () -> Unit = {
+        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal &&
+            !home.searchTargetMode.fromActiveNavigation
         selectedCategory = SearchCategoryId.ALL
         resultsSheetCollapseRequest = 0
+        home.onResetSearchTargetMode()
         home.onDismissMapResults()
+        if (wasPickingRouteSlot && routePreviewModel.uiState.value.hasActivePlan && !drawing.navigating) {
+            routePreviewModel.reopenPreview()
+        }
     }
     val pmtilesUri = home.tiles?.uri
     val canSearch = !drawing.active && !drawing.navigating && !routePreview.visible
@@ -208,10 +226,25 @@ internal fun MapTabScreen(
     LaunchedEffect(canSearch, poiOverlayOpen) {
         if (canSearch && !poiOverlayOpen) restoreSearchResults()
     }
-    val showResults = searchUiState.showingMapResults && canSearch
+    val showResults = searchUiState.showingMapResults && (canSearch || home.searchTargetMode.fromActiveNavigation)
     val activePoint = simulatedPosition ?: location.location ?: center
     val activeProvince = home.tiles?.provinceFor(activePoint, home.preferredProvince)
     val selectPoi: (PoiItem) -> Unit = { home.selectResult(places, it) }
+    val applyRouteSlotPlace: (RoutePlace) -> Unit = { chosenPlace ->
+        val mode = home.searchTargetMode
+        val province = home.tiles?.provinceFor(chosenPlace.point, activeProvince)
+        applySearchTargetPlace(
+            mode = mode,
+            chosenPlace = chosenPlace,
+            context = RouteSlotApplyContext(
+                currentOrigin = simulatedPosition ?: location.location ?: drawing.position,
+                province = province,
+                routePreviewModel = routePreviewModel,
+                routes = routes
+            )
+        )
+        home.onResetSearchTargetMode()
+    }
     SideEffect {
         routes.provinceCode = activeProvince
         home.search.updateUserLocation(activePoint)
@@ -234,7 +267,7 @@ internal fun MapTabScreen(
                 }
             },
             onMapTap = { point, hint ->
-                if (!isPickingPoiLocation) {
+                if (!isPickingCenterPoint) {
                     home.onProvinceFocusConsumed()
                     places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
                 }
@@ -251,13 +284,30 @@ internal fun MapTabScreen(
             } else {
                 (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
             },
-            focus = placeState.selected?.point ?: drawing.focus ?: home.provinceFocusPoint,
+            focus = if (isPickingPoiLocation && !pendingCreateAtCenter) {
+                placeState.draft?.point
+            } else {
+                placeState.selected?.point ?: drawing.focus ?: home.provinceFocusPoint
+            },
             initialCenter = home.tiles?.initialFocus(location.location, home.preferredProvince),
             destinationPin = if (routePreview.visible) routePreview.destination else drawing.markers.lastOrNull(),
+            stopPins = if (routePreview.visible || drawing.navigating) {
+                routePreview.stops.map(RoutePlace::point)
+            } else {
+                emptyList()
+            },
             initialCachedCamera = home.initialCachedCamera,
             initialDarkMap = home.initialDarkMap,
             onCameraPersisted = home.onCameraPersisted,
             onDarkMapPersisted = home.onDarkMapPersisted,
+            onActiveNavSearch = {
+                home.openRouteSlotSearch(SearchTargetMode.PickStop(fromActiveNavigation = true))
+            },
+            onMapInteraction = {
+                if (routePreview.visible && routeBannerExpanded) {
+                    routeBannerExpanded = false
+                }
+            },
             sketch = drawing.markers,
             navigationPosition = simulatedPosition ?: drawing.position,
             simulated = simulatedPosition != null,
@@ -267,22 +317,32 @@ internal fun MapTabScreen(
             routePreviewActive = routePreview.visible,
             routeFitRequest = routePreview.requestId,
             drawing = drawing.active,
-            drawingInputPaused = isPickingPoiLocation,
+            drawingInputPaused = isPickingCenterPoint,
             navigating = drawing.navigating,
             onCenter = { center = it },
             centerRequest = centerRequest,
             onCenterPicked = { point ->
-                if (isPickingPoiLocation) {
-                    val province = home.tiles?.provinceFor(point, activeProvince)
-                    if (pendingCreateAtCenter) {
-                        places.create(point, province)
-                        pendingCreateAtCenter = false
-                    } else {
-                        places.updateDraftPoint(point, province)
+                when {
+                    isPickingPoiLocation -> {
+                        val province = home.tiles?.provinceFor(point, activeProvince)
+                        if (pendingCreateAtCenter) {
+                            places.create(point, province)
+                            pendingCreateAtCenter = false
+                        } else {
+                            places.updateDraftPoint(point, province)
+                        }
+                        isPickingPoiLocation = false
                     }
-                    isPickingPoiLocation = false
-                } else {
-                    routes.append(point)
+                    home.isPickingRoutePointOnMap -> {
+                        val province = home.tiles?.provinceFor(point, activeProvince)
+                        home.onCancelRouteMapPick()
+                        scope.launch {
+                            val resolved = places.resolvePointLabel(point, province)
+                            val label = resolved?.takeIf(String::isNotBlank) ?: formatCoordLabel(point)
+                            applyRouteSlotPlace(RoutePlace(point = point, name = label))
+                        }
+                    }
+                    else -> routes.append(point)
                 }
             },
             onSketchPoint = routes::append,
@@ -294,16 +354,18 @@ internal fun MapTabScreen(
             routePreviewModel,
             routes,
             poiInteraction,
+            home.searchTargetMode,
+            applyRouteSlotPlace,
             home.backdrop,
             dismissMapResults,
-            isPickingPoiLocation,
+            isPickingCenterPoint,
             onChangeLocation = { draft ->
                 places.updateDraft(draft)
                 pendingCreateAtCenter = false
                 isPickingPoiLocation = true
             }
         )
-        if (!isPickingPoiLocation) {
+        if (!isPickingCenterPoint) {
             DrawingTarget(
                 center = center,
                 model = routes,
@@ -320,6 +382,14 @@ internal fun MapTabScreen(
                 cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel) {
                     pendingCreateAtCenter = false
                     isPickingPoiLocation = false
+                    if (home.isPickingRoutePointOnMap) {
+                        home.onCancelRouteMapPick()
+                        val reopen = !home.searchTargetMode.fromActiveNavigation &&
+                            routePreviewModel.uiState.value.hasActivePlan &&
+                            !drawing.navigating
+                        home.onResetSearchTargetMode()
+                        if (reopen) routePreviewModel.reopenPreview()
+                    }
                 },
                 hazeState = home.backdrop
             )
@@ -327,6 +397,7 @@ internal fun MapTabScreen(
         MapBottomControls(
             home,
             routes,
+            routePreviewModel,
             showResults,
             selectPoi,
             dismissMapResults,
@@ -334,7 +405,33 @@ internal fun MapTabScreen(
             activeProvince,
             resultsSheetCollapseRequest
         )
-        RoutePreviewOverlay(routePreview, routePreviewModel, routes, places, home.backdrop)
+        RoutePreviewOverlay(
+            state = routePreview,
+            previewModel = routePreviewModel,
+            routes = routes,
+            places = places,
+            onAddStop = { home.openRouteSlotSearch(SearchTargetMode.PickStop()) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = home.bottomPadding),
+            hazeState = home.backdrop
+        )
+        if (routePreview.visible) {
+            RouteStopsTopBanner(
+                state = routePreview,
+                expanded = routeBannerExpanded,
+                actions = RouteStopsBannerActions(
+                    onToggleExpanded = { routeBannerExpanded = !routeBannerExpanded },
+                    onEditOrigin = { home.openRouteSlotSearch(SearchTargetMode.PickOrigin()) },
+                    onEditStop = { index -> home.openRouteSlotSearch(SearchTargetMode.PickStop(index)) },
+                    onRemoveStop = routePreviewModel::removeStop,
+                    onEditDestination = { home.openRouteSlotSearch(SearchTargetMode.PickDestination()) },
+                    onReverse = routePreviewModel::reverseRoute
+                ),
+                modifier = Modifier.align(Alignment.TopCenter),
+                hazeState = home.backdrop
+            )
+        }
         if (canSearch) {
             MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
         }
@@ -346,6 +443,7 @@ internal fun MapTabScreen(
 private fun MapBottomControls(
     home: HomeMapUi,
     routes: RouteDrawingViewModel,
+    routePreviewModel: RoutePreviewViewModel,
     showResults: Boolean,
     selectPoi: (PoiItem) -> Unit,
     onDismissMapResults: () -> Unit,
@@ -387,12 +485,16 @@ private fun MapBottomControls(
             null
         }
         NavigationOverlay(
-            routes,
-            hiltViewModel(),
-            drawing.navigation,
-            freeDrive,
-            home.speedAlerts,
-            home.backdrop
+            routes = routes,
+            mapModel = hiltViewModel(),
+            state = drawing.navigation,
+            freeDrive = freeDrive,
+            speedAlerts = home.speedAlerts,
+            onStopNavigation = {
+                routes.exit()
+                routePreviewModel.reopenPreview()
+            },
+            hazeState = home.backdrop
         )
         drawing.navigation.waypointSkipProposal?.let { proposal ->
             WaypointSkipBanner(
@@ -415,19 +517,48 @@ private fun PoiContributionOverlay(
     routePreviewModel: RoutePreviewViewModel,
     routes: RouteDrawingViewModel,
     interaction: MapPoiInteraction,
+    searchTargetMode: SearchTargetMode,
+    onApplyRouteSlot: (RoutePlace) -> Unit,
     hazeState: HazeState?,
     onDismissMapResults: () -> Unit,
     isPickingLocation: Boolean,
     onChangeLocation: (PoiContributionDraft) -> Unit
 ) {
+    val directionsLabelRes = when (searchTargetMode) {
+        is SearchTargetMode.Normal -> com.smap.feature.contribution.R.string.poi_quick_directions
+        is SearchTargetMode.PickOrigin -> com.smap.feature.contribution.R.string.poi_quick_pick_origin
+        is SearchTargetMode.PickStop -> com.smap.feature.contribution.R.string.poi_quick_pick_stop
+        is SearchTargetMode.PickDestination -> com.smap.feature.contribution.R.string.poi_quick_pick_destination
+    }
     PoiContributionRoute(
         viewModel = places,
         location = location,
+        directionsLabelRes = directionsLabelRes,
         isPickingLocation = isPickingLocation,
         onChangeLocation = onChangeLocation,
         hazeState = hazeState,
         onDirections = { poi ->
-            if (interaction.offlineMapAvailable) {
+            if (searchTargetMode != SearchTargetMode.Normal) {
+                val label = poi.name.ifBlank { poi.address }
+                places.select(null)
+                onDismissMapResults()
+                onApplyRouteSlot(RoutePlace(point = poi.point, name = label))
+            } else if (!interaction.offlineMapAvailable) {
+                interaction.requestMap()
+            } else if (interaction.origin == null) {
+                routePreviewModel.requestMultiStopRoute(
+                    MultiStopRouteRequest(
+                        origin = null,
+                        stops = emptyList(),
+                        destination = RoutePlace(point = poi.point, name = poi.name.ifBlank { poi.address }),
+                        preferredProvinceCode = interaction.resolveProvince(poi.point),
+                        showPreview = false
+                    )
+                )
+                places.select(null)
+                onDismissMapResults()
+                interaction.openRouteSlotSearch(SearchTargetMode.PickOrigin())
+            } else {
                 routePreviewModel.requestRoute(
                     origin = interaction.origin,
                     destination = poi.point,
@@ -436,8 +567,6 @@ private fun PoiContributionOverlay(
                 )
                 places.select(null)
                 onDismissMapResults()
-            } else {
-                interaction.requestMap()
             }
         },
         onDrawRoute = { poi ->
@@ -457,7 +586,8 @@ internal data class MapPoiInteraction(
     val preferredProvinceCode: String?,
     val offlineMapAvailable: Boolean,
     val requestMap: () -> Unit,
-    val resolveProvince: (GeoPoint) -> String? = { preferredProvinceCode }
+    val resolveProvince: (GeoPoint) -> String? = { preferredProvinceCode },
+    val openRouteSlotSearch: (SearchTargetMode) -> Unit = {}
 )
 
 internal data class HomeMapUi(
@@ -466,6 +596,11 @@ internal data class HomeMapUi(
     val bottomPadding: Dp,
     val openSearch: () -> Unit,
     val openWaypointSearch: () -> Unit,
+    val openRouteSlotSearch: (SearchTargetMode) -> Unit = {},
+    val searchTargetMode: SearchTargetMode = SearchTargetMode.Normal,
+    val onResetSearchTargetMode: () -> Unit = {},
+    val isPickingRoutePointOnMap: Boolean = false,
+    val onCancelRouteMapPick: () -> Unit = {},
     val search: SearchViewModel,
     val requestMap: () -> Unit,
     val speedAlerts: SpeedAlertPreferences,
@@ -486,7 +621,8 @@ internal data class HomeMapUi(
         preferredProvinceCode = activeProvince,
         offlineMapAvailable = tiles != null,
         requestMap = requestMap,
-        resolveProvince = { point -> tiles?.provinceFor(point, activeProvince) }
+        resolveProvince = { point -> tiles?.provinceFor(point, activeProvince) },
+        openRouteSlotSearch = openRouteSlotSearch
     )
 
     fun selectResult(places: PoiContributionViewModel, poi: PoiItem) {

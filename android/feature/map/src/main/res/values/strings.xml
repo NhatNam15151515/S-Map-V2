@@ -6,6 +6,7 @@
     <string name="map_toggle_style">Toggle map appearance</string>
     <string name="map_compass">Change map orientation</string>
     <string name="map_add_place">Add a place</string>
+    <string name="map_add_stop_search">Search to add a stop</string>
     <string name="map_point_index">%1$d</string>
     <string name="map_destination">Destination</string>
     <string name="map_selected_point">Selected point</string>

@@ -24,6 +24,7 @@ fun PoiContributionRoute(
     location: GeoPoint?,
     onDirections: (PoiItem) -> Unit,
     onDrawRoute: (PoiItem) -> Unit,
+    directionsLabelRes: Int = R.string.poi_quick_directions,
     isPickingLocation: Boolean = false,
     onChangeLocation: (PoiContributionDraft) -> Unit = {},
     hazeState: HazeState? = null
@@ -68,7 +69,8 @@ fun PoiContributionRoute(
                 isDroppedPin = state.isDroppedPin,
                 distanceAndEta = distance?.let { stringResource(R.string.poi_distance, it) },
                 note = poi.note,
-                error = state.error
+                error = state.error,
+                directionsLabelRes = directionsLabelRes
             ),
             hazeState = hazeState,
             actions = PoiQuickCardActions(

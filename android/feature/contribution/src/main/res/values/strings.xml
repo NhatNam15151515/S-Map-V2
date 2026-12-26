@@ -8,6 +8,9 @@
     <string name="poi_quick_edit">Edit place</string>
     <string name="poi_quick_add">Add missing place</string>
     <string name="poi_quick_directions">Directions</string>
+    <string name="poi_quick_pick_origin">Choose as start</string>
+    <string name="poi_quick_pick_stop">Choose as stop</string>
+    <string name="poi_quick_pick_destination">Choose as destination</string>
     <string name="poi_quick_route">Draw route</string>
     <string name="poi_quick_phone">Phone</string>
     <string name="poi_quick_opening_hours">Opening hours</string>
@@ -34,7 +37,7 @@
     <string name="poi_form_address">Address</string>
     <string name="poi_form_house_number">House number</string>
     <string name="poi_form_alley">Alley</string>
-    <string name="poi_form_no_alley">None</string>
+    <string name="poi_form_no_alley">No alley</string>
     <string name="poi_form_street">Street</string>
     <string name="poi_form_phone">Phone number</string>
     <string name="poi_form_opening_hours">Opening hours</string>

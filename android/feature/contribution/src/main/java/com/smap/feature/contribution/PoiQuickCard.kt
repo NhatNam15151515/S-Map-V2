@@ -48,7 +48,8 @@ data class PoiQuickCardState(
     val isDroppedPin: Boolean = false,
     val distanceAndEta: String? = null,
     val note: String = "",
-    val error: Int? = null
+    val error: Int? = null,
+    val directionsLabelRes: Int = R.string.poi_quick_directions
 )
 
 data class PoiQuickCardActions(
@@ -156,7 +157,7 @@ private fun PoiQuickCardContent(
             )
             PoiActionPill(
                 modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.poi_quick_directions),
+                text = stringResource(state.directionsLabelRes),
                 icon = Icons.Default.Directions,
                 onClick = actions.onDirections,
                 hazeState = hazeState

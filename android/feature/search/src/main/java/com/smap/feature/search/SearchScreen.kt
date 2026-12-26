@@ -100,7 +100,7 @@ fun SearchLauncherBar(
 }
 
 @Composable
-private fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
+internal fun DebouncedSearch(text: String, onSearchQuery: (String) -> Unit) {
     val currentSearchQuery = rememberUpdatedState(onSearchQuery)
     val debounceMillis = SMapTheme.motion.searchDebounceMillis.toLong()
     LaunchedEffect(text) {
@@ -160,14 +160,15 @@ fun SearchScreen(
 
 @Composable
 @Suppress("LongParameterList")
-private fun SearchInputBar(
+internal fun SearchInputBar(
     query: String,
     onQueryChanged: (String) -> Unit,
     onSearch: () -> Unit,
     voiceSearch: VoiceSearchUiState,
     onVoiceSearch: () -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    placeholder: String = stringResource(DesignSystemR.string.search_input_hint)
 ) {
     LiquidGlassSurface(modifier = modifier, shape = SMapTheme.radius.input) {
         Row(
@@ -195,7 +196,7 @@ private fun SearchInputBar(
                     Box {
                         if (query.isEmpty()) {
                             Text(
-                                text = stringResource(DesignSystemR.string.search_input_hint),
+                                text = placeholder,
                                 color = SMapTheme.colors.mutedContent,
                                 style = SMapTheme.typography.body,
                                 maxLines = 1,
@@ -240,7 +241,7 @@ private fun VoiceSearchAction(state: VoiceSearchUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SearchContent(
+internal fun SearchContent(
     uiState: SearchUiState,
     onResultSelected: (PoiItem) -> Unit,
     onRecentSelected: (String) -> Unit,

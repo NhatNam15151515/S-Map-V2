@@ -19,7 +19,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -220,11 +223,30 @@ fun PoiContributionSheet(
                     }
                 }
             }
+            val openLocationPicker = {
+                onChangeLocation(
+                    PoiContributionDraft(
+                        name = name,
+                        category = category,
+                        houseNumber = houseNumber,
+                        alley = alley,
+                        street = street,
+                        phone = phone,
+                        openingHours = openingHours,
+                        note = note,
+                        point = initialDraft.point
+                    )
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
             ) {
-                LiquidGlassPill(Modifier.weight(1f)) {
+                LiquidGlassPill(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClick = openLocationPicker)
+                ) {
                     Text(
                         text = stringResource(
                             R.string.poi_form_coordinates,
@@ -236,21 +258,7 @@ fun PoiContributionSheet(
                         maxLines = 1
                     )
                 }
-                TextButton(onClick = {
-                    onChangeLocation(
-                        PoiContributionDraft(
-                            name = name,
-                            category = category,
-                            houseNumber = houseNumber,
-                            alley = alley,
-                            street = street,
-                            phone = phone,
-                            openingHours = openingHours,
-                            note = note,
-                            point = initialDraft.point
-                        )
-                    )
-                }) {
+                TextButton(onClick = openLocationPicker) {
                     Text(stringResource(R.string.poi_form_change_location), maxLines = 1)
                 }
             }
@@ -348,47 +356,112 @@ private fun PoiAddressSelector(
     } else {
         value
     }
-    OutlinedTextField(
-        value = displayValue,
-        onValueChange = {},
-        readOnly = true,
-        modifier = modifier.fillMaxWidth().clickable { onExpandedChange(true) },
-        label = { Text(stringResource(label)) },
-        placeholder = { Text(stringResource(placeholder)) },
-        trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
-        textStyle = SMapTheme.typography.body,
-        shape = SMapTheme.radius.card
-    )
-    DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-        if (searchLabel != null && onQueryChange != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(searchLabel)) },
-                onClick = { onSearchExpandedChange(!searchExpanded) }
-            )
-            if (searchExpanded) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    label = { Text(stringResource(searchLabel)) },
-                    singleLine = true
+    val menuOptions = buildList {
+        if (noSelectionLabel != null) add("")
+        addAll(options)
+        if (value.isNotBlank()) add(value)
+    }.distinct()
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = displayValue,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            label = { Text(stringResource(label)) },
+            placeholder = { Text(stringResource(placeholder)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            textStyle = SMapTheme.typography.body,
+            shape = SMapTheme.radius.input
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            if (searchLabel != null && onQueryChange != null) {
+                PoiAddressSearchControls(
+                    query = query,
+                    searchLabel = searchLabel,
+                    searchExpanded = searchExpanded,
+                    onQueryChange = onQueryChange,
+                    onSearchExpandedChange = onSearchExpandedChange
+                )
+            }
+            menuOptions.forEach { option ->
+                PoiAddressOptionItem(
+                    option = option,
+                    selected = option.equals(value, ignoreCase = true),
+                    noSelectionLabel = noSelectionLabel,
+                    onClick = {
+                        onSelected(option)
+                        onExpandedChange(false)
+                    }
                 )
             }
         }
-        options.distinct().forEach { option ->
-            val optionLabel = if (option.isBlank() && noSelectionLabel != null) {
-                stringResource(noSelectionLabel)
-            } else {
-                option
-            }
-            DropdownMenuItem(
-                text = { Text(optionLabel) },
-                onClick = {
-                    onSelected(option)
-                    onExpandedChange(false)
-                }
-            )
-        }
     }
+}
+
+@Composable
+private fun PoiAddressSearchControls(
+    query: String,
+    searchLabel: Int,
+    searchExpanded: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSearchExpandedChange: (Boolean) -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(searchLabel)) },
+        onClick = { onSearchExpandedChange(!searchExpanded) }
+    )
+    if (searchExpanded) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = { Text(stringResource(searchLabel)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.sm),
+            shape = SMapTheme.radius.input
+        )
+    }
+}
+
+@Composable
+private fun PoiAddressOptionItem(
+    option: String,
+    selected: Boolean,
+    noSelectionLabel: Int?,
+    onClick: () -> Unit
+) {
+    val optionLabel = if (option.isBlank() && noSelectionLabel != null) {
+        stringResource(noSelectionLabel)
+    } else {
+        option
+    }
+    DropdownMenuItem(
+        text = { Text(optionLabel) },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = SMapTheme.colors.primary
+                )
+            }
+        } else {
+            null
+        },
+        onClick = onClick
+    )
 }
 
 @Composable

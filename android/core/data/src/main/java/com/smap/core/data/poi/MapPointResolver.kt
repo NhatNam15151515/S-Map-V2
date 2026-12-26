@@ -23,17 +23,35 @@ data class MapPointAddressSuggestions(
 )
 
 private const val STREET_WITH_ALLEY_PART_COUNT = 3
+private const val STANDALONE_ALLEY_PART_COUNT = 2
+private val ALLEY_PREFIXES = setOf("hẻm", "hem", "ngõ", "ngo", "ngách", "ngach")
+private val SLASH_HOUSE_NUMBER = Regex("^(\\d+[a-zA-Z]?)/.+")
 
 fun splitVietnameseStreet(value: String): MapPointAddressParts {
     val cleaned = value.trim()
-    val parts = cleaned.split(' ', limit = STREET_WITH_ALLEY_PART_COUNT)
+    val parts = cleaned.split(Regex("\\s+"), limit = STREET_WITH_ALLEY_PART_COUNT)
     val alleyPrefix = parts.firstOrNull()?.lowercase(Locale.ROOT)
-    val isAlley = alleyPrefix in setOf("hẻm", "hem", "ngõ", "ngo", "ngách", "ngach")
-    return if (isAlley && parts.size == STREET_WITH_ALLEY_PART_COUNT) {
-        MapPointAddressParts(alley = "${parts[0]} ${parts[1]}", street = parts[2])
-    } else {
-        MapPointAddressParts(alley = "", street = cleaned)
+    val isAlley = alleyPrefix in ALLEY_PREFIXES
+    return when {
+        isAlley && parts.size == STREET_WITH_ALLEY_PART_COUNT ->
+            MapPointAddressParts(alley = "${parts[0]} ${parts[1]}", street = parts[2])
+        isAlley && parts.size == STANDALONE_ALLEY_PART_COUNT ->
+            MapPointAddressParts(alley = "${parts[0]} ${parts[1]}", street = "")
+        else -> MapPointAddressParts(alley = "", street = cleaned)
     }
+}
+
+private fun extractAlleyFromPoi(poi: PoiItem): String {
+    val fromStreet = splitVietnameseStreet(poi.street).alley
+    if (fromStreet.isNotBlank()) return fromStreet
+    val fromAddress = poi.address.split(',')
+        .map(String::trim)
+        .firstNotNullOfOrNull { segment ->
+            splitVietnameseStreet(segment).alley.takeIf(String::isNotBlank)
+        }
+    if (!fromAddress.isNullOrBlank()) return fromAddress
+    val houseMatch = SLASH_HOUSE_NUMBER.matchEntire(poi.houseNumber.trim())
+    return houseMatch?.groupValues?.getOrNull(1)?.let { "Hẻm $it" }.orEmpty()
 }
 
 sealed interface ResolvedMapPoint {
@@ -67,6 +85,27 @@ interface MapPointResolver {
         renderedHint: MapFeatureHint? = null,
         preferredProvinceCode: String? = null
     ): ResolvedMapPoint
+
+    suspend fun resolveDisplayLabel(
+        point: GeoPoint,
+        preferredProvinceCode: String? = null
+    ): String? {
+        val resolved = runCatching { resolve(point, null, preferredProvinceCode) }.getOrNull()
+        val fromResolved = when (resolved) {
+            is ResolvedMapPoint.ExistingPlace ->
+                resolved.poi.name
+                    .ifBlank { resolved.poi.address }
+                    .ifBlank { resolved.poi.street }
+            is ResolvedMapPoint.DroppedPin -> resolved.nearbyStreet
+            null -> ""
+        }.trim()
+        if (fromResolved.isNotBlank()) return fromResolved
+        val suggested = runCatching { suggestAddress(point, preferredProvinceCode) }.getOrNull()
+        return listOfNotNull(
+            suggested?.primaryAlley?.takeIf(String::isNotBlank),
+            suggested?.primaryStreet?.takeIf(String::isNotBlank)
+        ).joinToString(" ").takeIf(String::isNotBlank)
+    }
 }
 
 /**
@@ -95,13 +134,12 @@ class OfflineMapPointResolver(
                 limit = ADDRESS_SUGGESTION_POI_LIMIT
             )
         }.getOrDefault(emptyList())
-        val nearbyStreets = nearbyPois
-            .mapNotNull { poi ->
-                poi.street.trim().takeIf(String::isNotBlank)
-                    ?.let { MapGeometryUtils.haversineMeters(point, poi.point) to it }
-            }
+        val sortedNearbyPois = nearbyPois
+            .map { MapGeometryUtils.haversineMeters(point, it.point) to it }
             .sortedBy { it.first }
             .map { it.second }
+        val nearbyStreets = sortedNearbyPois
+            .mapNotNull { poi -> poi.street.trim().takeIf(String::isNotBlank) }
         val parts = (listOfNotNull(snappedStreet) + nearbyStreets)
             .map(::splitVietnameseStreet)
         val localStreetOptions = parts.map(MapPointAddressParts::street)
@@ -118,11 +156,16 @@ class OfflineMapPointResolver(
             emptyList()
         }
         val streets = (localStreetOptions + fallbackStreetOptions).take(NEARBY_STREET_SUGGESTION_LIMIT)
+        val nearbyAlleys = (
+            parts.map(MapPointAddressParts::alley) +
+                sortedNearbyPois.map(::extractAlleyFromPoi)
+            ).filter(String::isNotBlank)
+            .distinctBy(String::lowercase)
+            .take(NEARBY_ALLEY_SUGGESTION_LIMIT)
         val closest = parts.firstOrNull { it.street.isNotBlank() }
         return MapPointAddressSuggestions(
-            primaryAlley = parts.firstOrNull { it.alley.isNotBlank() }?.alley.orEmpty(),
-            alleyOptions = (listOf("") + parts.map(MapPointAddressParts::alley).filter(String::isNotBlank))
-                .distinctBy(String::lowercase),
+            primaryAlley = nearbyAlleys.firstOrNull().orEmpty(),
+            alleyOptions = listOf("") + nearbyAlleys,
             primaryStreet = closest?.street ?: streets.firstOrNull().orEmpty(),
             streetOptions = streets
         )
@@ -154,7 +197,11 @@ class OfflineMapPointResolver(
         val dbMatch = findClosestDatabasePoi(point, renderedHint)
         if (dbMatch != null) return ResolvedMapPoint.ExistingPlace(dbMatch)
 
-        if (renderedHint != null && renderedHint.name.isNotBlank()) {
+        if (renderedHint != null &&
+            renderedHint.name.isNotBlank() &&
+            MapGeometryUtils.haversineMeters(point, renderedHint.point) <=
+            NavigationConfig.MAP_TAP_RENDERED_HINT_MAX_METERS
+        ) {
             return ResolvedMapPoint.ExistingPlace(buildPoiFromHint(renderedHint))
         }
 
@@ -162,9 +209,17 @@ class OfflineMapPointResolver(
             routingManager.snapToRoad(point, preferredProvinceCode)
         }.getOrNull()?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
 
+        val nearbyLabel = snapped?.streetName?.trim().orEmpty().ifBlank {
+            val suggested = runCatching { suggestAddress(point, preferredProvinceCode) }.getOrNull()
+            listOfNotNull(
+                suggested?.primaryAlley?.takeIf(String::isNotBlank),
+                suggested?.primaryStreet?.takeIf(String::isNotBlank)
+            ).joinToString(" ")
+        }
+
         return ResolvedMapPoint.DroppedPin(
             point = point,
-            nearbyStreet = snapped?.streetName?.trim().orEmpty()
+            nearbyStreet = nearbyLabel
         )
     }
 
@@ -236,6 +291,7 @@ class OfflineMapPointResolver(
         const val COORD_FORMAT: String = "%.5f,%.5f"
         const val ADDRESS_SUGGESTION_RADIUS_METERS: Double = 250.0
         const val ADDRESS_SUGGESTION_POI_LIMIT: Int = 100
-        const val NEARBY_STREET_SUGGESTION_LIMIT: Int = 5
+        const val NEARBY_STREET_SUGGESTION_LIMIT: Int = 10
+        const val NEARBY_ALLEY_SUGGESTION_LIMIT: Int = 10
     }
 }

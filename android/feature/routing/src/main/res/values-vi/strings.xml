@@ -32,6 +32,7 @@
     <string name="route_target">Tâm bản đồ</string>
     <string name="route_preview_title">Chọn lộ trình</string>
     <string name="route_preview_endpoints">%1$s → %2$s</string>
+    <string name="route_preview_endpoints_with_stops">%1$s → +%2$d điểm dừng → %3$s</string>
     <string name="route_origin_current_location">Vị trí của tôi</string>
     <string name="route_preview_destination">Điểm đến</string>
     <string name="route_profile_motorcycle">Xe máy</string>
@@ -39,6 +40,11 @@
     <string name="route_preview_summary">%1$.1f km · %2$d phút</string>
     <string name="route_preview_start">Bắt đầu đi</string>
     <string name="route_preview_draw">Vẽ lộ trình</string>
+    <string name="route_preview_add_stop">Thêm điểm dừng</string>
+    <string name="route_banner_expand">Mở rộng danh sách điểm</string>
+    <string name="route_banner_collapse">Thu gọn danh sách điểm</string>
+    <string name="route_banner_remove_stop">Xóa điểm dừng</string>
+    <string name="route_banner_swap">Đảo chiều lộ trình</string>
     <string name="route_preview_location_required">Chưa xác định được vị trí hiện tại.</string>
     <string name="route_preview_graph_missing">Chưa có gói dữ liệu chỉ đường ngoại tuyến cho khu vực này.</string>
     <string name="route_preview_invalid">Hãy chọn điểm đi và điểm đến hợp lệ.</string>

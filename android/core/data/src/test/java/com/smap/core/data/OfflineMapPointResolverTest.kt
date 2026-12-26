@@ -51,7 +51,7 @@ class OfflineMapPointResolverTest {
             poiKey = "osm:2",
             name = "Cà Phê Sáng",
             nameAscii = "ca phe sang",
-            point = GeoPoint(10.77522, 106.66500),
+            point = GeoPoint(10.77514, 106.66500),
             category = "cafe"
         )
         val resolver = resolverWith(listOf(closerOther, targetMatch))
@@ -63,6 +63,32 @@ class OfflineMapPointResolverTest {
         val withHint = resolver.resolve(tap, renderedHint = MapFeatureHint("Cà phê sáng", tap, category = "cafe"))
         assertTrue(withHint is ResolvedMapPoint.ExistingPlace)
         assertEquals("osm:2", (withHint as ResolvedMapPoint.ExistingPlace).poi.poiKey)
+    }
+
+    @Test
+    fun tapBeyondStrictRadiusDoesNotFallbackToDistantPoi() = runTest {
+        val tap = GeoPoint(10.77500, 106.66500)
+        val distantPoi = PoiItem(
+            poiKey = "osm:30m",
+            name = "Quán Cách 30m",
+            nameAscii = "quan cach 30m",
+            point = GeoPoint(10.77527, 106.66500),
+            category = "food"
+        )
+        val distantHint = MapFeatureHint(
+            name = "Biển hiệu cách 35m",
+            point = GeoPoint(10.77531, 106.66500),
+            category = "shop"
+        )
+        val nearRoad = SnappedRoadPoint(
+            snappedPoint = GeoPoint(10.77505, 106.66500),
+            distanceMeters = 10.0,
+            streetName = "Đường Số 9"
+        )
+        val resolver = resolverWith(listOf(distantPoi), snappedRoad = nearRoad)
+
+        val result = resolver.resolve(tap, renderedHint = distantHint)
+        assertEquals(ResolvedMapPoint.DroppedPin(tap, "Đường Số 9"), result)
     }
 
     @Test
