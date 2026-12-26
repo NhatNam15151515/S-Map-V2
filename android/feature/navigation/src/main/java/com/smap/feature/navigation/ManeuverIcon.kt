@@ -36,7 +36,7 @@ internal fun ManeuverIcon(maneuver: TurnManeuver, size: Dp = SMapTheme.spacing.x
 }
 
 @StringRes
-private fun maneuverLabel(maneuver: TurnManeuver): Int = when (maneuver) {
+internal fun maneuverLabel(maneuver: TurnManeuver): Int = when (maneuver) {
     TurnManeuver.STRAIGHT -> R.string.navigation_maneuver_straight
     TurnManeuver.SLIGHT_LEFT -> R.string.navigation_maneuver_slight_left
     TurnManeuver.TURN_LEFT -> R.string.navigation_maneuver_left

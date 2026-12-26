@@ -1,8 +1,10 @@
 package com.smap.feature.contribution
 
+import com.smap.core.data.poi.MapPointAddressSuggestions
 import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.poi.ResolvedMapPoint
+import com.smap.core.data.poi.splitVietnameseStreet
 import com.smap.core.data.province.MultiProvincePoiRepository
 import com.smap.core.data.search.OfflineSearchService
 import com.smap.core.database.entity.FavoritePlaceEntity
@@ -140,6 +142,54 @@ class PoiContributionViewModelTest {
         assertFalse(model.uiState.value.isDroppedPin)
     }
 
+    @Test
+    fun suggestsNearbyStreetsAndAlleysAndAllowsClearingAlley() = runTest {
+        resolver.nextSuggestions = MapPointAddressSuggestions(
+            primaryAlley = "Hẻm 185",
+            alleyOptions = listOf("", "Hẻm 185", "Hẻm 190"),
+            primaryStreet = "Bà Hom",
+            streetOptions = listOf("Bà Hom", "Đường số 9")
+        )
+        model.create(point)
+        assertEquals("Hẻm 185", model.uiState.value.draft?.alley)
+        assertEquals("Bà Hom", model.uiState.value.draft?.street)
+        assertEquals(listOf("", "Hẻm 185", "Hẻm 190"), model.uiState.value.alleyOptions)
+        assertEquals(listOf("Bà Hom", "Đường số 9"), model.uiState.value.streetOptions)
+
+        // User switches to main road ("Không có hẻm" / blank) and picks neighboring street
+        val updated = requireNotNull(model.uiState.value.draft).copy(
+            houseNumber = "49",
+            alley = "",
+            street = "Đường số 9"
+        )
+        model.save(updated)
+        val saved = repo.getAllContributions().single()
+        assertEquals("49 Đường số 9", saved.address)
+        assertEquals("Đường số 9", saved.street)
+
+        // Standalone alley string parsing
+        val standalone = splitVietnameseStreet("Hẻm 185")
+        assertEquals("Hẻm 185", standalone.alley)
+        assertEquals("", standalone.street)
+    }
+
+    @Test
+    fun estimatedAddressPinAllowsDirectEdit() {
+        val estimated = PoiItem(
+            poiKey = "address:49",
+            name = "49 Đường Số 9",
+            nameAscii = "49 duong so 9",
+            point = point,
+            street = "Đường Số 9",
+            houseNumber = "49",
+            address = "49 Đường Số 9, Phường Phú Lâm",
+            isAddressPin = true
+        )
+        model.select(estimated)
+        assertFalse(model.uiState.value.isDroppedPin)
+        assertEquals(estimated, model.uiState.value.selected)
+    }
+
     private companion object {
         const val EMPTY_LAT = 10.7750
         const val EMPTY_LON = 106.6650
@@ -148,6 +198,12 @@ class PoiContributionViewModelTest {
 
 private class TestMapPointResolver : MapPointResolver {
     var nextResult: ResolvedMapPoint = ResolvedMapPoint.DroppedPin(GeoPoint(0.0, 0.0))
+    var nextSuggestions: MapPointAddressSuggestions? = null
+    override suspend fun suggestAddress(
+        point: GeoPoint,
+        preferredProvinceCode: String?
+    ): MapPointAddressSuggestions = nextSuggestions ?: super.suggestAddress(point, preferredProvinceCode)
+
     override suspend fun resolve(
         point: GeoPoint,
         renderedHint: MapFeatureHint?,

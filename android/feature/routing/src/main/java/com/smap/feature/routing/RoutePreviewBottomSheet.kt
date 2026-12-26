@@ -1,26 +1,42 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @file:Suppress("ktlint:standard:function-naming")
 
 package com.smap.feature.routing
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
+import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.CalculatedRoute
@@ -35,36 +51,94 @@ fun RoutePreviewBottomSheet(
     onDismiss: () -> Unit,
     onAlternativeSelected: (Int) -> Unit,
     onStartNavigation: (CalculatedRoute) -> Unit,
-    onDrawRoute: (GeoPoint, GeoPoint, VehicleProfile) -> Unit,
+    onDrawRoute: (List<GeoPoint>, VehicleProfile) -> Unit,
+    modifier: Modifier = Modifier,
+    onAddStop: () -> Unit = {},
     hazeState: HazeState? = null
 ) {
     if (!state.visible) return
-    LiquidGlassBottomSheet(onDismissRequest = onDismiss, hazeState = hazeState) {
-        RoutePreviewContent(
-            state = state,
-            onAlternativeSelected = onAlternativeSelected,
-            onStartNavigation = onStartNavigation,
-            onDrawRoute = onDrawRoute
-        )
+    BackHandler(onBack = onDismiss)
+    LiquidGlassSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            ),
+        shape = SMapTheme.radius.sheet,
+        tone = LiquidGlassTone.Sheet,
+        hazeState = hazeState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = SMapTheme.spacing.sheetHandleWidth, height = SMapTheme.spacing.sheetHandleHeight)
+                    .clip(SMapTheme.radius.pill)
+                    .background(SMapTheme.colors.mutedContent)
+            )
+            RoutePreviewContent(
+                state = state,
+                onDismiss = onDismiss,
+                onAlternativeSelected = onAlternativeSelected,
+                onStartNavigation = onStartNavigation,
+                onDrawRoute = onDrawRoute,
+                onAddStop = onAddStop
+            )
+        }
     }
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun RoutePreviewContent(
     state: RoutePreviewUiState,
+    onDismiss: () -> Unit,
     onAlternativeSelected: (Int) -> Unit,
     onStartNavigation: (CalculatedRoute) -> Unit,
-    onDrawRoute: (GeoPoint, GeoPoint, VehicleProfile) -> Unit
+    onDrawRoute: (List<GeoPoint>, VehicleProfile) -> Unit,
+    onAddStop: () -> Unit
 ) {
-    val originName = stringResource(R.string.route_origin_current_location)
-    val destinationName = state.destinationName?.takeIf(String::isNotBlank)
+    val originName = state.originPlace?.takeUnless { it.isCurrentLocation && it.name.isBlank() }
+        ?.name?.takeIf(String::isNotBlank)
+        ?: stringResource(R.string.route_origin_current_location)
+    val destinationName = state.destinationName
         ?: stringResource(R.string.route_preview_destination)
+    val endpointsSummary = if (state.stops.isNotEmpty()) {
+        stringResource(R.string.route_preview_endpoints_with_stops, originName, state.stops.size, destinationName)
+    } else {
+        stringResource(R.string.route_preview_endpoints, originName, destinationName)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
-        Text(stringResource(R.string.route_preview_title), style = SMapTheme.typography.title)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.route_preview_title),
+                style = SMapTheme.typography.title,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.route_exit),
+                    tint = SMapTheme.colors.mutedContent
+                )
+            }
+        }
         Text(
-            stringResource(R.string.route_preview_endpoints, originName, destinationName),
+            endpointsSummary,
             color = SMapTheme.colors.mutedContent,
-            style = SMapTheme.typography.body
+            style = SMapTheme.typography.body,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             stringResource(R.string.route_profile_motorcycle),
@@ -79,7 +153,7 @@ private fun RoutePreviewContent(
             RoutePreviewStatus.READY -> RouteAlternatives(state, onAlternativeSelected)
             RoutePreviewStatus.IDLE -> Unit
         }
-        RoutePreviewActions(state, onStartNavigation, onDrawRoute)
+        RoutePreviewActions(state, onStartNavigation, onDrawRoute, onAddStop)
     }
 }
 
@@ -124,25 +198,39 @@ private fun RouteAlternatives(state: RoutePreviewUiState, onSelect: (Int) -> Uni
 private fun RoutePreviewActions(
     state: RoutePreviewUiState,
     onStartNavigation: (CalculatedRoute) -> Unit,
-    onDrawRoute: (GeoPoint, GeoPoint, VehicleProfile) -> Unit
+    onDrawRoute: (List<GeoPoint>, VehicleProfile) -> Unit,
+    onAddStop: () -> Unit
 ) {
-    val origin = state.origin
-    val destination = state.destination
+    val waypoints = state.allWaypoints
     val selectedRoute = state.selectedRoute
-    Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+    val compactPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Button(
-            modifier = Modifier.weight(1f),
             enabled = selectedRoute != null,
+            contentPadding = compactPadding,
             onClick = { selectedRoute?.let(onStartNavigation) }
         ) {
-            Text(stringResource(R.string.route_preview_start))
+            Text(stringResource(R.string.route_preview_start), maxLines = 1, softWrap = false)
         }
         TextButton(
-            modifier = Modifier.weight(1f),
-            enabled = origin != null && destination != null,
-            onClick = { if (origin != null && destination != null) onDrawRoute(origin, destination, state.profile) }
+            enabled = waypoints.size >= MIN_DRAW_WAYPOINTS,
+            contentPadding = compactPadding,
+            onClick = { if (waypoints.size >= MIN_DRAW_WAYPOINTS) onDrawRoute(waypoints, state.profile) }
         ) {
-            Text(stringResource(R.string.route_preview_draw))
+            Text(stringResource(R.string.route_preview_draw), maxLines = 1, softWrap = false)
+        }
+        TextButton(
+            enabled = state.hasActivePlan,
+            contentPadding = compactPadding,
+            onClick = onAddStop
+        ) {
+            Text(stringResource(R.string.route_preview_add_stop), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -153,9 +241,11 @@ fun RoutePreviewLightPreview() {
     SMapTheme(darkTheme = false, mapOverlay = true) {
         RoutePreviewContent(
             state = previewState(),
+            onDismiss = {},
             onAlternativeSelected = {},
             onStartNavigation = {},
-            onDrawRoute = { _, _, _ -> }
+            onDrawRoute = { _, _ -> },
+            onAddStop = {}
         )
     }
 }
@@ -166,9 +256,11 @@ fun RoutePreviewDarkPreview() {
     SMapTheme(darkTheme = true, mapOverlay = true) {
         RoutePreviewContent(
             state = previewState(),
+            onDismiss = {},
             onAlternativeSelected = {},
             onStartNavigation = {},
-            onDrawRoute = { _, _, _ -> }
+            onDrawRoute = { _, _ -> },
+            onAddStop = {}
         )
     }
 }
@@ -176,9 +268,8 @@ fun RoutePreviewDarkPreview() {
 private fun previewState() = RoutePreviewUiState(
     visible = true,
     status = RoutePreviewStatus.READY,
-    origin = GeoPoint(PREVIEW_LATITUDE, PREVIEW_LONGITUDE),
-    destination = GeoPoint(PREVIEW_DESTINATION_LATITUDE, PREVIEW_DESTINATION_LONGITUDE),
-    destinationName = null,
+    originPlace = RoutePlace(GeoPoint(PREVIEW_LATITUDE, PREVIEW_LONGITUDE), isCurrentLocation = true),
+    destinationPlace = RoutePlace(GeoPoint(PREVIEW_DESTINATION_LATITUDE, PREVIEW_DESTINATION_LONGITUDE)),
     alternatives = listOf(
         CalculatedRoute(emptyList(), emptyList(), PREVIEW_DISTANCE_METERS, PREVIEW_DURATION_SECONDS),
         CalculatedRoute(
@@ -192,6 +283,7 @@ private fun previewState() = RoutePreviewUiState(
 
 private fun Long.toMinutes(): Long = TimeUnit.SECONDS.toMinutes(this)
 
+private const val MIN_DRAW_WAYPOINTS = 2
 private const val METERS_PER_KILOMETER = 1_000.0
 private const val MINIMUM_ROUTE_MINUTES = 1L
 private const val ROUTE_INDEX_OFFSET = 1

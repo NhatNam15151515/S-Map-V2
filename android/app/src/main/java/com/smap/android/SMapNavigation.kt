@@ -51,9 +51,16 @@ import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.map.MapViewModel
 import com.smap.feature.map.SavedCameraState
+import com.smap.feature.map.rememberLocationButtonAction
 import com.smap.feature.routing.RouteDrawingViewModel
+import com.smap.feature.routing.RoutePlace
+import com.smap.feature.routing.RoutePreviewViewModel
+import com.smap.feature.search.RouteSlotSearchActions
+import com.smap.feature.search.RouteSlotSearchRoute
 import com.smap.feature.search.SearchRoute
+import com.smap.feature.search.SearchTargetMode
 import com.smap.feature.search.SearchViewModel
 import com.smap.feature.settings.MapContributionsScreen
 import com.smap.feature.settings.OfflineMapDownloadScreen
@@ -72,6 +79,7 @@ private object AppRoute {
     const val HOME = "home"
     const val SEARCH = "search"
     const val WAYPOINT_SEARCH = "waypoint_search"
+    const val ROUTE_ORIGIN_SEARCH = "route_origin_search"
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
     const val SPEED_ALERT_SETTINGS = "speed_alert_settings"
@@ -108,7 +116,9 @@ internal fun SMapNavigation(
     val places: PoiContributionViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val navigating = isHomeNavigating(backStackEntry.takeIf { currentRoute == AppRoute.HOME })
+    val homeEntry = backStackEntry.takeIf { currentRoute == AppRoute.HOME }
+    val navigating = isHomeNavigating(homeEntry)
+    val routePreviewVisible = isHomeRoutePreviewVisible(homeEntry)
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
     val activeMapState = activeMap(activity, currentRoute, provinceMap, places, navController, tileSource)
     val tiles = activeMapState.tiles
@@ -118,6 +128,8 @@ internal fun SMapNavigation(
     var restoreMapResultsAfterPoiClose by rememberSaveable { mutableStateOf(false) }
     var showMapNotice by rememberSaveable { mutableStateOf(false) }
     var pendingCameraCache by remember { mutableStateOf<SavedCameraState?>(null) }
+    var searchTargetMode by remember { mutableStateOf<SearchTargetMode>(SearchTargetMode.Normal) }
+    var isPickingRoutePointOnMap by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(pendingCameraCache) {
         val pending = pendingCameraCache ?: return@LaunchedEffect
         kotlinx.coroutines.delay(NavigationConfig.CAMERA_CACHE_DEBOUNCE_MS)
@@ -152,8 +164,22 @@ internal fun SMapNavigation(
         tiles = tiles,
         backdrop = backdrop,
         bottomPadding = 0.dp,
-        openSearch = openSearch,
+        openSearch = {
+            searchTargetMode = SearchTargetMode.Normal
+            isPickingRoutePointOnMap = false
+            openSearch()
+        },
         openWaypointSearch = { navController.navigate(AppRoute.WAYPOINT_SEARCH) { launchSingleTop = true } },
+        openRouteSlotSearch = { mode ->
+            searchTargetMode = mode
+            isPickingRoutePointOnMap = false
+            search.clearSearchInput()
+            navController.navigate(AppRoute.ROUTE_ORIGIN_SEARCH) { launchSingleTop = true }
+        },
+        searchTargetMode = searchTargetMode,
+        onResetSearchTargetMode = { searchTargetMode = SearchTargetMode.Normal },
+        isPickingRoutePointOnMap = isPickingRoutePointOnMap,
+        onCancelRouteMapPick = { isPickingRoutePointOnMap = false },
         search = search,
         requestMap = requestMap,
         speedAlerts = alerts,
@@ -185,7 +211,7 @@ internal fun SMapNavigation(
         haze,
         backdropHaze,
         homeMap,
-        searchUiState.showingMapResults || navigating,
+        searchUiState.showingMapResults || navigating || routePreviewVisible,
         currentRoute == AppRoute.SEARCH,
         navController,
         places,
@@ -199,6 +225,7 @@ internal fun SMapNavigation(
             ).resolveWallpaperFile(selectedWallpaperFileName)
         },
         tileSource = tileSource,
+        onPickRoutePointOnMap = { isPickingRoutePointOnMap = true },
         onSearchResultSelected = {
             restoreMapResultsAfterPoiClose = false
             search.clearMapResults()
@@ -225,6 +252,7 @@ private fun SMapNavigationContent(
     onboardingCompleted: Boolean,
     wallpaperFile: File?,
     tileSource: MultiProvinceTileSource?,
+    onPickRoutePointOnMap: () -> Unit,
     onSearchResultSelected: () -> Unit
 ) {
     val glassBackdrop = if (currentRoute == AppRoute.HOME) homeMap.backdrop ?: backdropHaze else backdropHaze
@@ -256,6 +284,7 @@ private fun SMapNavigationContent(
                 bottomBarContentPadding,
                 onboardingCompleted,
                 tileSource,
+                onPickRoutePointOnMap,
                 onSearchResultSelected
             )
         }
@@ -442,6 +471,7 @@ private fun SMapNavHost(
     bottomBarContentPadding: Dp,
     onboardingCompleted: Boolean,
     tileSource: MultiProvinceTileSource?,
+    onPickRoutePointOnMap: () -> Unit,
     onSearchResultSelected: () -> Unit
 ) {
     val startRoute = if (onboardingCompleted) AppRoute.HOME else AppRoute.SPLASH
@@ -497,6 +527,90 @@ private fun SMapNavHost(
                 },
                 onBack = { navController.popBackStack() }
             )
+        }
+        composable(AppRoute.ROUTE_ORIGIN_SEARCH) { entry ->
+            val mode = homeMap.searchTargetMode
+            if (mode == SearchTargetMode.Normal) {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            } else {
+                val homeEntry = remember(entry) { navController.getBackStackEntry(AppRoute.HOME) }
+                val routePreviewModel: RoutePreviewViewModel = hiltViewModel(homeEntry)
+                val routes: RouteDrawingViewModel = hiltViewModel(homeEntry)
+                val mapModel: MapViewModel = hiltViewModel(homeEntry)
+                val mapState by mapModel.uiState.collectAsState()
+                val currentLocation = mapState.location
+                var awaitingLocationPick by rememberSaveable { mutableStateOf(false) }
+                val requestCurrentLocation = rememberLocationButtonAction {
+                    mapModel.startLocationUpdates()
+                    awaitingLocationPick = true
+                }
+                LaunchedEffect(awaitingLocationPick, currentLocation) {
+                    val loc = currentLocation ?: return@LaunchedEffect
+                    if (!awaitingLocationPick) return@LaunchedEffect
+                    awaitingLocationPick = false
+                    homeMap.search.clearSearchInput()
+                    val province = homeMap.tiles?.provinceFor(loc, homeMap.preferredProvince)
+                    applySearchTargetPlace(
+                        mode = mode,
+                        chosenPlace = RoutePlace(point = loc, isCurrentLocation = true),
+                        context = RouteSlotApplyContext(
+                            currentOrigin = loc,
+                            province = province,
+                            routePreviewModel = routePreviewModel,
+                            routes = routes
+                        )
+                    )
+                    homeMap.onResetSearchTargetMode()
+                    navController.popBackStack(AppRoute.HOME, inclusive = false)
+                }
+                RouteSlotSearchRoute(
+                    mode = mode,
+                    viewModel = homeMap.search,
+                    actions = RouteSlotSearchActions(
+                        onUseCurrentLocation = requestCurrentLocation,
+                        onPickOnMap = {
+                            awaitingLocationPick = false
+                            homeMap.search.clearSearchInput()
+                            routePreviewModel.hideForNavigation()
+                            onPickRoutePointOnMap()
+                            navController.popBackStack(AppRoute.HOME, inclusive = false)
+                        },
+                        onSubmitFullSearch = { query ->
+                            awaitingLocationPick = false
+                            if (homeMap.search.submitOnMap(query)) {
+                                routePreviewModel.hideForNavigation()
+                                homeMap.onNewMapSearchStarted()
+                                places.select(null)
+                                navController.popBackStack(AppRoute.HOME, inclusive = false)
+                            }
+                        },
+                        onResultSelected = { poi ->
+                            awaitingLocationPick = false
+                            homeMap.search.clearSearchInput()
+                            val label = poi.name.ifBlank { poi.address }
+                            val province = homeMap.tiles?.provinceFor(poi.point, homeMap.preferredProvince)
+                            applySearchTargetPlace(
+                                mode = mode,
+                                chosenPlace = RoutePlace(point = poi.point, name = label),
+                                context = RouteSlotApplyContext(
+                                    currentOrigin = currentLocation ?: routes.ui.value.position,
+                                    province = province,
+                                    routePreviewModel = routePreviewModel,
+                                    routes = routes
+                                )
+                            )
+                            homeMap.onResetSearchTargetMode()
+                            navController.popBackStack(AppRoute.HOME, inclusive = false)
+                        },
+                        onBack = {
+                            awaitingLocationPick = false
+                            homeMap.search.clearSearchInput()
+                            homeMap.onResetSearchTargetMode()
+                            navController.popBackStack()
+                        }
+                    )
+                )
+            }
         }
         composable(AppRoute.ACTIVITY) { TripHistoryTab(bottomBarContentPadding, tileSource) }
         composable(AppRoute.SETTINGS) {

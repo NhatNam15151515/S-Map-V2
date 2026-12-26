@@ -26,4 +26,10 @@
     <string name="search_interpolated">Estimated location along the street</string>
     <string name="search_nearby_address">Nearby number on the same street</string>
     <string name="search_street_only">Street only · House number unavailable</string>
+    <string name="search_route_origin_hint">Choose starting point</string>
+    <string name="search_route_stop_hint">Choose a stop</string>
+    <string name="search_route_destination_hint">Choose destination</string>
+    <string name="search_route_swap">Swap origin and destination</string>
+    <string name="search_use_current_location">Your location</string>
+    <string name="search_pick_on_map">Choose on map</string>
 </resources>

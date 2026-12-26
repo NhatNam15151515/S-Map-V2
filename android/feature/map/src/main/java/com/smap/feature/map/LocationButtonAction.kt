@@ -32,7 +32,7 @@ import com.smap.core.location.AndroidFusedLocationSource
 import kotlinx.coroutines.isActive
 
 @Composable
-internal fun rememberLocationButtonAction(onReady: () -> Unit): () -> Unit {
+fun rememberLocationButtonAction(onReady: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val ready by rememberUpdatedState(onReady)
     val scope = rememberCoroutineScope()

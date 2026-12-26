@@ -2,6 +2,7 @@ package com.smap.feature.contribution
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smap.core.data.poi.ClickedPlaceCache
 import com.smap.core.data.poi.MapPointAddressSuggestions
 import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.data.poi.PoiContributionRepository
@@ -41,7 +42,8 @@ data class PoiContributionUiState(
 class PoiContributionViewModel @Inject constructor(
     private val repository: PoiContributionRepository,
     internal val pointResolver: MapPointResolver,
-    private val authSyncManager: AuthSyncManager? = null
+    private val authSyncManager: AuthSyncManager? = null,
+    private val clickedPlaceCache: ClickedPlaceCache? = null
 ) : ViewModel() {
     internal val state = MutableStateFlow(PoiContributionUiState())
     val uiState = state.asStateFlow()
@@ -51,8 +53,12 @@ class PoiContributionViewModel @Inject constructor(
     fun select(poi: PoiItem?) {
         resolveJob?.cancel()
         if (!state.value.isSaving) {
+            val isBlankDroppedPin = poi != null && poi.poiKey.startsWith(DROPPED_PIN_PREFIX)
             state.update {
-                it.copy(selected = poi, isDroppedPin = poi?.isAddressPin == true, draft = null, error = null)
+                it.copy(selected = poi, isDroppedPin = isBlankDroppedPin, draft = null, error = null)
+            }
+            if (poi != null && !isBlankDroppedPin) {
+                viewModelScope.launch { clickedPlaceCache?.recordClick(poi) }
             }
         }
     }
@@ -67,8 +73,11 @@ class PoiContributionViewModel @Inject constructor(
         resolveJob = viewModelScope.launch {
             val resolved = pointResolver.resolve(point, renderedHint, preferredProvinceCode)
             when (resolved) {
-                is ResolvedMapPoint.ExistingPlace -> state.update {
-                    it.copy(selected = resolved.poi, isDroppedPin = false, draft = null, error = null)
+                is ResolvedMapPoint.ExistingPlace -> {
+                    state.update {
+                        it.copy(selected = resolved.poi, isDroppedPin = false, draft = null, error = null)
+                    }
+                    clickedPlaceCache?.recordClick(resolved.poi)
                 }
                 is ResolvedMapPoint.DroppedPin -> {
                     val dropped = PoiItem(
@@ -203,6 +212,11 @@ class PoiContributionViewModel @Inject constructor(
     }
 }
 
+suspend fun PoiContributionViewModel.resolvePointLabel(
+    point: GeoPoint,
+    preferredProvinceCode: String? = null
+): String? = pointResolver.resolveDisplayLabel(point, preferredProvinceCode)
+
 internal fun PoiContributionViewModel.loadStreetOptions(prefix: String = "", point: GeoPoint? = null) {
     viewModelScope.launch {
         val streets = runCatching { pointResolver.suggestStreets(prefix, point) }.getOrDefault(emptyList())
@@ -254,11 +268,12 @@ private fun composePoiAddress(houseNumber: String, alley: String, street: String
 ).filter(String::isNotBlank).joinToString(" ")
 
 private const val LOCAL_PREFIX = "local:"
+private const val DROPPED_PIN_PREFIX = "pin:"
 private const val DROPPED_PIN_COORD_FORMAT = "%.5f,%.5f"
 
 private fun droppedPinKey(point: GeoPoint): String {
     val coords = String.format(Locale.US, DROPPED_PIN_COORD_FORMAT, point.lat, point.lon)
-    return "pin:$coords"
+    return "$DROPPED_PIN_PREFIX$coords"
 }
 
 private fun PoiContributionDraft.toContribution(key: String?): PoiContribution {

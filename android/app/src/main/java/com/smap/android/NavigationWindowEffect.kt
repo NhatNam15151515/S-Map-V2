@@ -16,6 +16,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import com.smap.feature.routing.RouteDrawingViewModel
+import com.smap.feature.routing.RoutePreviewViewModel
 
 @Composable
 internal fun isHomeNavigating(entry: NavBackStackEntry?): Boolean {
@@ -23,6 +24,14 @@ internal fun isHomeNavigating(entry: NavBackStackEntry?): Boolean {
     val routes: RouteDrawingViewModel = hiltViewModel(entry)
     val routeState = routes.ui.collectAsStateWithLifecycle()
     return remember(routeState) { derivedStateOf { routeState.value.navigating } }.value
+}
+
+@Composable
+internal fun isHomeRoutePreviewVisible(entry: NavBackStackEntry?): Boolean {
+    if (entry == null) return false
+    val preview: RoutePreviewViewModel = hiltViewModel(entry)
+    val previewState = preview.uiState.collectAsStateWithLifecycle()
+    return remember(previewState) { derivedStateOf { previewState.value.visible } }.value
 }
 
 @Composable

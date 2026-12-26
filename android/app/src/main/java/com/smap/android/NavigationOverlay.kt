@@ -28,6 +28,7 @@ internal fun NavigationOverlay(
     state: NavigationState,
     freeDrive: NavigationState? = null,
     speedAlerts: SpeedAlertPreferences,
+    onStopNavigation: () -> Unit = routes::exit,
     hazeState: HazeState? = null
 ) {
     val speedometerViewModel: NavigationSpeedometerViewModel = hiltViewModel()
@@ -40,7 +41,7 @@ internal fun NavigationOverlay(
             freeDrive = freeDrive,
             hazeState = hazeState,
             actions = NavigationHudActions(
-                onStop = routes::exit,
+                onStop = onStopNavigation,
                 onRecenter = mapModel::requestNavigationRecenter,
                 speedometerState = speedometerState,
                 onSpeedLimitSelected = { limit, point, heading ->
