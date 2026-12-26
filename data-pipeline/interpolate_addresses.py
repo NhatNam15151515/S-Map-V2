@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import re
 import sqlite3
+from statistics import median
 
 import numpy as np
 import shapely
@@ -15,9 +16,14 @@ from address_normalizer import normalize
 METRES = 111195
 FRONTAGE = 25
 OFFSET = 7
-END_LIMIT = 30
-MAX_GAP = 250
-MAX_STEPS = 41
+EXTRAPOLATE_LIMIT = 80
+EXTRAPOLATE_FALLBACK_LIMIT = 40
+MAX_EXTRAPOLATE_STEPS = 8
+MAX_GAP = 400
+MAX_STEPS = 61
+MIN_SPACING = 2.0
+MAX_SPACING = 35.0
+PARITY_DOMINANCE = 0.75
 NUMBER = re.compile(r"([0-9]{1,6})[a-z]?", re.I)
 KEY = "interpolated-address:"
 
@@ -72,39 +78,208 @@ def position(line, point):
     return d, side
 
 
-def ranges(anchors, length):
+def clean_side_anchors(points):
+    """Sort anchors along the street, deduplicate, and drop stray wrong-parity outliers."""
+    ordered = sorted(points, key=lambda anchor: (anchor[0], anchor[1]))
+    deduped = [a for i, a in enumerate(ordered) if i == 0 or a[1] != ordered[i - 1][1]]
+    if len(deduped) < 2:
+        return deduped, 2
+    parities = Counter(n % 2 for _, n, _ in deduped)
+    dominant_parity, dominant_count = parities.most_common(1)[0]
+    if len(parities) == 1:
+        return deduped, 2
+    if dominant_count >= 2 and dominant_count / len(deduped) >= PARITY_DOMINANCE:
+        filtered = [a for a in deduped if a[1] % 2 == dominant_parity]
+        return filtered, 2
+    return deduped, 1
+
+
+def _side_model(anchors, step):
+    """Estimate (direction, median_spacing_per_step, dominant_parity) from anchors on one side."""
+    if len(anchors) < 2:
+        return None
+    pairs = list(zip(anchors, anchors[1:]))
+    deltas = [b[1] - a[1] for a, b in pairs]
+    slope = sum((d > 0) - (d < 0) for d in deltas)
+    if slope == 0:
+        return None
+    direction = 1 if slope > 0 else -1
+    spacings = []
+    for (start, low, _), (end, high, _) in pairs:
+        diff = direction * (high - low)
+        gap = end - start
+        if diff > 0 and 2 < gap <= MAX_GAP:
+            sp = gap * step / diff
+            if MIN_SPACING <= sp <= MAX_SPACING:
+                spacings.append(sp)
+    if not spacings:
+        return None
+    parity = anchors[0][1] % 2 if step == 2 else None
+    return direction, median(spacings), parity
+
+
+def ranges(anchors, length, step=None):
     if len(anchors) < 2:
         return
+    if step is None:
+        anchors, step = clean_side_anchors(anchors)
+        if len(anchors) < 2:
+            return
     pairs = list(zip(anchors, anchors[1:]))
     deltas = [b[1] - a[1] for a, b in pairs]
     slope = sum((d > 0) - (d < 0) for d in deltas)
     if slope == 0:
         return
     direction = 1 if slope > 0 else -1
-    step = 2 if len({n % 2 for _, n, _ in anchors}) == 1 else 1
     for (start, low, legacy), (end, high, other_legacy) in pairs:
-        count = direction * (high - low) // step
-        if not (1 < count <= MAX_STEPS and 2 < end - start <= MAX_GAP):
+        raw_diff = direction * (high - low)
+        if raw_diff <= 0 or raw_diff % step != 0:
             continue
-        yield start, end, [(low + direction * step * i, start + (end - start) * i / count)
-                           for i in range(1, count)], legacy if legacy == other_legacy else None, False
-    if not all(direction * delta > 0 for delta in deltas):
-        return
-    for a, b, sign, edge in ((anchors[0], anchors[1], -1, 0), (anchors[-1], anchors[-2], 1, length)):
+        count = raw_diff // step
+        gap = end - start
+        if not (1 < count <= MAX_STEPS and 2 < gap <= MAX_GAP):
+            continue
+        spacing = gap / count
+        if not (MIN_SPACING <= spacing <= MAX_SPACING):
+            continue
+        chosen_legacy = legacy if legacy == other_legacy else (legacy or other_legacy)
+        yield start, end, [(low + direction * step * i, start + gap * i / count)
+                           for i in range(1, count)], chosen_legacy, False
+
+    # Bounded extrapolation at each end using local monotonicity (not aborted by distant noise).
+    for a, b, sign, edge in ((anchors[0], anchors[1], -1, 0.0), (anchors[-1], anchors[-2], 1, float(length))):
         d, n, legacy = a
+        # Local monotonicity: moving from a toward b (in direction -sign) must follow `direction`.
+        if (-sign) * direction * (b[1] - n) <= 0:
+            continue
         gap = abs(b[0] - d)
-        if abs(edge - d) > END_LIMIT or not 2 < gap <= MAX_GAP:
+        num_diff = abs(b[1] - n)
+        if not (2 < gap <= MAX_GAP) or num_diff == 0:
             continue
-        spacing = gap * step / abs(b[1] - n)
-        if not 2 <= spacing <= END_LIMIT:
+        spacing = gap * step / num_diff
+        if not (MIN_SPACING <= spacing <= MAX_SPACING):
             continue
-        targets = [(n + sign * direction * step * i, d + sign * spacing * i) for i in range(1, 4)
-                   if 0 < d + sign * spacing * i < length and n + sign * direction * step * i > 0]
-        yield min(edge, d), max(edge, d), sorted(targets, key=lambda item: item[1]), legacy, True
+        targets = []
+        for i in range(1, MAX_EXTRAPOLATE_STEPS + 1):
+            offset_d = spacing * i
+            if offset_d > EXTRAPOLATE_LIMIT:
+                break
+            target_d = d + sign * offset_d
+            target_n = n + sign * direction * step * i
+            if not (0 < target_d < length) or target_n <= 0:
+                break
+            targets.append((target_n, target_d))
+        if not targets:
+            continue
+        span_end = max(0.0, d - EXTRAPOLATE_LIMIT) if sign < 0 else min(float(length), d + EXTRAPOLATE_LIMIT)
+        yield min(span_end, d), max(span_end, d), sorted(targets, key=lambda item: item[1]), legacy, True
+
+
+def opposite_side_ranges(primary_anchors, primary_step, opposite_anchors, length):
+    """Infer house numbers on the opposite side of the street when it has < 2 anchors."""
+    if primary_step != 2 or len(primary_anchors) < 2:
+        return
+    model = _side_model(primary_anchors, primary_step)
+    if model is None:
+        return
+    direction, spacing, primary_parity = model
+    opp_parity = 1 - primary_parity
+
+    # Case 1: opposite side has 1 known anchor -> extrapolate in both directions along the road.
+    if len(opposite_anchors) == 1:
+        d0, n0, legacy = opposite_anchors[0]
+        if n0 % 2 != opp_parity:
+            return
+        for sign in (-1, 1):
+            targets = []
+            for i in range(1, MAX_EXTRAPOLATE_STEPS + 1):
+                offset_d = spacing * i
+                if offset_d > EXTRAPOLATE_LIMIT:
+                    break
+                target_d = d0 + sign * offset_d
+                target_n = n0 + sign * direction * 2 * i
+                if not (0 < target_d < length) or target_n <= 0:
+                    break
+                targets.append((target_n, target_d))
+            if targets:
+                span_end = max(0.0, d0 - EXTRAPOLATE_LIMIT) if sign < 0 else min(float(length), d0 + EXTRAPOLATE_LIMIT)
+                yield min(span_end, d0), max(span_end, d0), sorted(targets, key=lambda item: item[1]), legacy, True
+        return
+
+    # Case 2: opposite side has 0 anchors -> mirror primary interior ranges across the road.
+    if not opposite_anchors:
+        for start, end, targets, legacy, edge in ranges(primary_anchors, length, step=2):
+            if edge:
+                continue
+            # Shift each primary number by -1 (if odd->even or even->odd) keeping positive numbers.
+            mirrored = [(n - 1 if n > 1 else n + 1, d) for n, d in targets]
+            mirrored = [(n, d) for n, d in mirrored if n > 0 and n % 2 == opp_parity]
+            if mirrored:
+                yield start, end, mirrored, legacy, False
+
+
+def _building_candidates(line, road, side, buildings, occupied, roads, road_ids):
+    candidates = []
+    for i in buildings.query(line.buffer(FRONTAGE), predicate="intersects"):
+        if i in occupied:
+            continue
+        geom = buildings.geometries[i]
+        p = geom.centroid
+        if not geom.covers(p):
+            p = geom.representative_point()
+        d, direction = position(line, p)
+        if direction != side or line.distance(p) > FRONTAGE:
+            continue
+        nearest = roads.query_nearest(p)
+        if len(nearest) == 1 and road_ids[nearest[0]] == road:
+            candidates.append((d, int(i), p))
+    return candidates
+
+
+def _emit_targets(
+    group, line, side, targets, start, end, legacy, edge, *,
+    candidates, occupied, known, boundary, sx, results, stats, cross_side=False, anchor_d=None
+):
+    for j, (n, d) in enumerate(targets):
+        if n in known[group]:
+            continue
+        low = start if j == 0 else (targets[j - 1][1] + d) / 2
+        high = end if j == len(targets) - 1 else (targets[j + 1][1] + d) / 2
+        hit = min(((abs(m - d), i, p) for m, i, p in candidates
+                   if low <= m < high and i not in occupied), default=None)
+        if hit:
+            _, i, p = hit
+            method = "building"
+            if cross_side:
+                confidence = 0.55 if edge else 0.65
+            else:
+                confidence = 0.65 if edge else 0.8
+        elif edge and (anchor_d is None or abs(d - anchor_d) > EXTRAPOLATE_FALLBACK_LIMIT):
+            continue
+        else:
+            p = line.interpolate(d)
+            dx, dy = tangent(line, d)
+            norm = math.hypot(dx, dy)
+            if not norm:
+                continue
+            p = shapely.Point(p.x - dy * side * OFFSET / norm, p.y + dx * side * OFFSET / norm)
+            method = "fallback"
+            confidence = 0.35 if (edge or cross_side) else 0.45
+        lat, lon = p.y / METRES, p.x / sx
+        if boundary is not None and not shapely.intersects_xy(boundary, lon, lat):
+            continue
+        if hit:
+            occupied.add(i)
+        known[group].add(n)
+        results.append((group, n, lat, lon, legacy, method, confidence))
+        stats[method] += 1
+        stats["extrapolated"] += int(edge)
+        if cross_side:
+            stats["cross_side"] += 1
 
 
 def propose(db, tiles, boundary):
-    stats = Counter(streets=0, building=0, fallback=0, extrapolated=0)
+    stats = Counter(streets=0, building=0, fallback=0, extrapolated=0, cross_side=0)
     latitude = db.execute("SELECT avg(lat) FROM address_line").fetchone()[0]
     if latitude is None:
         return [], stats
@@ -121,7 +296,7 @@ def propose(db, tiles, boundary):
     buildings = shapely.STRtree(list(footprints(tiles, sx)))
     occupied = set()
     known = defaultdict(set)
-    groups = defaultdict(list)
+    by_road = defaultdict(lambda: {1: [], -1: []})
     for group, label, lat, lon, road, legacy in db.execute(
         "SELECT group_id,number,lat,lon,line,legacy_id FROM house_points ORDER BY id"
     ):
@@ -137,60 +312,54 @@ def propose(db, tiles, boundary):
         if road in lines:
             d, side = position(lines[road], p)
             if side and 0 <= d <= lines[road].length:
-                groups[group, road, side].append((d, n, legacy))
+                by_road[group, road][side].append((d, n, legacy))
+
     results = []
     handled = set()
-    for (group, road, side), points in groups.items():
-        if len(points) < 2:
-            continue
+    for (group, road), sides in by_road.items():
         line = lines[road]
-        points.sort(key=lambda anchor: (anchor[0], anchor[1]))
-        anchors = [a for i, a in enumerate(points) if i == 0 or a[1] != points[i - 1][1]]
-        handled.add(group)
-        candidates = []
-        for i in buildings.query(line.buffer(FRONTAGE), predicate="intersects"):
-            if i in occupied:
+        cleaned = {}
+        steps = {}
+        for side in (1, -1):
+            anchors, step = clean_side_anchors(sides[side])
+            cleaned[side] = anchors
+            steps[side] = step
+
+        # Pass 1: direct interpolation & bounded extrapolation on sides with >= 2 anchors.
+        for side in (1, -1):
+            anchors = cleaned[side]
+            if len(anchors) < 2:
                 continue
-            geom = buildings.geometries[i]
-            p = geom.centroid
-            if not geom.covers(p):
-                p = geom.representative_point()
-            d, direction = position(line, p)
-            if direction != side or line.distance(p) > FRONTAGE:
-                continue
-            nearest = roads.query_nearest(p)
-            if len(nearest) == 1 and road_ids[nearest[0]] == road:
-                candidates.append((d, int(i), p))
-        for start, end, targets, legacy, edge in ranges(anchors, line.length):
-            for j, (n, d) in enumerate(targets):
-                if n in known[group]:
-                    continue
-                low = start if j == 0 else (targets[j - 1][1] + d) / 2
-                high = end if j == len(targets) - 1 else (targets[j + 1][1] + d) / 2
-                hit = min(((abs(m - d), i, p) for m, i, p in candidates
-                           if low <= m < high and i not in occupied), default=None)
-                if hit:
-                    _, i, p = hit
-                    method, confidence = "building", 0.65 if edge else 0.8
-                elif edge:
-                    continue
-                else:
-                    p = line.interpolate(d)
-                    dx, dy = tangent(line, d)
-                    norm = math.hypot(dx, dy)
-                    if not norm:
-                        continue
-                    p = shapely.Point(p.x - dy * side * OFFSET / norm, p.y + dx * side * OFFSET / norm)
-                    method, confidence = "fallback", 0.45
-                lat, lon = p.y / METRES, p.x / sx
-                if boundary is not None and not shapely.intersects_xy(boundary, lon, lat):
-                    continue
-                if hit:
-                    occupied.add(i)
-                known[group].add(n)
-                results.append((group, n, lat, lon, legacy, method, confidence))
-                stats[method] += 1
-                stats["extrapolated"] += int(edge)
+            handled.add(group)
+            candidates = _building_candidates(line, road, side, buildings, occupied, roads, road_ids)
+            for start, end, targets, legacy, edge in ranges(anchors, line.length, step=steps[side]):
+                anchor_d = None
+                if edge:
+                    anchor_d = anchors[0][0] if end == anchors[0][0] else anchors[-1][0]
+                _emit_targets(
+                    group, line, side, targets, start, end, legacy, edge,
+                    candidates=candidates, occupied=occupied, known=known,
+                    boundary=boundary, sx=sx, results=results, stats=stats,
+                    anchor_d=anchor_d,
+                )
+
+        # Pass 2: cross-side inference when one side has >= 2 anchors and the opposite has < 2.
+        for side in (1, -1):
+            opp = -side
+            if len(cleaned[side]) >= 2 and len(cleaned[opp]) < 2:
+                handled.add(group)
+                candidates = _building_candidates(line, road, opp, buildings, occupied, roads, road_ids)
+                opp_anchor_d = cleaned[opp][0][0] if len(cleaned[opp]) == 1 else None
+                for start, end, targets, legacy, edge in opposite_side_ranges(
+                    cleaned[side], steps[side], cleaned[opp], line.length
+                ):
+                    _emit_targets(
+                        group, line, opp, targets, start, end, legacy, edge,
+                        candidates=candidates, occupied=occupied, known=known,
+                        boundary=boundary, sx=sx, results=results, stats=stats,
+                        cross_side=True, anchor_d=opp_anchor_d if edge else None,
+                    )
+
     stats["streets"] = len(handled)
     return results, stats
 
