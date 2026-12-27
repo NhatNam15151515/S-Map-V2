@@ -71,15 +71,27 @@ class MultiProvinceSafetyDataProvider(
         )
     }
 
-    private fun SpeedLimitContributionEntity.toDomain(): SpeedLimitContribution = SpeedLimitContribution(
-        id = "room:$clientId",
-        point = GeoPoint(lat, lon),
-        speedLimitKmh = speedLimitKmh,
-        headingDeg = headingDeg,
-        source = parseSource(source),
-        confidence = confidence,
-        isLocal = true
-    )
+    private fun SpeedLimitContributionEntity.toDomain(): SpeedLimitContribution {
+        val segEndLat = endLat
+        val segEndLon = endLon
+        return SpeedLimitContribution(
+            id = "room:$clientId",
+            point = GeoPoint(lat, lon),
+            speedLimitKmh = speedLimitKmh,
+            headingDeg = headingDeg,
+            source = parseSource(source),
+            confidence = confidence,
+            isLocal = true,
+            actionType = actionType,
+            targetId = targetId,
+            provinceId = provinceId,
+            baseDataVersion = baseDataVersion,
+            vehicleType = vehicleType,
+            isBridge = isBridge,
+            endPoint = if (segEndLat != null && segEndLon != null) GeoPoint(segEndLat, segEndLon) else null,
+            reviewStatus = reviewStatus
+        )
+    }
 
     private fun LaneContributionEntity.toDomain(): LaneHint = LaneHint(
         id = "room_lane:$clientId",

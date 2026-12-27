@@ -69,6 +69,8 @@ class SettingsViewModel @Inject constructor(
         val firebaseResult = firebaseAuth.signInWithGoogleIdToken(token)
         if (isConfiguredApiUrl(url)) {
             auth.signInWithGoogle(url, token)
+        } else if (firebaseResult.isSuccess) {
+            auth.enqueueBackgroundSync()
         }
         return firebaseResult.isSuccess
     }

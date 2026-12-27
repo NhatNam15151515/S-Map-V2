@@ -43,7 +43,6 @@ fun BoxScope.DrawingControls(
     model: RouteDrawingViewModel,
     hasMap: Boolean,
     onSearch: () -> Unit,
-    onMapRequired: (() -> Unit)? = null,
     hazeState: HazeState? = null
 ) {
     val state by model.ui.collectAsState()
@@ -53,30 +52,38 @@ fun BoxScope.DrawingControls(
         RouteToolbar(model, state, onSearch, leave, hazeState)
     }
     if (!state.navigating) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(SMapTheme.spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            if (state.panel == RoutePanel.MAP) state.message?.let { Message(it, hazeState) }
-            if (state.calculating) Message(R.string.route_calculating, hazeState)
-            if (state.isDraft) Message(R.string.route_draft, hazeState)
+        DrawingBottomBar(model, state, hasMap, leave, hazeState)
+    }
+    DrawingSheet(model, state, onSearch, hazeState)
+}
+
+@Composable
+private fun BoxScope.DrawingBottomBar(
+    model: RouteDrawingViewModel,
+    state: DrawingState,
+    hasMap: Boolean,
+    leave: () -> Unit,
+    hazeState: HazeState?
+) {
+    val showMessage = state.panel == RoutePanel.MAP && state.message != null
+    val hasStatusBanner = showMessage || state.calculating || state.isDraft
+    if (!state.active && !hasStatusBanner) return
+    Column(
+        Modifier.align(Alignment.BottomCenter).padding(SMapTheme.spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
+    ) {
+        if (showMessage) state.message?.let { Message(it, hazeState) }
+        if (state.calculating) Message(R.string.route_calculating, hazeState)
+        if (state.isDraft) Message(R.string.route_draft, hazeState)
+        if (state.active) {
             LiquidGlassPill(hazeState = hazeState) {
-                when {
-                    !state.active -> {
-                        DrawRouteAction(model, hasMap, onMapRequired)
-                        Action(R.string.route_library) { model.panel(RoutePanel.LIBRARY) }
-                    }
-                    else -> {
-                        Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
-                        Action(R.string.route_start, state.routable) { model.startNavigation() }
-                        if (!hasMap) Action(R.string.route_exit) { leave() }
-                    }
-                }
+                Action(R.string.route_save, state.canSave) { model.panel(RoutePanel.SAVE) }
+                Action(R.string.route_start, state.routable) { model.startNavigation() }
+                if (!hasMap) Action(R.string.route_exit) { leave() }
             }
         }
     }
-    DrawingSheet(model, state, onSearch, hazeState)
 }
 
 @Composable
@@ -118,17 +125,6 @@ fun BoxScope.MapCenterPickerTarget(
     ) {
         Action(action.label, enabled && center != null, action.onClick)
         cancelAction?.let { Action(it.label, onClick = it.onClick) }
-    }
-}
-
-@Composable
-private fun DrawRouteAction(
-    model: RouteDrawingViewModel,
-    hasMap: Boolean,
-    onMapRequired: (() -> Unit)?
-) {
-    Action(R.string.route_draw, hasMap || onMapRequired != null) {
-        if (hasMap) model.change(emptyList(), null) else onMapRequired?.invoke()
     }
 }
 

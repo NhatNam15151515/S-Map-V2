@@ -42,7 +42,8 @@ class OfflineSearchService(
         } else {
             val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
             val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
-            rankWithAddresses(poiRepository.addresses(parsed), merged, parsed, userLocation, plan = null).take(limit)
+            val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed))
+            rankWithAddresses(addresses, merged, parsed, userLocation, plan = null).take(limit)
         }
     }
 
@@ -93,7 +94,7 @@ class OfflineSearchService(
     ): List<RankedPoiResult> {
         val combined = fetchViewportTextHits(poiRepository, parsed.normalizedAscii, bounds)
         val merged = mergeLocalContributions(combined, query = parsed.normalizedAscii, bounds = bounds)
-        val addresses = poiRepository.addresses(parsed).filter { bounds.contains(it.point) }
+        val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed)).filter { bounds.contains(it.point) }
         return rankWithAddresses(addresses, merged, parsed, viewportCenter, plan = null)
     }
 
@@ -142,12 +143,21 @@ class OfflineSearchService(
             val combined = fetchViewportTextHits(poiRepository, filterQuery, bounds)
             val merged = mergeLocalContributions(combined, query = filterQuery, bounds = bounds)
             val addresses = if (addrQuery.houseNumber != null) {
-                poiRepository.addresses(addrQuery).filter { bounds.contains(it.point) }
+                applyOverlayToAddresses(poiRepository.addresses(addrQuery)).filter { bounds.contains(it.point) }
             } else {
                 emptyList()
             }
             rankWithAddresses(addresses, merged, addrQuery, viewportCenter, plan)
         }
+    }
+
+    private suspend fun applyOverlayToAddresses(baseAddresses: List<PoiItem>): List<PoiItem> {
+        if (baseAddresses.isEmpty()) return emptyList()
+        val localContribs = contributionRepository?.getAllContributions().orEmpty()
+        if (localContribs.isEmpty()) return baseAddresses
+        val baseKeys = baseAddresses.mapTo(HashSet()) { it.poiKey }
+        val overlaid = PoiContributionOverlayHelper.applyOverlay(baseAddresses, localContribs)
+        return overlaid.filter { it.poiKey in baseKeys || it.isCommunityOverlay }
     }
 
     private suspend fun mergeLocalContributions(

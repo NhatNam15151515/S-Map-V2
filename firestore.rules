@@ -1,0 +1,154 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidLatLon(data) {
+      return data.lat is number
+        && data.lat >= -90 && data.lat <= 90
+        && data.lon is number
+        && data.lon >= -180 && data.lon <= 180;
+    }
+
+    // User profile: chỉ chính chủ tài khoản mới được đọc/ghi.
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // S-Map V1 & V2 personal subcollections (owner-only).
+    match /users/{userId}/search_history/{queryId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/visited_places/{placeId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/saved_places/{savedId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/favorites/{favId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/routes/{routeId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/saved_routes/{routeId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/trips/{tripId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/daily_stats/{dateId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // S-Map V2 standardized map contributions (PLACE_ADDRESS, SPEED_LIMIT, LANE_HINT).
+    // Client chỉ được ghi bản ghi của chính mình với reviewStatus = 'PENDING';
+    // không cho phép client tự duyệt (APPROVED) hoặc xóa bản ghi đã gửi.
+    match /contributions_pois/{reportId} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && isValidLatLon(request.resource.data)
+        && request.resource.data.actionType in ['ADD', 'EDIT', 'DELETE', 'create', 'update']
+        && request.resource.data.reviewStatus == 'PENDING'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 160;
+      allow delete: if false;
+    }
+
+    match /contributions_speed_limits/{reportId} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && isValidLatLon(request.resource.data)
+        && request.resource.data.actionType in ['ADD', 'EDIT', 'DELETE']
+        && request.resource.data.reviewStatus == 'PENDING'
+        && request.resource.data.maxSpeed is number
+        && request.resource.data.maxSpeed >= 10 && request.resource.data.maxSpeed <= 150;
+      allow delete: if false;
+    }
+
+    match /contributions_lanes/{reportId} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && isValidLatLon(request.resource.data)
+        && request.resource.data.actionType in ['ADD', 'EDIT', 'DELETE']
+        && request.resource.data.reviewStatus == 'PENDING'
+        && request.resource.data.lanesSpec is string
+        && request.resource.data.lanesSpec.size() > 0
+        && request.resource.data.lanesSpec.size() <= 120;
+      allow delete: if false;
+    }
+
+    // Legacy root collections (kept for S-Map V1 compatibility).
+    match /saved_places/{savedId} {
+      allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create, update: if false;
+    }
+
+    match /places/{placeId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /community_speed_limits/{reportId} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'id', 'userId', 'lat', 'lon', 'headingDeg',
+          'speedLimitKmh', 'source', 'confidence', 'updatedAt', 'syncedAt'
+        ])
+        && isValidLatLon(request.resource.data)
+        && request.resource.data.speedLimitKmh is number
+        && request.resource.data.speedLimitKmh >= 10 && request.resource.data.speedLimitKmh <= 150
+        && request.resource.data.source in ['user_manual', 'ai_offline']
+        && request.resource.data.confidence is number
+        && request.resource.data.confidence >= 0 && request.resource.data.confidence <= 1;
+      allow delete: if false;
+    }
+
+    match /community_pois/{reportId} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'id', 'userId', 'targetPoiKey', 'actionType', 'name', 'nameAscii',
+          'category', 'subCategory', 'lat', 'lon', 'address', 'street',
+          'houseNumber', 'phone', 'openingHours', 'note', 'updatedAt', 'syncedAt'
+        ])
+        && request.resource.data.actionType in ['create', 'update']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 160
+        && isValidLatLon(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /routes/{routeId} {
+      allow read, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create, update: if false;
+    }
+
+    // Default fallback: deny everything else explicitly.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -74,6 +74,7 @@ import com.smap.feature.routing.RoutePlace
 import com.smap.feature.routing.RoutePreviewViewModel
 import com.smap.feature.routing.RouteStopsBannerActions
 import com.smap.feature.routing.RouteStopsTopBanner
+import com.smap.feature.routing.SavedRoute
 import com.smap.feature.routing.append
 import com.smap.feature.search.MapResultsSheet
 import com.smap.feature.search.SearchCategoryChips
@@ -203,6 +204,57 @@ internal fun MapTabScreen(
     val isPickingCenterPoint = isPickingPoiLocation || home.isPickingRoutePointOnMap
     LaunchedEffect(placeState.saved) {
         if (placeState.saved != null) home.search.searchThisArea(selectedCategory)
+    }
+    LaunchedEffect(home.pendingBookmarkAction) {
+        val action = home.pendingBookmarkAction ?: return@LaunchedEffect
+        home.onConsumePendingBookmarkAction()
+        if (home.tiles == null) {
+            home.requestMap()
+            return@LaunchedEffect
+        }
+        when (action) {
+            PendingBookmarkAction.DrawNewRoute -> {
+                places.select(null)
+                routePreviewModel.dismiss()
+                routes.change(emptyList(), current = null)
+            }
+            is PendingBookmarkAction.OpenSavedRoute -> {
+                places.select(null)
+                routePreviewModel.dismiss()
+                routes.change(
+                    points = action.route.points,
+                    current = action.route,
+                    labels = action.route.labels
+                )
+            }
+            is PendingBookmarkAction.DirectionsToPlace -> {
+                places.select(null)
+                val origin = simulatedPosition ?: location.location ?: drawing.position
+                val destProvince = home.tiles.provinceFor(action.place.point, home.preferredProvince)
+                if (origin == null) {
+                    routePreviewModel.requestMultiStopRoute(
+                        MultiStopRouteRequest(
+                            origin = null,
+                            stops = emptyList(),
+                            destination = RoutePlace(
+                                point = action.place.point,
+                                name = action.place.name.ifBlank { action.place.address }
+                            ),
+                            preferredProvinceCode = destProvince,
+                            showPreview = false
+                        )
+                    )
+                    home.openRouteSlotSearch(SearchTargetMode.PickOrigin())
+                } else {
+                    routePreviewModel.requestRoute(
+                        origin = origin,
+                        destination = action.place.point,
+                        destinationName = action.place.name,
+                        preferredProvinceCode = destProvince
+                    )
+                }
+            }
+        }
     }
     LaunchedEffect(searchUiState.mapResultsSessionId) {
         resultsSheetCollapseRequest = 0
@@ -489,7 +541,6 @@ private fun MapBottomControls(
                 routes,
                 home.tiles != null,
                 home.openWaypointSearch,
-                onMapRequired = home.requestMap,
                 hazeState = home.backdrop
             )
         }
@@ -606,6 +657,12 @@ internal data class MapPoiInteraction(
     val openRouteSlotSearch: (SearchTargetMode) -> Unit = {}
 )
 
+internal sealed interface PendingBookmarkAction {
+    data object DrawNewRoute : PendingBookmarkAction
+    data class OpenSavedRoute(val route: SavedRoute) : PendingBookmarkAction
+    data class DirectionsToPlace(val place: PoiItem) : PendingBookmarkAction
+}
+
 internal data class HomeMapUi(
     val tiles: InstalledTiles?,
     val backdrop: HazeState?,
@@ -617,6 +674,8 @@ internal data class HomeMapUi(
     val onResetSearchTargetMode: () -> Unit = {},
     val isPickingRoutePointOnMap: Boolean = false,
     val onCancelRouteMapPick: () -> Unit = {},
+    val pendingBookmarkAction: PendingBookmarkAction? = null,
+    val onConsumePendingBookmarkAction: () -> Unit = {},
     val search: SearchViewModel,
     val requestMap: () -> Unit,
     val speedAlerts: SpeedAlertPreferences,
