@@ -195,12 +195,21 @@ class LiveNavigationRunner(
         safetySyncJob = scope.launch {
             val loaded = runCatching { provider.loadForRoute(route.polyline) }.getOrNull()
             val overlaySpeeds: List<SpeedLimitContribution> = loaded?.speedLimitContributions.orEmpty()
+            val overlayLanes = loaded?.laneHints.orEmpty()
             if (loaded != null) {
                 sessionController.updateHazards(callerHazards + loaded.hazards)
                 sessionController.updateSpeedLimitContributions(overlaySpeeds)
+                sessionController.updateLaneHints(overlayLanes)
             }
-            provider.observeLocalSpeedLimitContributions().collect { localSpeeds ->
-                sessionController.updateSpeedLimitContributions(localSpeeds + overlaySpeeds)
+            launch {
+                provider.observeLocalSpeedLimitContributions().collect { localSpeeds ->
+                    sessionController.updateSpeedLimitContributions(localSpeeds + overlaySpeeds)
+                }
+            }
+            launch {
+                provider.observeLocalLaneContributions().collect { localLanes ->
+                    sessionController.updateLaneHints(localLanes + overlayLanes)
+                }
             }
         }
     }

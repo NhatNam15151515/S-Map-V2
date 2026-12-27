@@ -58,7 +58,8 @@ import java.util.Date
 private enum class ContributionTab(val label: Int, val emptyMessage: Int) {
     SPEED(R.string.contribution_tab_speed, R.string.contribution_empty_speed),
     ADDED(R.string.contribution_tab_added, R.string.contribution_empty_added),
-    EDITED(R.string.contribution_tab_edited, R.string.contribution_empty_edited)
+    EDITED(R.string.contribution_tab_edited, R.string.contribution_empty_edited),
+    LANES(R.string.contribution_tab_lanes, R.string.contribution_empty_lanes)
 }
 
 @Composable
@@ -179,15 +180,19 @@ private fun ContributionTabs(selected: ContributionTab, onSelect: (ContributionT
 
 @Composable
 private fun ContributionList(state: MapContributionsState.Loaded, tab: ContributionTab) {
-    val places = if (tab == ContributionTab.ADDED) state.added else state.edited
-    val empty = if (tab == ContributionTab.SPEED) state.speeds.isEmpty() else places.isEmpty()
+    val empty = when (tab) {
+        ContributionTab.SPEED -> state.speeds.isEmpty()
+        ContributionTab.ADDED -> state.added.isEmpty()
+        ContributionTab.EDITED -> state.edited.isEmpty()
+        ContributionTab.LANES -> state.lanes.isEmpty()
+    }
     if (empty) {
         ContributionMessage(tab.emptyMessage)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
-        if (tab == ContributionTab.SPEED) {
-            state.speeds.forEach { entry ->
+        when (tab) {
+            ContributionTab.SPEED -> state.speeds.forEach { entry ->
                 ContributionCard(
                     title = stringResource(R.string.contribution_speed_value, entry.speedLimitKmh),
                     location = stringResource(R.string.contribution_coordinates, entry.lat, entry.lon),
@@ -195,23 +200,44 @@ private fun ContributionList(state: MapContributionsState.Loaded, tab: Contribut
                     sent = entry.isSynced
                 )
             }
-        } else {
-            places.forEach { entry ->
-                val address = entry.address.ifBlank {
-                    listOf(entry.houseNumber, entry.street).filter(String::isNotBlank).joinToString(" ")
-                }
-                val location = address.ifBlank {
-                    stringResource(R.string.contribution_coordinates, entry.lat, entry.lon)
-                }
+            ContributionTab.LANES -> state.lanes.forEach { entry ->
+                val specTitle = lanePresetLabel(entry.lanesSpec)
+                val suffix = if (entry.isBridge) " · ${stringResource(R.string.contribution_lane_bridge_tag)}" else ""
                 ContributionCard(
-                    title = entry.name,
-                    location = location,
-                    timestamp = entry.updatedAtMs,
+                    title = "$specTitle$suffix",
+                    location = stringResource(R.string.contribution_coordinates, entry.lat, entry.lon),
+                    timestamp = entry.createdAtMs,
                     sent = entry.isSynced
                 )
             }
+            ContributionTab.ADDED, ContributionTab.EDITED -> {
+                val places = if (tab == ContributionTab.ADDED) state.added else state.edited
+                places.forEach { entry ->
+                    val address = entry.address.ifBlank {
+                        listOf(entry.houseNumber, entry.street).filter(String::isNotBlank).joinToString(" ")
+                    }
+                    val location = address.ifBlank {
+                        stringResource(R.string.contribution_coordinates, entry.lat, entry.lon)
+                    }
+                    ContributionCard(
+                        title = entry.name,
+                        location = location,
+                        timestamp = entry.updatedAtMs,
+                        sent = entry.isSynced
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun lanePresetLabel(spec: String): String = when (spec.trim().lowercase()) {
+    "mixed" -> stringResource(R.string.contribution_lane_preset_mixed)
+    "moto_right" -> stringResource(R.string.contribution_lane_preset_moto_right)
+    "bridge_left" -> stringResource(R.string.contribution_lane_preset_bridge_left)
+    "bridge_right" -> stringResource(R.string.contribution_lane_preset_bridge_right)
+    else -> spec
 }
 
 @Composable

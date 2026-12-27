@@ -10,6 +10,16 @@
     <string name="navigation_arrive_distance">%1$s left</string>
     <string name="navigation_arrive_at_place">Arrive at %1$s</string>
     <string name="navigation_arrive_destination">Arrive at destination</string>
+    <string name="navigation_bridge_badge">OVERPASS</string>
+    <string name="navigation_bridge_approach_named">Take bridge onto %1$s</string>
+    <string name="navigation_bridge_approach_generic">Keep in lane for bridge ahead</string>
+    <string name="navigation_bridge_on_named">Crossing %1$s</string>
+    <string name="navigation_bridge_on_generic">Continue on bridge</string>
+    <string name="navigation_lane_guidance_cd">Lane guidance</string>
+    <string name="navigation_lane_keep_left_bridge">Keep left for bridge %1$s</string>
+    <string name="navigation_lane_keep_right_bridge">Keep right for bridge %1$s</string>
+    <string name="navigation_lane_keep_left_turn">Keep left for upcoming turn</string>
+    <string name="navigation_lane_keep_right_turn">Keep right for upcoming turn</string>
     <string name="navigation_turn_distance">In %1$s</string>
     <string name="navigation_after">Then</string>
     <string name="navigation_maneuver_straight">Continue straight</string>

@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,13 +21,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ProvinceDownloadPhase {
     IDLE,
     DOWNLOADING,
     PAUSED,
-    ERROR
+    VERIFYING,
+    INSTALLED,
+    FAILED
 }
+
+data class ProvinceDownloadState(
+    val phase: ProvinceDownloadPhase = ProvinceDownloadPhase.IDLE,
+    val progress: DownloadProgress? = null,
+    val errorMessage: Int? = null
+)
 
 data class ProvinceMapState(
     val boundaries: List<ProvinceBoundary> = emptyList(),
@@ -35,14 +45,29 @@ data class ProvinceMapState(
     val selectedCode: String? = null,
     val focusedCode: String? = null,
     val query: String = "",
-    val downloadingCode: String? = null,
-    val downloadPhase: ProvinceDownloadPhase = ProvinceDownloadPhase.IDLE,
-    val progress: DownloadProgress? = null,
+    val downloads: Map<String, ProvinceDownloadState> = emptyMap(),
     val errorMessage: Int? = null,
     val isLoading: Boolean = true
-)
+) {
+    val activeDownloadCode: String?
+        get() = downloads.entries.firstOrNull { (_, entry) ->
+            entry.phase == ProvinceDownloadPhase.DOWNLOADING || entry.phase == ProvinceDownloadPhase.VERIFYING
+        }?.key
+
+    fun downloadStateOf(code: String): ProvinceDownloadState {
+        val key = code.mapKey()
+        val tracked = downloads[key]
+        if (tracked != null) return tracked
+        return if (key in installed) {
+            ProvinceDownloadState(phase = ProvinceDownloadPhase.INSTALLED)
+        } else {
+            ProvinceDownloadState(phase = ProvinceDownloadPhase.IDLE)
+        }
+    }
+}
 
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class ProvinceMapViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val manifests: MapsManifestApiClient,
@@ -54,8 +79,9 @@ class ProvinceMapViewModel @Inject constructor(
     val mapGate = manager.gateState
     private val state = MutableStateFlow(ProvinceMapState())
     val uiState = state.asStateFlow()
-    private var downloadJob: Job? = null
-    private var pauseJob: Job? = null
+    private var activeJob: Job? = null
+    private var activeCode: String? = null
+    private var activeGeneration: Long = 0L
     private var loadJob: Job? = null
 
     fun load(retry: Boolean = false) {
@@ -63,13 +89,9 @@ class ProvinceMapViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             state.update { it.copy(isLoading = true, errorMessage = null) }
             val boundaries = runCatching {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    loadProvinceBoundaries(context)
-                }
+                withContext(Dispatchers.IO) { loadProvinceBoundaries(context) }
             }.getOrElse {
-                state.update {
-                    it.copy(isLoading = false, errorMessage = R.string.province_manifest_error)
-                }
+                state.update { it.copy(isLoading = false, errorMessage = R.string.province_manifest_error) }
                 return@launch
             }
             state.update { it.copy(boundaries = boundaries, installed = installedCodes()) }
@@ -121,9 +143,10 @@ class ProvinceMapViewModel @Inject constructor(
     }
 
     fun open(code: String) {
-        if (code in state.value.installed) {
+        val key = code.mapKey()
+        if (key in state.value.installed) {
             clearSelection()
-            openRequests.trySend(code.removePrefix("VN-"))
+            openRequests.trySend(key.removePrefix(VN_PREFIX))
         }
     }
 
@@ -132,72 +155,91 @@ class ProvinceMapViewModel @Inject constructor(
     }
 
     fun download(code: String, resume: Boolean = false) {
-        if (downloadJob?.isActive == true && pauseJob?.isActive != true) return
-        val pack = state.value.manifest[code.mapKey()] ?: run {
-            state.update { it.copy(errorMessage = R.string.province_pack_unavailable) }
+        val key = code.mapKey()
+        val pack = state.value.manifest[key]
+        val basePack = pack?.basePack
+        if (pack == null || basePack == null) {
+            updateProvinceDownload(key) {
+                it.copy(phase = ProvinceDownloadPhase.FAILED, errorMessage = R.string.province_pack_unavailable)
+            }
             return
         }
-        val basePack = pack.basePack
-        if (basePack == null) {
-            state.update { it.copy(errorMessage = R.string.province_pack_unavailable) }
+        val currentState = state.value.downloadStateOf(key)
+        val occupiesSlot = currentState.phase == ProvinceDownloadPhase.DOWNLOADING ||
+            currentState.phase == ProvinceDownloadPhase.VERIFYING
+        if (activeCode == key && activeJob?.isActive == true && occupiesSlot) {
             return
         }
-        val priorPause = pauseJob
-        downloadJob = viewModelScope.launch {
-            priorPause?.join()
-            state.update {
-                it.copy(
-                    downloadingCode = code,
-                    downloadPhase = ProvinceDownloadPhase.DOWNLOADING,
-                    progress = if (resume) it.progress else null,
-                    errorMessage = null
-                )
+
+        val previousJob = activeJob
+        val previousCode = activeCode
+        if (previousCode != null && previousCode != key && previousJob?.isActive == true) {
+            updateProvinceDownload(previousCode) {
+                it.copy(phase = ProvinceDownloadPhase.PAUSED, errorMessage = null)
             }
-            try {
-                manager.installProvince(
-                    ProvinceDownloadSpec(
-                        provinceCode = code.removePrefix("VN-"),
-                        baseZipUrl = basePack.url,
-                        baseZipSha256 = basePack.sha256,
-                        overlayUrl = pack.overlayPack?.url,
-                        overlaySha256 = pack.overlayPack?.sha256
-                    )
-                ) { progress -> state.update { it.copy(progress = progress) } }
-                state.update {
-                    it.copy(
-                        installed = installedCodes(),
-                        downloadingCode = null,
-                        downloadPhase = ProvinceDownloadPhase.IDLE,
-                        progress = null,
-                        errorMessage = null
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                state.update {
-                    it.copy(
-                        downloadingCode = null,
-                        downloadPhase = ProvinceDownloadPhase.ERROR,
-                        errorMessage = R.string.province_download_error
-                    )
-                }
-            }
+            previousJob.cancel()
+        }
+
+        val generation = ++activeGeneration
+        activeCode = key
+        updateProvinceDownload(key) { existing ->
+            ProvinceDownloadState(
+                phase = ProvinceDownloadPhase.DOWNLOADING,
+                progress = if (resume) existing.progress else null,
+                errorMessage = null
+            )
+        }
+
+        activeJob = viewModelScope.launch {
+            previousJob?.join()
+            if (generation != activeGeneration) return@launch
+            runInstallJob(key, generation, pack, basePack.url, basePack.sha256)
         }
     }
 
-    fun pause() {
-        val job = downloadJob ?: return
-        state.update { it.copy(downloadPhase = ProvinceDownloadPhase.PAUSED) }
-        pauseJob = viewModelScope.launch {
-            job.cancel()
-            job.join()
+    fun pause(code: String? = null) {
+        val key = (code ?: activeCode)?.mapKey() ?: return
+        val current = state.value.downloadStateOf(key)
+        if (current.phase != ProvinceDownloadPhase.DOWNLOADING) return
+        val jobToStop = if (activeCode == key) {
+            activeGeneration++
+            activeCode = null
+            activeJob.also { activeJob = null }
+        } else {
+            null
+        }
+        updateProvinceDownload(key) { it.copy(phase = ProvinceDownloadPhase.PAUSED, errorMessage = null) }
+        jobToStop?.cancel()
+    }
+
+    fun cancel(code: String) {
+        val key = code.mapKey()
+        val jobToStop = if (activeCode == key) {
+            activeGeneration++
+            activeCode = null
+            activeJob.also { activeJob = null }
+        } else {
+            null
+        }
+        jobToStop?.cancel()
+        state.update { current ->
+            val updatedMap = current.downloads - key
+            current.copy(downloads = updatedMap)
+        }
+        viewModelScope.launch {
+            jobToStop?.join()
+            withContext(Dispatchers.IO) {
+                manager.cleanupPartialDownload(key.removePrefix(VN_PREFIX))
+            }
+            state.update { it.copy(installed = installedCodes()) }
         }
     }
 
     fun remove(code: String) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            manager.deleteProvince(code.removePrefix("VN-"))
+        val key = code.mapKey()
+        cancel(key)
+        viewModelScope.launch(Dispatchers.IO) {
+            manager.deleteProvince(key.removePrefix(VN_PREFIX))
             state.update { it.copy(installed = installedCodes()) }
         }
     }
@@ -206,7 +248,71 @@ class ProvinceMapViewModel @Inject constructor(
         state.update { it.copy(installed = installedCodes()) }
     }
 
+    private suspend fun runInstallJob(
+        key: String,
+        generation: Long,
+        pack: RemoteProvincePack,
+        baseUrl: String,
+        baseSha256: String
+    ) {
+        try {
+            manager.installProvince(
+                spec = ProvinceDownloadSpec(
+                    provinceCode = key.removePrefix(VN_PREFIX),
+                    baseZipUrl = baseUrl,
+                    baseZipSha256 = baseSha256,
+                    overlayUrl = pack.overlayPack?.url,
+                    overlaySha256 = pack.overlayPack?.sha256
+                ),
+                onProgress = { progress ->
+                    if (generation == activeGeneration && activeCode == key) {
+                        updateProvinceDownload(key) { it.copy(progress = progress) }
+                    }
+                },
+                onVerifying = {
+                    if (generation == activeGeneration && activeCode == key) {
+                        updateProvinceDownload(key) { it.copy(phase = ProvinceDownloadPhase.VERIFYING) }
+                    }
+                }
+            )
+            if (generation == activeGeneration) {
+                activeCode = null
+                activeJob = null
+                state.update { current ->
+                    current.copy(
+                        installed = installedCodes(),
+                        downloads = current.downloads - key
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (generation == activeGeneration) {
+                activeCode = null
+                activeJob = null
+                updateProvinceDownload(key) {
+                    it.copy(phase = ProvinceDownloadPhase.FAILED, errorMessage = R.string.province_download_error)
+                }
+            }
+        }
+    }
+
+    private fun updateProvinceDownload(
+        key: String,
+        transform: (ProvinceDownloadState) -> ProvinceDownloadState
+    ) {
+        state.update { current ->
+            val prev = current.downloadStateOf(key)
+            current.copy(downloads = current.downloads + (key to transform(prev)))
+        }
+    }
+
     private fun installedCodes(): Set<String> = layout.listInstalledProvinceCodes().map { it.mapKey() }.toSet()
+
+    private companion object {
+        const val VN_PREFIX = "VN-"
+    }
 }
 
 internal fun String.mapKey(): String = "VN-${trim().uppercase().removePrefix("VN-")}"

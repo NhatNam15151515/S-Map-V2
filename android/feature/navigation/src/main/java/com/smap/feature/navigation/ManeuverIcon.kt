@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -18,7 +19,11 @@ import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.TurnManeuver
 
 @Composable
-internal fun ManeuverIcon(maneuver: TurnManeuver, size: Dp = SMapTheme.spacing.xl) {
+internal fun ManeuverIcon(
+    maneuver: TurnManeuver,
+    size: Dp = SMapTheme.spacing.navPrimaryIconSize,
+    tint: Color = SMapTheme.colors.primary
+) {
     val isArrival = maneuver == TurnManeuver.ARRIVE
     val isRoundabout = maneuver == TurnManeuver.ROUNDABOUT
     Icon(
@@ -31,7 +36,7 @@ internal fun ManeuverIcon(maneuver: TurnManeuver, size: Dp = SMapTheme.spacing.x
         modifier = Modifier.size(size).graphicsLayer {
             if (!isArrival && !isRoundabout) rotationZ = maneuverRotation(maneuver)
         },
-        tint = SMapTheme.colors.primary
+        tint = tint
     )
 }
 

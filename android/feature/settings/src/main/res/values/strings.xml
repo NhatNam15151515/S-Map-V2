@@ -22,9 +22,16 @@
     <string name="contribution_tab_speed">Speed limits</string>
     <string name="contribution_tab_added">Added places</string>
     <string name="contribution_tab_edited">Edited places</string>
+    <string name="contribution_tab_lanes">Lanes</string>
     <string name="contribution_empty_speed">No saved speed limits</string>
     <string name="contribution_empty_added">No added places</string>
     <string name="contribution_empty_edited">No edited places</string>
+    <string name="contribution_empty_lanes">No saved lane contributions</string>
+    <string name="contribution_lane_preset_mixed">Mixed lanes (←↑ | ↑ | ↑→)</string>
+    <string name="contribution_lane_preset_moto_right">Motorcycles keep right</string>
+    <string name="contribution_lane_preset_bridge_left">Bridge ramp on left</string>
+    <string name="contribution_lane_preset_bridge_right">Bridge ramp on right</string>
+    <string name="contribution_lane_bridge_tag">Bridge / overpass</string>
     <string name="contribution_unavailable">Couldn’t load saved contributions</string>
     <string name="contribution_speed_value">%1$d km/h</string>
     <string name="contribution_coordinates">%1$.5f, %2$.5f</string>

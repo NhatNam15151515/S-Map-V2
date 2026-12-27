@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,13 +26,15 @@ internal fun ProvinceMapSheet(
     model: ProvinceMapViewModel,
     onClose: () -> Unit
 ) {
+    val downloadState = state.downloadStateOf(province.code)
+    val errorRes = downloadState.errorMessage ?: state.errorMessage
     LiquidGlassBottomSheet(onDismissRequest = onClose) {
         Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
             ProvincePackSummary(province, state.manifest[province.code])
-            state.errorMessage?.let {
+            errorRes?.let {
                 Text(stringResource(it), color = SMapTheme.colors.danger, style = SMapTheme.typography.body)
             }
-            ProvinceDownloadControls(province.code, state, model)
+            ProvinceDownloadControls(province.code, state, downloadState, model)
         }
     }
 }
@@ -59,56 +62,104 @@ private fun ProvincePackSummary(province: ProvinceBoundary, pack: RemoteProvince
 }
 
 @Composable
-private fun ProvinceDownloadControls(code: String, state: ProvinceMapState, model: ProvinceMapViewModel) {
+private fun ProvinceDownloadControls(
+    code: String,
+    state: ProvinceMapState,
+    downloadState: ProvinceDownloadState,
+    model: ProvinceMapViewModel
+) {
     val available = state.manifest[code]?.basePack != null
-    val canDownload = available && state.downloadingCode == null
-    if (state.downloadingCode == code && state.downloadPhase != ProvinceDownloadPhase.ERROR) {
-        DownloadProgressControls(code, state, model)
-    } else if (code in state.installed) {
-        Button(onClick = { model.open(code) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.province_open))
+    val isInProgress = downloadState.phase == ProvinceDownloadPhase.DOWNLOADING ||
+        downloadState.phase == ProvinceDownloadPhase.PAUSED ||
+        downloadState.phase == ProvinceDownloadPhase.VERIFYING
+    when {
+        isInProgress -> DownloadProgressControls(code, downloadState, model)
+        code in state.installed -> InstalledProvinceControls(code, available, model)
+        else -> UninstalledProvinceControls(code, available, state.errorMessage == null, model)
+    }
+}
+
+@Composable
+private fun InstalledProvinceControls(code: String, available: Boolean, model: ProvinceMapViewModel) {
+    Button(onClick = { model.open(code) }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.province_open))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+        TextButton(onClick = { model.download(code) }, enabled = available) {
+            Text(stringResource(R.string.province_update))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-            TextButton(onClick = { model.download(code) }, enabled = canDownload) {
-                Text(stringResource(R.string.province_update))
-            }
-            TextButton(onClick = { model.remove(code) }) {
-                Text(stringResource(R.string.province_delete))
-            }
-        }
-    } else {
-        if (!available && state.errorMessage == null) {
-            Text(
-                stringResource(R.string.province_pack_unavailable),
-                style = SMapTheme.typography.body,
-                color = SMapTheme.colors.mutedContent
-            )
-        }
-        Button(
-            enabled = canDownload,
-            onClick = { model.download(code) },
-            modifier = Modifier.fillMaxWidth()
+        TextButton(
+            onClick = { model.remove(code) },
+            colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
         ) {
-            Text(stringResource(R.string.province_download))
+            Text(stringResource(R.string.province_delete))
         }
     }
 }
 
 @Composable
-private fun DownloadProgressControls(code: String, state: ProvinceMapState, model: ProvinceMapViewModel) {
-    val progress = state.progress?.fraction ?: INDETERMINATE_PROGRESS
+private fun UninstalledProvinceControls(
+    code: String,
+    available: Boolean,
+    showUnavailableHint: Boolean,
+    model: ProvinceMapViewModel
+) {
+    if (!available && showUnavailableHint) {
+        Text(
+            stringResource(R.string.province_pack_unavailable),
+            style = SMapTheme.typography.body,
+            color = SMapTheme.colors.mutedContent
+        )
+    }
+    Button(
+        enabled = available,
+        onClick = { model.download(code) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(R.string.province_download))
+    }
+}
+
+@Composable
+private fun DownloadProgressControls(
+    code: String,
+    downloadState: ProvinceDownloadState,
+    model: ProvinceMapViewModel
+) {
+    val progress = downloadState.progress?.fraction ?: INDETERMINATE_PROGRESS
+    val percent = (progress * PERCENT_MULTIPLIER).toInt()
+    if (downloadState.phase == ProvinceDownloadPhase.VERIFYING) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        Text(
+            stringResource(R.string.province_download_verifying),
+            style = SMapTheme.typography.label,
+            color = SMapTheme.colors.content
+        )
+        return
+    }
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    Text(
-        stringResource(R.string.province_download_progress, (progress * PERCENT_MULTIPLIER).toInt()),
-        style = SMapTheme.typography.label,
-        color = SMapTheme.colors.content
-    )
-    if (state.downloadPhase == ProvinceDownloadPhase.PAUSED) {
-        Button(onClick = { model.download(code, resume = true) }) {
-            Text(stringResource(R.string.province_resume))
-        }
+    val statusText = if (downloadState.phase == ProvinceDownloadPhase.PAUSED) {
+        stringResource(R.string.province_download_paused_progress, percent)
     } else {
-        TextButton(onClick = model::pause) { Text(stringResource(R.string.province_pause)) }
+        stringResource(R.string.province_download_progress, percent)
+    }
+    Text(statusText, style = SMapTheme.typography.label, color = SMapTheme.colors.content)
+    Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+        if (downloadState.phase == ProvinceDownloadPhase.PAUSED) {
+            Button(onClick = { model.download(code, resume = true) }) {
+                Text(stringResource(R.string.province_resume))
+            }
+        } else {
+            TextButton(onClick = { model.pause(code) }) {
+                Text(stringResource(R.string.province_pause))
+            }
+        }
+        TextButton(
+            onClick = { model.cancel(code) },
+            colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
+        ) {
+            Text(stringResource(R.string.province_cancel))
+        }
     }
 }
 

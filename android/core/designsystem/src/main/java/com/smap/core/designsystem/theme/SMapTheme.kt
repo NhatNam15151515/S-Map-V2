@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.smap.core.designsystem.tokens.BridgeBannerPalette
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.GlassTokenValues
 import com.smap.core.designsystem.tokens.GlassTokens
@@ -32,6 +33,7 @@ private val LocalSMapRadius = staticCompositionLocalOf { SMapRadius }
 private val LocalSMapRouteLines = staticCompositionLocalOf { SMapRouteLines }
 private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyTokens }
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
+private val LocalSMapBridgeBanner = staticCompositionLocalOf { ColorTokens.bridgeBannerLight }
 
 object SMapTheme {
     val isDarkTheme: Boolean
@@ -73,6 +75,11 @@ object SMapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSMapMotion.current
+
+    val bridgeBanner: BridgeBannerPalette
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapBridgeBanner.current
 }
 
 @Composable
@@ -89,6 +96,7 @@ fun SMapTheme(
         else -> ColorTokens.light
     }
     val glass = if (darkTheme) GlassTokenValues.dark else GlassTokenValues.light
+    val bridgeBanner = if (darkTheme) ColorTokens.bridgeBannerDark else ColorTokens.bridgeBannerLight
 
     CompositionLocalProvider(
         LocalSMapColors provides colors,
@@ -98,7 +106,8 @@ fun SMapTheme(
         LocalSMapRadius provides SMapRadius,
         LocalSMapRouteLines provides SMapRouteLines,
         LocalSMapTypography provides SMapTypographyTokens,
-        LocalSMapMotion provides SMapMotion
+        LocalSMapMotion provides SMapMotion,
+        LocalSMapBridgeBanner provides bridgeBanner
     ) {
         val palette = if (darkTheme) darkColorScheme() else lightColorScheme()
         MaterialTheme(

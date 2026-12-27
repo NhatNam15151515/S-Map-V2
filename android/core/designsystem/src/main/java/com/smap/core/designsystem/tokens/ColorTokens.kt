@@ -26,7 +26,16 @@ data class ProvinceMapPalette(
 data class RouteLinePalette(
     val casing: Color,
     val main: Color,
-    val alternative: Color
+    val alternative: Color,
+    val bridgeCasing: Color,
+    val bridgeMain: Color
+)
+
+data class BridgeBannerPalette(
+    val accent: Color,
+    val tint: Color,
+    val badgeContainer: Color,
+    val badgeContent: Color
 )
 
 data class BuildingFootprintPalette(val fill: Color, val outline: Color)
@@ -63,6 +72,19 @@ object ColorTokens {
     // Màu xanh Google Blue của chấm vị trí hiện tại.
     val locationDot = Color(0xFF1A73E8)
 
+    val bridgeBannerLight = BridgeBannerPalette(
+        accent = Color(0xFF7C3AED),
+        tint = Color(0xFF7C3AED).copy(alpha = 0.18f),
+        badgeContainer = Color(0xFF7C3AED).copy(alpha = 0.16f),
+        badgeContent = Color(0xFF5B21B6)
+    )
+    val bridgeBannerDark = BridgeBannerPalette(
+        accent = Color(0xFFA78BFA),
+        tint = Color(0xFFA78BFA).copy(alpha = 0.20f),
+        badgeContainer = Color(0xFFA78BFA).copy(alpha = 0.22f),
+        badgeContent = Color(0xFFEDE9FE)
+    )
+
     // Bảng màu tuyến đường ở giao diện sáng (kiểu Google Maps).
     val routeLineLight = RouteLinePalette(
         // Viền trắng nhẹ giúp tuyến nổi bật trên nền bản đồ.
@@ -70,7 +92,11 @@ object ColorTokens {
         // Tuyến chính xanh Google Blue.
         main = Color(0xFF1A73E8),
         // Tuyến phụ xám xanh nhạt hơn.
-        alternative = Color(0xCC9AA0A6)
+        alternative = Color(0xCC9AA0A6),
+        // Viền sáng tím cho đoạn lên cầu / cầu vượt.
+        bridgeCasing = Color(0xEBF5F3FF),
+        // Tím Violet nổi bật cho đoạn chuẩn bị lên cầu + mặt cầu.
+        bridgeMain = Color(0xFF7C3AED)
     )
 
     // Bảng màu tuyến đường ở giao diện tối (kiểu Google Maps Dark).
@@ -80,7 +106,11 @@ object ColorTokens {
         // Tuyến chính xanh sáng (Google Blue 300).
         main = Color(0xFF8AB4F8),
         // Tuyến phụ xám trung tính.
-        alternative = Color(0xCC80868B)
+        alternative = Color(0xCC80868B),
+        // Viền tím đậm tách biệt rõ trên nền bản đồ tối.
+        bridgeCasing = Color(0xEB2E1065),
+        // Tím sáng cho đoạn lên cầu / cầu vượt ở nền tối.
+        bridgeMain = Color(0xFFA78BFA)
     )
 
     // Bảng màu bản đồ 34 tỉnh ở giao diện sáng (tông Google palette dịu).

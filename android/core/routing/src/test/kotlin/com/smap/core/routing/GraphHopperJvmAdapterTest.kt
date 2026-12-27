@@ -63,6 +63,64 @@ class GraphHopperJvmAdapterTest {
     }
 
     @Test
+    fun extractsBridgeSegmentsFromGraphHopperRoadEnvironmentPathDetails() {
+        val root = Files.createTempDirectory("bridge_test").toFile()
+        val adapter = GraphHopperJvmAdapter()
+        try {
+            val osm = File(root, "bridge.osm")
+            osm.writeText(
+                """
+                <osm version="0.6">
+                    <node id="1" lat="10.7700" lon="106.7000"/>
+                    <node id="2" lat="10.7730" lon="106.7000"/>
+                    <node id="3" lat="10.7750" lon="106.7000"/>
+                    <node id="4" lat="10.7780" lon="106.7000"/>
+                    <way id="10">
+                        <nd ref="1"/><nd ref="2"/>
+                        <tag k="highway" v="primary"/>
+                        <tag k="name" v="Đường dẫn Cầu Chà Và"/>
+                    </way>
+                    <way id="11">
+                        <nd ref="2"/><nd ref="3"/>
+                        <tag k="highway" v="primary"/>
+                        <tag k="bridge" v="yes"/>
+                        <tag k="name" v="Cầu Chà Và"/>
+                    </way>
+                    <way id="12">
+                        <nd ref="3"/><nd ref="4"/>
+                        <tag k="highway" v="primary"/>
+                        <tag k="name" v="Bến Cần Giuộc"/>
+                    </way>
+                </osm>
+                """.trimIndent()
+            )
+            val graph = File(root, "graph")
+            val config = adapter.buildConfig(graph).apply {
+                putObject("datareader.file", osm.absolutePath)
+                putObject("prepare.min_network_size", 0)
+                putObject("graph.dataaccess.default_type", "RAM_STORE")
+            }
+            GraphHopper().init(config).importOrLoad().close()
+            adapter.load(graph)
+            val outcome = adapter.route(
+                listOf(GeoPoint(10.7702, 106.7000), GeoPoint(10.7778, 106.7000)),
+                VehicleProfile.MOTORCYCLE,
+                false
+            )
+            assertTrue(outcome.toString(), outcome is RoutingOutcome.Success)
+            val route = (outcome as RoutingOutcome.Success).primary
+            assertEquals(1, route.bridgeSegments.size)
+            val seg = route.bridgeSegments.single()
+            assertEquals("Cầu Chà Và", seg.name)
+            assertTrue("Expected bridge >= 150m, got ${seg.bridgeLengthMeters}", seg.bridgeLengthMeters >= 150.0)
+            assertTrue(seg.approachAndBridgePoints.size >= 2)
+        } finally {
+            adapter.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `GhzArchiveExtractor extracts valid ghz archive and skips re-extract when already present`() {
         val tempRoot = Files.createTempDirectory("ghz_test").toFile()
         try {

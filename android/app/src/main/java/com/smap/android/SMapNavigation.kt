@@ -442,7 +442,7 @@ private fun MapDownloadOverlay(visible: Boolean, navController: NavHostControlle
             onDismiss = onDismiss,
             onDownload = {
                 onDismiss()
-                navController.navigate(AppRoute.MAP_DOWNLOADS) { launchSingleTop = true }
+                navController.selectTab(AppRoute.SETTINGS)
             }
         )
     }

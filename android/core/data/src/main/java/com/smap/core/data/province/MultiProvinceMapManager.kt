@@ -50,7 +50,8 @@ class MultiProvinceMapManager(
 
     suspend fun installProvince(
         spec: ProvinceDownloadSpec,
-        onProgress: (DownloadProgress) -> Unit = {}
+        onProgress: (DownloadProgress) -> Unit = {},
+        onVerifying: () -> Unit = {}
     ): OfflineMapGateState {
         val normCode = spec.provinceCode.trim().uppercase()
         val zipCache = File(cacheDir, "pack_${normCode.lowercase()}.zip")
@@ -60,6 +61,7 @@ class MultiProvinceMapManager(
             expectedSha256 = spec.baseZipSha256,
             onProgress = onProgress
         )
+        onVerifying()
         withContext(Dispatchers.IO) {
             try {
                 AtomicZipExtractor.extract(
@@ -99,6 +101,20 @@ class MultiProvinceMapManager(
         )
     }
 
+    fun cleanupPartialDownload(provinceCode: String) {
+        val normCode = provinceCode.trim().uppercase()
+        val zipCache = File(cacheDir, "pack_${normCode.lowercase()}.zip")
+        val zipPart = File(cacheDir, "${zipCache.name}$PART_SUFFIX")
+        val overlayFile = layout.overlayDbFile(normCode)
+        val overlayPart = File(overlayFile.parentFile, "${overlayFile.name}$PART_SUFFIX")
+        val provinceDir = layout.provinceDir(normCode)
+        val extractTmp = File(provinceDir.parentFile, "${provinceDir.name}$EXTRACT_TMP_SUFFIX")
+        zipCache.delete()
+        zipPart.delete()
+        overlayPart.delete()
+        if (extractTmp.exists()) extractTmp.deleteRecursively()
+    }
+
     fun deleteProvince(provinceCode: String): OfflineMapGateState {
         val dir = layout.provinceDir(provinceCode)
         if (dir.exists()) {
@@ -117,4 +133,9 @@ class MultiProvinceMapManager(
         installedProvinceCodes = layout.listInstalledProvinceCodes(),
         hasNationalPack = layout.nationalPoiDbFile().exists()
     )
+
+    private companion object {
+        const val PART_SUFFIX = ".part"
+        const val EXTRACT_TMP_SUFFIX = ".extract_tmp"
+    }
 }

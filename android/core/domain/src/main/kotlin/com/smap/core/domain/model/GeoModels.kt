@@ -52,6 +52,29 @@ data class RouteStep(
     val pausedDurationSeconds: Double = 0.0
 )
 
+data class BridgeSegment(
+    val bridgeStartIndex: Int,
+    val bridgeEndIndex: Int,
+    val approachStartIndex: Int,
+    val bridgeStartMeters: Double,
+    val bridgeEndMeters: Double,
+    val approachStartMeters: Double,
+    val bridgeLengthMeters: Double,
+    val name: String = "",
+    val approachAndBridgePoints: List<GeoPoint> = emptyList()
+)
+
+enum class BridgeGuidancePhase {
+    APPROACHING,
+    ON_BRIDGE
+}
+
+data class ActiveBridgeGuidance(
+    val phase: BridgeGuidancePhase,
+    val distanceToBridgeMeters: Double,
+    val bridgeName: String = ""
+)
+
 enum class SpeedSource(val priority: Int) {
     USER_MANUAL(priority = 3),
     OSM(priority = 2),

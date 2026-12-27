@@ -4,6 +4,7 @@ package com.smap.android
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.smap.core.domain.model.BridgeSegment
 import com.smap.core.domain.model.GeoPoint
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.map.MapRouteLine
@@ -63,7 +64,11 @@ internal fun RoutePreviewOverlay(
 
 internal fun RoutePreviewUiState.mapLines(): List<MapRouteLine> = if (visible) {
     alternatives.mapIndexed { index, route ->
-        MapRouteLine(route.polyline, selected = index == selectedRouteIndex)
+        MapRouteLine(
+            points = route.polyline,
+            selected = index == selectedRouteIndex,
+            bridgeHighlights = route.bridgeSegments.map(BridgeSegment::approachAndBridgePoints)
+        )
     }
 } else {
     emptyList()

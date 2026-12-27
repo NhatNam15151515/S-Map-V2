@@ -1,5 +1,7 @@
 package com.smap.core.navigation
 
+import com.smap.core.domain.model.ActiveBridgeGuidance
+import com.smap.core.domain.model.ActiveLaneGuidance
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.TripLeg
 import com.smap.core.domain.model.TurnManeuver
@@ -7,6 +9,7 @@ import com.smap.core.domain.safety.MatchedHazard
 import com.smap.core.domain.safety.SpeedAlertDecision
 import com.smap.core.domain.safety.SpeedAlertKind
 import com.smap.core.routing.CalculatedRoute
+import com.smap.core.routing.VehicleProfile
 
 data class GpsTick(
     val point: GeoPoint,
@@ -81,7 +84,10 @@ data class NavigationState(
     val waypointSkipProposal: WaypointSkipProposal? = null,
     val skippedWaypointIndices: Set<Int> = emptySet(),
     val travelBearingDeg: Double? = null,
-    val speedLimitConflict: SpeedLimitConflict? = null
+    val speedLimitConflict: SpeedLimitConflict? = null,
+    val activeBridgeGuidance: ActiveBridgeGuidance? = null,
+    val activeProfile: VehicleProfile = VehicleProfile.MOTORCYCLE,
+    val activeLaneGuidance: ActiveLaneGuidance? = null
 ) {
     val remainingPolyline: List<GeoPoint>?
         get() {

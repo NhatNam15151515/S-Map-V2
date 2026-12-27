@@ -91,3 +91,17 @@ data class PoiContributionEntity(
     val isSynced: Boolean = false,
     val note: String = ""
 )
+
+@Entity(tableName = DatabaseSchema.TABLE_LANE_CONTRIBUTIONS)
+data class LaneContributionEntity(
+    @PrimaryKey val clientId: String,
+    val lat: Double,
+    val lon: Double,
+    val headingDeg: Double?,
+    val isBridge: Boolean = false,
+    val lanesSpec: String,
+    val vehicleFilter: String = "all",
+    val source: String = "USER_MANUAL",
+    val createdAtMs: Long,
+    val isSynced: Boolean = false
+)

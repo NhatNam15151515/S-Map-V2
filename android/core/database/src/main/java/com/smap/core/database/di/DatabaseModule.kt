@@ -3,6 +3,7 @@ package com.smap.core.database.di
 import android.content.Context
 import com.smap.core.database.dao.CustomRouteDao
 import com.smap.core.database.dao.FavoriteDao
+import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.dao.RecentSearchDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
@@ -40,6 +41,9 @@ object DatabaseModule {
 
     @Provides
     fun providePoiContributionDao(db: SMapDatabase): PoiContributionDao = db.poiContributionDao()
+
+    @Provides
+    fun provideLaneContributionDao(db: SMapDatabase): LaneContributionDao = db.laneContributionDao()
 
     @Provides
     @Singleton

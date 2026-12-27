@@ -7,6 +7,7 @@ import androidx.room.Query
 import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.CustomRouteEntity
 import com.smap.core.database.entity.FavoritePlaceEntity
+import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.RecentSearchEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
@@ -162,6 +163,46 @@ interface PoiContributionDao {
         val existing = if (!targetKey.isNullOrBlank()) findByTargetPoiKey(targetKey) else null
         val toSave = if (existing != null) {
             item.copy(clientId = existing.clientId, isSynced = false)
+        } else {
+            item
+        }
+        upsert(toSave)
+    }
+}
+
+@Dao
+interface LaneContributionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: LaneContributionEntity)
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} ORDER BY createdAtMs DESC")
+    fun observeAll(): Flow<List<LaneContributionEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}")
+    suspend fun getAll(): List<LaneContributionEntity>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<LaneContributionEntity>
+
+    @Query("UPDATE ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    suspend fun markSynced(clientIds: List<String>)
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE clientId = :clientId")
+    suspend fun deleteById(clientId: String)
+
+    suspend fun upsertDeduplicated(item: LaneContributionEntity) {
+        val existing = getAll()
+        val candidatePoint = GeoPoint(item.lat, item.lon)
+        val duplicate = existing.firstOrNull { old ->
+            val dist = MapGeometryUtils.haversineMeters(candidatePoint, GeoPoint(old.lat, old.lon))
+            val headingClose = item.headingDeg == null ||
+                old.headingDeg == null ||
+                MapGeometryUtils.angularDiffDegrees(item.headingDeg, old.headingDeg) <=
+                DatabaseSchema.SPEED_DEDUP_HEADING_TOLERANCE_DEG
+            dist <= DatabaseSchema.SPEED_DEDUP_RADIUS_METERS && headingClose && old.isBridge == item.isBridge
+        }
+        val toSave = if (duplicate != null) {
+            item.copy(clientId = duplicate.clientId, isSynced = false)
         } else {
             item
         }

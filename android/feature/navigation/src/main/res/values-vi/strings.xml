@@ -10,6 +10,16 @@
     <string name="navigation_arrive_distance">Còn %1$s</string>
     <string name="navigation_arrive_at_place">Đến %1$s</string>
     <string name="navigation_arrive_destination">Đến điểm đến</string>
+    <string name="navigation_bridge_badge">LÊN CẦU</string>
+    <string name="navigation_bridge_approach_named">Lên cầu %1$s</string>
+    <string name="navigation_bridge_approach_generic">Giữ làn để lên cầu phía trước</string>
+    <string name="navigation_bridge_on_named">Đang qua cầu %1$s</string>
+    <string name="navigation_bridge_on_generic">Đi thẳng trên cầu</string>
+    <string name="navigation_lane_guidance_cd">Chỉ dẫn làn đường</string>
+    <string name="navigation_lane_keep_left_bridge">Giữ trái để lên cầu %1$s</string>
+    <string name="navigation_lane_keep_right_bridge">Giữ phải để lên cầu %1$s</string>
+    <string name="navigation_lane_keep_left_turn">Chuẩn bị sang trái để rẽ</string>
+    <string name="navigation_lane_keep_right_turn">Giữ làn phải để rẽ</string>
     <string name="navigation_turn_distance">Sau %1$s</string>
     <string name="navigation_after">Sau đó</string>
     <string name="navigation_maneuver_straight">Đi thẳng</string>
