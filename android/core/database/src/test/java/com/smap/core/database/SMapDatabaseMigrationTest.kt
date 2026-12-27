@@ -112,4 +112,139 @@ class SMapDatabaseMigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun migration3To4AddsSyncStatusAndCompactGeometryColumnsSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_3_4_test.db"
+        context.deleteDatabase(dbName)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_CUSTOM_ROUTES}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY, " +
+                            "`name` TEXT NOT NULL, " +
+                            "`pointsJson` TEXT NOT NULL, " +
+                            "`distanceMeters` REAL NOT NULL, " +
+                            "`durationSeconds` REAL NOT NULL, " +
+                            "`updatedAtMs` INTEGER NOT NULL, " +
+                            "`isSynced` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_FAVORITES}` (" +
+                            "`poiKey` TEXT NOT NULL PRIMARY KEY, " +
+                            "`name` TEXT NOT NULL, " +
+                            "`category` TEXT NOT NULL, " +
+                            "`address` TEXT NOT NULL, " +
+                            "`lat` REAL NOT NULL, " +
+                            "`lon` REAL NOT NULL, " +
+                            "`savedAtMs` INTEGER NOT NULL, " +
+                            "`isSynced` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` " +
+                            "(`clientId` TEXT NOT NULL PRIMARY KEY, `isSynced` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` " +
+                            "(`clientId` TEXT NOT NULL PRIMARY KEY, `isSynced` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` " +
+                            "(`clientId` TEXT NOT NULL PRIMARY KEY, `isSynced` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO `${DatabaseSchema.TABLE_CUSTOM_ROUTES}` " +
+                            "VALUES ('r1', 'Lo trinh cu', '[]', 1200.0, 180.0, 5000, 0)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO `${DatabaseSchema.TABLE_FAVORITES}` " +
+                            "VALUES ('p1', 'Quan quen', 'cafe', 'HCM', 10.77, 106.69, 4000, 0)"
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        val sqliteDb = helper.writableDatabase
+        SMapDatabase.MIGRATION_3_4.migrate(sqliteDb)
+
+        sqliteDb.query(
+            "SELECT name, syncStatus, searchKeywords, length(geometryBlob) " +
+                "FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE clientId = 'r1'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Lo trinh cu", cursor.getString(0))
+            assertEquals(DatabaseSchema.SYNC_STATUS_PENDING, cursor.getString(1))
+            assertEquals("", cursor.getString(2))
+            assertEquals(0, cursor.getInt(3))
+        }
+        sqliteDb.query(
+            "SELECT name, syncStatus, updatedAtMs FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = 'p1'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Quan quen", cursor.getString(0))
+            assertEquals(DatabaseSchema.SYNC_STATUS_PENDING, cursor.getString(1))
+            assertEquals(4000L, cursor.getLong(2))
+        }
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun migration4To5AddsStandardizedContributionEnvelopeColumnsSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_4_5_test.db"
+        context.deleteDatabase(dbName)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY, `createdAtMs` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY, `createdAtMs` INTEGER NOT NULL DEFAULT 0)"
+                    )
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` VALUES ('s1', 9000)")
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` VALUES ('p1')")
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` VALUES ('l1', 8000)")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        val sqliteDb = helper.writableDatabase
+        SMapDatabase.MIGRATION_4_5.migrate(sqliteDb)
+
+        sqliteDb.query(
+            "SELECT actionType, vehicleType, reviewStatus, updatedAtMs " +
+                "FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE clientId = 's1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(DatabaseSchema.ACTION_ADD, c.getString(0))
+            assertEquals(DatabaseSchema.VEHICLE_ALL, c.getString(1))
+            assertEquals(DatabaseSchema.REVIEW_STATUS_PENDING, c.getString(2))
+            assertEquals(9000L, c.getLong(3))
+        }
+        sqliteDb.query(
+            "SELECT sourceTier, reviewStatus FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE clientId = 'p1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(DatabaseSchema.SOURCE_TIER_USER_VERIFIED, c.getInt(0))
+            assertEquals(DatabaseSchema.REVIEW_STATUS_PENDING, c.getString(1))
+        }
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
 }

@@ -1,6 +1,7 @@
 package com.smap.core.sync
 
 import androidx.work.WorkManager
+import com.google.firebase.auth.FirebaseAuth
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.sync.di.SyncClientFactory
 import kotlinx.coroutines.flow.StateFlow
@@ -54,12 +55,16 @@ class AuthSyncManager(
     }
 
     fun enqueueBackgroundSync() {
-        if (sessionStore.currentSession() != null) {
+        val hasFirebaseUser = runCatching { FirebaseAuth.getInstance().currentUser != null }.getOrDefault(false)
+        if (sessionStore.currentSession() != null || hasFirebaseUser) {
             enqueueWork()
         }
     }
 
+    private val firestoreSync = FirestoreSyncEngine(database)
+
     suspend fun syncNow(): SyncOutcome {
+        firestoreSync.syncForCurrentUser()
         val session = sessionStore.currentSession() ?: return SyncOutcome.SUCCESS
         return runSessionAwareSync(
             database = database,
@@ -69,6 +74,8 @@ class AuthSyncManager(
             syncApi = clientFactory.createSyncApi(session.apiBaseUrl)
         )
     }
+
+    suspend fun syncFirestoreNow(): Boolean = firestoreSync.syncForCurrentUser()
 
     suspend fun signOut() {
         val current = sessionStore.currentSession()

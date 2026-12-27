@@ -81,6 +81,12 @@ enum class SpeedSource(val priority: Int) {
     AI_OFFLINE(priority = 1)
 }
 
+enum class SourceTier(val level: Int) {
+    INTERPOLATED(level = 0),
+    OSM_ORIGINAL(level = 1),
+    USER_VERIFIED(level = 2)
+}
+
 data class SpeedLimitContribution(
     val id: String,
     val point: GeoPoint,
@@ -88,7 +94,15 @@ data class SpeedLimitContribution(
     val headingDeg: Double?,
     val source: SpeedSource,
     val confidence: Double = 1.0,
-    val isLocal: Boolean = false
+    val isLocal: Boolean = false,
+    val actionType: String = "ADD",
+    val targetId: String? = null,
+    val provinceId: String = "",
+    val baseDataVersion: String = "",
+    val vehicleType: String = "ALL",
+    val isBridge: Boolean = false,
+    val endPoint: GeoPoint? = null,
+    val reviewStatus: String = "PENDING"
 )
 
 enum class HazardType {
@@ -131,12 +145,14 @@ data class PoiItem(
     val confidence: AddressConfidence = AddressConfidence.EXACT,
     val isAddressPin: Boolean = false,
     val nearestHouseNumber: String? = null,
-    val prominence: Int = 0
+    val prominence: Int = 0,
+    val sourceTier: Int = SourceTier.OSM_ORIGINAL.level
 )
 
 enum class PoiActionType {
     CREATE,
-    UPDATE
+    UPDATE,
+    DELETE
 }
 
 data class PoiContribution(
@@ -151,7 +167,15 @@ data class PoiContribution(
     val houseNumber: String = "",
     val phone: String = "",
     val openingHours: String = "",
-    val note: String = ""
+    val note: String = "",
+    val provinceId: String = "",
+    val baseDataVersion: String = "",
+    val streetId: String = "",
+    val alleyName: String = "",
+    val sourceTier: Int = SourceTier.USER_VERIFIED.level,
+    val uid: String? = null,
+    val reviewStatus: String = "PENDING",
+    val updatedAtMs: Long = 0L
 )
 
 data class TripLeg(

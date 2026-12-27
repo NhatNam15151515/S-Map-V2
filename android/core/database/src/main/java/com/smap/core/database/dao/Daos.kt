@@ -42,22 +42,49 @@ interface FavoriteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(place: FavoritePlaceEntity)
 
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} ORDER BY savedAtMs DESC")
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
+            "WHERE syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}' " +
+            "ORDER BY savedAtMs DESC"
+    )
     fun observeAll(): Flow<List<FavoritePlaceEntity>>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey)")
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey LIMIT 1")
+    suspend fun findByKey(poiKey: String): FavoritePlaceEntity?
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
+            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
+    )
     fun observeIsFavorite(poiKey: String): Flow<Boolean>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey)")
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
+            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
+    )
     suspend fun existsByKey(poiKey: String): Boolean
 
     @Query("DELETE FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey")
     suspend fun deleteByKey(poiKey: String)
 
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE isSynced = 0")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
+            "SET syncStatus = '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}', " +
+            "isSynced = 0, updatedAtMs = :updatedAtMs WHERE poiKey = :poiKey"
+    )
+    suspend fun markDeletedPending(poiKey: String, updatedAtMs: Long)
+
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
+            "WHERE isSynced = 0 OR syncStatus != '${DatabaseSchema.SYNC_STATUS_SYNCED}'"
+    )
     suspend fun getUnsynced(): List<FavoritePlaceEntity>
 
-    @Query("UPDATE ${DatabaseSchema.TABLE_FAVORITES} SET isSynced = 1 WHERE poiKey IN (:poiKeys)")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
+            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
+            "WHERE poiKey IN (:poiKeys)"
+    )
     suspend fun markSynced(poiKeys: List<String>)
 }
 
@@ -84,16 +111,44 @@ interface CustomRouteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(route: CustomRouteEntity)
 
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} ORDER BY updatedAtMs DESC")
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} " +
+            "WHERE syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}' " +
+            "ORDER BY updatedAtMs DESC"
+    )
     fun observeAll(): Flow<List<CustomRouteEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE clientId = :clientId LIMIT 1")
+    suspend fun findById(clientId: String): CustomRouteEntity?
+
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_CUSTOM_ROUTES} " +
+            "SET name = :name, updatedAtMs = :updatedAtMs, isSynced = 0, " +
+            "syncStatus = '${DatabaseSchema.SYNC_STATUS_PENDING}' WHERE clientId = :clientId"
+    )
+    suspend fun rename(clientId: String, name: String, updatedAtMs: Long)
+
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_CUSTOM_ROUTES} " +
+            "SET syncStatus = '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}', " +
+            "isSynced = 0, updatedAtMs = :updatedAtMs WHERE clientId = :clientId"
+    )
+    suspend fun markDeletedPending(clientId: String, updatedAtMs: Long)
 
     @Query("DELETE FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE clientId = :clientId")
     suspend fun deleteById(clientId: String)
 
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} WHERE isSynced = 0")
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_CUSTOM_ROUTES} " +
+            "WHERE isSynced = 0 OR syncStatus != '${DatabaseSchema.SYNC_STATUS_SYNCED}'"
+    )
     suspend fun getUnsynced(): List<CustomRouteEntity>
 
-    @Query("UPDATE ${DatabaseSchema.TABLE_CUSTOM_ROUTES} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_CUSTOM_ROUTES} " +
+            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
+            "WHERE clientId IN (:clientIds)"
+    )
     suspend fun markSynced(clientIds: List<String>)
 }
 
@@ -111,7 +166,11 @@ interface SpeedLimitContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<SpeedLimitContributionEntity>
 
-    @Query("UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
+            "WHERE clientId IN (:clientIds)"
+    )
     suspend fun markSynced(clientIds: List<String>)
 
     /**
@@ -155,7 +214,11 @@ interface PoiContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<PoiContributionEntity>
 
-    @Query("UPDATE ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} " +
+            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
+            "WHERE clientId IN (:clientIds)"
+    )
     suspend fun markSynced(clientIds: List<String>)
 
     suspend fun upsertByTargetKey(item: PoiContributionEntity) {
@@ -184,7 +247,11 @@ interface LaneContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<LaneContributionEntity>
 
-    @Query("UPDATE ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} " +
+            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
+            "WHERE clientId IN (:clientIds)"
+    )
     suspend fun markSynced(clientIds: List<String>)
 
     @Query("DELETE FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE clientId = :clientId")

@@ -75,11 +75,118 @@ abstract class SMapDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val pending = DatabaseSchema.SYNC_STATUS_PENDING
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_CUSTOM_ROUTES}` " +
+                        "ADD COLUMN `geometryBlob` BLOB NOT NULL DEFAULT X''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_CUSTOM_ROUTES}` " +
+                        "ADD COLUMN `searchKeywords` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_CUSTOM_ROUTES}` " +
+                        "ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT '$pending'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_FAVORITES}` " +
+                        "ADD COLUMN `updatedAtMs` INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "UPDATE `${DatabaseSchema.TABLE_FAVORITES}` " +
+                        "SET `updatedAtMs` = `savedAtMs` WHERE `updatedAtMs` = 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_FAVORITES}` " +
+                        "ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT '$pending'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` " +
+                        "ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT '$pending'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` " +
+                        "ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT '$pending'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` " +
+                        "ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT '$pending'"
+                )
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateSpeedLimitsV5(db)
+                migratePoisV5(db)
+                migrateLanesV5(db)
+            }
+        }
+
+        private fun migrateSpeedLimitsV5(db: SupportSQLiteDatabase) {
+            val table = DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `actionType` TEXT NOT NULL DEFAULT '${DatabaseSchema.ACTION_ADD}'"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `targetId` TEXT")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `provinceId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `baseDataVersion` TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `vehicleType` TEXT NOT NULL DEFAULT '${DatabaseSchema.VEHICLE_ALL}'"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `isBridge` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `endLat` REAL")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `endLon` REAL")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT")
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `reviewStatus` TEXT NOT NULL " +
+                    "DEFAULT '${DatabaseSchema.REVIEW_STATUS_PENDING}'"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `updatedAtMs` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE `$table` SET `updatedAtMs` = `createdAtMs` WHERE `updatedAtMs` = 0")
+        }
+
+        private fun migratePoisV5(db: SupportSQLiteDatabase) {
+            val table = DatabaseSchema.TABLE_POI_CONTRIBUTIONS
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `provinceId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `baseDataVersion` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `streetId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `alleyName` TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `sourceTier` INTEGER NOT NULL " +
+                    "DEFAULT ${DatabaseSchema.SOURCE_TIER_USER_VERIFIED}"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT")
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `reviewStatus` TEXT NOT NULL " +
+                    "DEFAULT '${DatabaseSchema.REVIEW_STATUS_PENDING}'"
+            )
+        }
+
+        private fun migrateLanesV5(db: SupportSQLiteDatabase) {
+            val table = DatabaseSchema.TABLE_LANE_CONTRIBUTIONS
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `actionType` TEXT NOT NULL DEFAULT '${DatabaseSchema.ACTION_ADD}'"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `targetId` TEXT")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `provinceId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `baseDataVersion` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT")
+            db.execSQL(
+                "ALTER TABLE `$table` ADD COLUMN `reviewStatus` TEXT NOT NULL " +
+                    "DEFAULT '${DatabaseSchema.REVIEW_STATUS_PENDING}'"
+            )
+            db.execSQL("ALTER TABLE `$table` ADD COLUMN `updatedAtMs` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE `$table` SET `updatedAtMs` = `createdAtMs` WHERE `updatedAtMs` = 0")
+        }
+
         fun create(context: Context): SMapDatabase = Room.databaseBuilder(
             context.applicationContext,
             SMapDatabase::class.java,
             DatabaseSchema.DATABASE_NAME
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
 
         fun createInMemory(context: Context): SMapDatabase = Room.inMemoryDatabaseBuilder(
             context.applicationContext,

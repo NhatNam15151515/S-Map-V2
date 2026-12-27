@@ -15,10 +15,11 @@ class SMapSyncWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        val sessionStore = SharedPrefsAuthSessionStore(applicationContext)
-        val session = sessionStore.currentSession() ?: return Result.success()
         val database = SMapDatabase.create(applicationContext)
         return try {
+            FirestoreSyncEngine(database).syncForCurrentUser()
+            val sessionStore = SharedPrefsAuthSessionStore(applicationContext)
+            val session = sessionStore.currentSession() ?: return Result.success()
             val outcome = runSessionAwareSync(
                 database = database,
                 sessionStore = sessionStore,

@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -43,12 +43,14 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.wallpaper.FileAppWallpaperRepository
 import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
+import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
 import com.smap.core.designsystem.component.rememberDecodedWallpaper
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.map.MapViewModel
@@ -77,6 +79,7 @@ private object AppRoute {
     const val SPLASH = "splash"
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
+    const val BOOKMARK = "bookmark"
     const val SEARCH = "search"
     const val WAYPOINT_SEARCH = "waypoint_search"
     const val ROUTE_ORIGIN_SEARCH = "route_origin_search"
@@ -94,7 +97,7 @@ internal data class BottomTab(
     val contentDescriptionResource: Int
 )
 
-private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.SEARCH, AppRoute.ACTIVITY, AppRoute.SETTINGS)
+private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.BOOKMARK, AppRoute.ACTIVITY, AppRoute.SETTINGS)
 
 private const val BACKGROUND_LOGO_LIGHT_ALPHA = 0.12f
 private const val BACKGROUND_LOGO_DARK_ALPHA = 0.06f
@@ -130,6 +133,7 @@ internal fun SMapNavigation(
     var pendingCameraCache by remember { mutableStateOf<SavedCameraState?>(null) }
     var searchTargetMode by remember { mutableStateOf<SearchTargetMode>(SearchTargetMode.Normal) }
     var isPickingRoutePointOnMap by rememberSaveable { mutableStateOf(false) }
+    var pendingBookmarkAction by remember { mutableStateOf<PendingBookmarkAction?>(null) }
     LaunchedEffect(pendingCameraCache) {
         val pending = pendingCameraCache ?: return@LaunchedEffect
         kotlinx.coroutines.delay(NavigationConfig.CAMERA_CACHE_DEBOUNCE_MS)
@@ -157,7 +161,7 @@ internal fun SMapNavigation(
         }
     }
     val requestMap = { showMapNotice = true }
-    val openSearch = { navController.selectTab(AppRoute.SEARCH) }
+    val openSearch = { navController.navigate(AppRoute.SEARCH) { launchSingleTop = true } }
     PromptForOfflineMap(currentRoute, tiles, requestMap)
     NavigationWindowEffect(activity, navigating && !(showMapNotice && tiles == null))
     val homeMap = HomeMapUi(
@@ -180,6 +184,8 @@ internal fun SMapNavigation(
         onResetSearchTargetMode = { searchTargetMode = SearchTargetMode.Normal },
         isPickingRoutePointOnMap = isPickingRoutePointOnMap,
         onCancelRouteMapPick = { isPickingRoutePointOnMap = false },
+        pendingBookmarkAction = pendingBookmarkAction,
+        onConsumePendingBookmarkAction = { pendingBookmarkAction = null },
         search = search,
         requestMap = requestMap,
         speedAlerts = alerts,
@@ -212,7 +218,6 @@ internal fun SMapNavigation(
         backdropHaze,
         homeMap,
         searchUiState.showingMapResults || navigating || routePreviewVisible,
-        currentRoute == AppRoute.SEARCH,
         navController,
         places,
         settings,
@@ -230,6 +235,10 @@ internal fun SMapNavigation(
             restoreMapResultsAfterPoiClose = false
             search.clearMapResults()
             search.clearSearchInput()
+        },
+        onBookmarkAction = { action ->
+            pendingBookmarkAction = action
+            navController.selectTab(AppRoute.HOME)
         }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
@@ -243,7 +252,6 @@ private fun SMapNavigationContent(
     backdropHaze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
-    searchSelected: Boolean,
     navController: NavHostController,
     places: PoiContributionViewModel,
     settings: SettingsViewModel,
@@ -253,7 +261,8 @@ private fun SMapNavigationContent(
     wallpaperFile: File?,
     tileSource: MultiProvinceTileSource?,
     onPickRoutePointOnMap: () -> Unit,
-    onSearchResultSelected: () -> Unit
+    onSearchResultSelected: () -> Unit,
+    onBookmarkAction: (PendingBookmarkAction) -> Unit
 ) {
     val glassBackdrop = if (currentRoute == AppRoute.HOME) homeMap.backdrop ?: backdropHaze else backdropHaze
     val activeWallpaper = wallpaperFile.takeIf {
@@ -268,7 +277,6 @@ private fun SMapNavigationContent(
             backdropHaze,
             homeMap,
             hideHomeBottomBar,
-            searchSelected,
             activeWallpaper,
             navController::selectTab
         ) { map, modifier, bottomBarContentPadding ->
@@ -285,7 +293,8 @@ private fun SMapNavigationContent(
                 onboardingCompleted,
                 tileSource,
                 onPickRoutePointOnMap,
-                onSearchResultSelected
+                onSearchResultSelected,
+                onBookmarkAction
             )
         }
     }
@@ -312,7 +321,6 @@ private fun SMapScaffold(
     backdropHaze: HazeState,
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
-    searchSelected: Boolean,
     wallpaperFile: File?,
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
@@ -326,14 +334,12 @@ private fun SMapScaffold(
                 !(currentRoute == AppRoute.HOME && hideHomeBottomBar)
             ) {
                 SMapBottomBar(
-                    selectedRoute = if (searchSelected) AppRoute.SEARCH else currentRoute,
+                    selectedRoute = currentRoute,
                     hazeState = haze,
-                    onTabSelected = { tab ->
-                        if (tab.route == AppRoute.SEARCH) homeMap.openSearch() else selectTab(tab.route)
-                    },
+                    onTabSelected = { tab -> selectTab(tab.route) },
                     tabs = listOf(
                         BottomTab(AppRoute.HOME, Icons.Default.Home, DesignSystemR.string.home),
-                        BottomTab(AppRoute.SEARCH, Icons.Default.Search, R.string.tab_search_description),
+                        BottomTab(AppRoute.BOOKMARK, Icons.Default.Bookmark, R.string.tab_bookmark_description),
                         BottomTab(AppRoute.ACTIVITY, Icons.Default.History, R.string.tab_activity_description),
                         BottomTab(AppRoute.SETTINGS, Icons.Default.Settings, R.string.tab_settings_description)
                     )
@@ -472,7 +478,8 @@ private fun SMapNavHost(
     onboardingCompleted: Boolean,
     tileSource: MultiProvinceTileSource?,
     onPickRoutePointOnMap: () -> Unit,
-    onSearchResultSelected: () -> Unit
+    onSearchResultSelected: () -> Unit,
+    onBookmarkAction: (PendingBookmarkAction) -> Unit
 ) {
     val startRoute = if (onboardingCompleted) AppRoute.HOME else AppRoute.SPLASH
     NavHost(navController, startDestination = startRoute, modifier = modifier) {
@@ -493,6 +500,27 @@ private fun SMapNavHost(
             val routes: RouteDrawingViewModel = hiltViewModel()
             SideEffect { routes.speedAlertsEnabled = homeMap.speedAlerts.voiceEnabled }
             LocationControls(routes) { point -> MapTabScreen(places, routes, point, homeMap) }
+        }
+        composable(AppRoute.BOOKMARK) {
+            BookmarkScreen(
+                model = hiltViewModel(),
+                actions = BookmarkActions(
+                    onOpenPlace = { fav ->
+                        places.select(fav.toPoiItem())
+                        navController.selectTab(AppRoute.HOME)
+                    },
+                    onDirectionsToPlace = { fav ->
+                        onBookmarkAction(PendingBookmarkAction.DirectionsToPlace(fav.toPoiItem()))
+                    },
+                    onOpenSavedRoute = { route ->
+                        onBookmarkAction(PendingBookmarkAction.OpenSavedRoute(route))
+                    },
+                    onDrawNewRoute = {
+                        onBookmarkAction(PendingBookmarkAction.DrawNewRoute)
+                    }
+                ),
+                bottomContentPadding = bottomBarContentPadding
+            )
         }
         composable(AppRoute.SEARCH) {
             val submitOnMap: (String) -> Unit = { query ->
@@ -650,3 +678,12 @@ private fun SMapNavHost(
         }
     }
 }
+
+private fun FavoritePlaceEntity.toPoiItem(): PoiItem = PoiItem(
+    poiKey = poiKey,
+    name = name,
+    nameAscii = name,
+    category = category,
+    address = address,
+    point = GeoPoint(lat = lat, lon = lon)
+)

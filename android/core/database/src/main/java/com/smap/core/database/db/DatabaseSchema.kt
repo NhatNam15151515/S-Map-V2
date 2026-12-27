@@ -5,7 +5,7 @@ package com.smap.core.database.db
  */
 object DatabaseSchema {
     const val DATABASE_NAME: String = "smap_local.db"
-    const val DATABASE_VERSION: Int = 3
+    const val DATABASE_VERSION: Int = 5
 
     const val TABLE_TRIPS: String = "trips"
     const val TABLE_FAVORITES: String = "favorite_places"
@@ -14,6 +14,27 @@ object DatabaseSchema {
     const val TABLE_SPEED_LIMIT_CONTRIBUTIONS: String = "speed_limit_contributions"
     const val TABLE_POI_CONTRIBUTIONS: String = "poi_contributions"
     const val TABLE_LANE_CONTRIBUTIONS: String = "lane_contributions"
+
+    const val SYNC_STATUS_PENDING: String = "PENDING"
+    const val SYNC_STATUS_SYNCED: String = "SYNCED"
+    const val SYNC_STATUS_FAILED: String = "FAILED"
+    const val SYNC_STATUS_DELETED_PENDING: String = "DELETED_PENDING"
+
+    const val REVIEW_STATUS_PENDING: String = "PENDING"
+    const val REVIEW_STATUS_APPROVED: String = "APPROVED"
+    const val REVIEW_STATUS_REJECTED: String = "REJECTED"
+
+    const val ACTION_ADD: String = "ADD"
+    const val ACTION_EDIT: String = "EDIT"
+    const val ACTION_DELETE: String = "DELETE"
+
+    const val VEHICLE_ALL: String = "ALL"
+    const val VEHICLE_MOTORCYCLE: String = "MOTORCYCLE"
+    const val VEHICLE_CAR: String = "CAR"
+
+    const val SOURCE_TIER_INTERPOLATED: Int = 0
+    const val SOURCE_TIER_OSM_ORIGINAL: Int = 1
+    const val SOURCE_TIER_USER_VERIFIED: Int = 2
 
     const val PREFERENCES_FILE_NAME: String = "smap_user_prefs"
     const val SPEED_DEDUP_RADIUS_METERS: Double = 25.0

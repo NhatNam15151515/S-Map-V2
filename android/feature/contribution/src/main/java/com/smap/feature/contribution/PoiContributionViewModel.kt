@@ -201,6 +201,7 @@ class PoiContributionViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.toggleFavorite(poi)
+                authSyncManager?.enqueueBackgroundSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
