@@ -1,25 +1,31 @@
 package com.smap.core.data.province
 
+import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
+import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.LaneHint
+import com.smap.core.domain.model.LaneHintSource
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.SpeedSource
 import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.navigation.RouteSafetyData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
- * Loads traffic hazards and speed-limit signs from installed province `overlay.db` databases
- * along a route's bounding box. Local Room contributions are observed separately.
+ * Loads traffic hazards, speed-limit signs, and lane hints from installed province `overlay.db`
+ * databases along a route's bounding box. Local Room contributions are observed separately.
  */
 class MultiProvinceSafetyDataProvider(
     private val poiRepository: MultiProvincePoiRepository,
-    private val speedLimitDao: SpeedLimitContributionDao
+    private val speedLimitDao: SpeedLimitContributionDao,
+    private val laneContributionDao: LaneContributionDao? = null
 ) : NavigationSafetyDataProvider {
     override suspend fun loadForRoute(polyline: List<GeoPoint>): RouteSafetyData = withContext(Dispatchers.IO) {
         if (polyline.isEmpty()) {
@@ -28,15 +34,22 @@ class MultiProvinceSafetyDataProvider(
         val bounds = computePaddedBounds(polyline)
         val overlayHazards = poiRepository.queryHazardsInBounds(bounds)
         val overlaySpeeds = poiRepository.querySpeedSignsInBounds(bounds)
+        val overlayLanes = poiRepository.queryLaneHintsInBounds(bounds)
         RouteSafetyData(
             hazards = overlayHazards,
-            speedLimitContributions = overlaySpeeds
+            speedLimitContributions = overlaySpeeds,
+            laneHints = overlayLanes
         )
     }
 
     override fun observeLocalSpeedLimitContributions(): Flow<List<SpeedLimitContribution>> {
         val entities = speedLimitDao.observeAll()
         return entities.map { rows -> rows.map { it.toDomain() } }
+    }
+
+    override fun observeLocalLaneContributions(): Flow<List<LaneHint>> {
+        val dao = laneContributionDao ?: return emptyFlow()
+        return dao.observeAll().map { rows -> rows.map { it.toDomain() } }
     }
 
     private fun computePaddedBounds(polyline: List<GeoPoint>): GeoBounds {
@@ -65,6 +78,17 @@ class MultiProvinceSafetyDataProvider(
         headingDeg = headingDeg,
         source = parseSource(source),
         confidence = confidence,
+        isLocal = true
+    )
+
+    private fun LaneContributionEntity.toDomain(): LaneHint = LaneHint(
+        id = "room_lane:$clientId",
+        point = GeoPoint(lat, lon),
+        headingDeg = headingDeg,
+        isBridge = isBridge,
+        lanesSpec = lanesSpec,
+        vehicleFilter = vehicleFilter,
+        source = LaneHintSource.USER_MANUAL,
         isLocal = true
     )
 

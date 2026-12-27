@@ -50,6 +50,7 @@ import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.BridgeSegment
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.feature.activity.ActivityScreen
@@ -59,6 +60,7 @@ import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.resolvePointLabel
 import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
+import com.smap.feature.map.MapRouteLine
 import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
 import com.smap.feature.map.SavedCameraState
@@ -313,7 +315,21 @@ internal fun MapTabScreen(
             simulated = simulatedPosition != null,
             navigationBearing = drawing.bearing,
             line = if (routePreview.visible) emptyList() else drawing.line,
-            routeLines = routePreview.mapLines(),
+            routeLines = if (routePreview.visible) {
+                routePreview.mapLines()
+            } else if (drawing.line.isNotEmpty()) {
+                listOf(
+                    MapRouteLine(
+                        points = drawing.line,
+                        selected = true,
+                        bridgeHighlights = drawing.navigation.activeRoute?.bridgeSegments
+                            .orEmpty()
+                            .map(BridgeSegment::approachAndBridgePoints)
+                    )
+                )
+            } else {
+                emptyList()
+            },
             routePreviewActive = routePreview.visible,
             routeFitRequest = routePreview.requestId,
             drawing = drawing.active,

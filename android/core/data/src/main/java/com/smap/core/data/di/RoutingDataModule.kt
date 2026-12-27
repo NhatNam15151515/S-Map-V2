@@ -8,6 +8,7 @@ import com.smap.core.data.province.MultiProvinceSafetyDataProvider
 import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.search.OfflineSearchService
+import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
 import com.smap.core.navigation.NavigationSafetyDataProvider
 import com.smap.core.routing.GraphHopperJvmAdapter
@@ -39,8 +40,13 @@ object RoutingDataModule {
     @Singleton
     fun provideNavigationSafetyDataProvider(
         poiRepository: MultiProvincePoiRepository,
-        speedLimitDao: SpeedLimitContributionDao
-    ): NavigationSafetyDataProvider = MultiProvinceSafetyDataProvider(poiRepository, speedLimitDao)
+        speedLimitDao: SpeedLimitContributionDao,
+        laneContributionDao: LaneContributionDao
+    ): NavigationSafetyDataProvider = MultiProvinceSafetyDataProvider(
+        poiRepository,
+        speedLimitDao,
+        laneContributionDao
+    )
 
     @Provides
     @Singleton

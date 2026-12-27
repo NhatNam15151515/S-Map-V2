@@ -22,9 +22,16 @@
     <string name="contribution_tab_speed">Tốc độ</string>
     <string name="contribution_tab_added">Địa điểm đã thêm</string>
     <string name="contribution_tab_edited">Địa điểm đã sửa</string>
+    <string name="contribution_tab_lanes">Phân làn</string>
     <string name="contribution_empty_speed">Chưa lưu giới hạn tốc độ nào</string>
     <string name="contribution_empty_added">Chưa thêm địa điểm nào</string>
     <string name="contribution_empty_edited">Chưa sửa địa điểm nào</string>
+    <string name="contribution_empty_lanes">Chưa có đóng góp phân làn nào</string>
+    <string name="contribution_lane_preset_mixed">Làn hỗn hợp (←↑ | ↑ | ↑→)</string>
+    <string name="contribution_lane_preset_moto_right">Xe máy đi làn phải</string>
+    <string name="contribution_lane_preset_bridge_left">Lên cầu nhánh trái</string>
+    <string name="contribution_lane_preset_bridge_right">Lên cầu nhánh phải</string>
+    <string name="contribution_lane_bridge_tag">Trên cầu / cầu vượt</string>
     <string name="contribution_unavailable">Không tải được các đóng góp đã lưu</string>
     <string name="contribution_speed_value">%1$d km/h</string>
     <string name="contribution_coordinates">%1$.5f, %2$.5f</string>

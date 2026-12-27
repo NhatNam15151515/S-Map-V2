@@ -10,6 +10,7 @@ import com.graphhopper.jackson.Jackson
 import com.graphhopper.routing.WeightingFactory
 import com.graphhopper.routing.ev.DecimalEncodedValue
 import com.graphhopper.routing.ev.MaxSpeed
+import com.graphhopper.routing.ev.RoadClass as GhRoadClass
 import com.graphhopper.routing.ev.RoadEnvironment as GhRoadEnvironment
 import com.graphhopper.routing.ev.VehicleAccess
 import com.graphhopper.routing.ev.VehicleSpeed
@@ -25,8 +26,10 @@ import com.graphhopper.util.Parameters
 import com.graphhopper.util.shapes.GHPoint
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.RoadClassKind
 import com.smap.core.domain.model.RouteStep
 import com.smap.core.domain.model.TurnManeuver
+import com.smap.core.domain.navigation.BridgeSegmentExtractor
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -66,6 +69,7 @@ class GraphHopperJvmAdapter : GraphHopperAdapter {
         return runCatching {
             val request = GHRequest(waypoints.map { GHPoint(it.lat, it.lon) }).apply {
                 this.profile = resolveProfileName(engine, profile)
+                pathDetails = listOf(GhRoadEnvironment.KEY, GhRoadClass.KEY, Parameters.Details.STREET_NAME)
                 if (includeAlternatives && waypoints.size == MIN_WAYPOINTS) {
                     algorithm = Parameters.Algorithms.ALT_ROUTE
                 }
@@ -230,14 +234,81 @@ private object GraphHopperPathMapper {
             environments.add(meta?.second ?: RoadEnvironment.ROAD)
             cursor = (cursor + count).coerceAtMost(maxIdx)
         }
+        val bridgeSpans = extractBridgeSpans(path, steps, environments)
+        val streetNameSpans = extractStreetNameSpans(path)
+        val roadClasses = extractRoadClassByStep(path, steps)
+        val bridgeSegments = BridgeSegmentExtractor.extract(
+            polyline = polyline,
+            steps = steps,
+            bridgeSpans = bridgeSpans,
+            streetNameSpans = streetNameSpans
+        )
         return CalculatedRoute(
             polyline = polyline,
             steps = steps,
             distanceMeters = path.distance,
             durationSeconds = path.time / MS_PER_SECOND,
             maxSpeedBySegmentKmh = speeds,
-            roadEnvironmentBySegment = environments
+            roadEnvironmentBySegment = environments,
+            roadClassBySegment = roadClasses,
+            bridgeSegments = bridgeSegments
         )
+    }
+
+    private fun extractBridgeSpans(
+        path: ResponsePath,
+        steps: List<RouteStep>,
+        environments: List<RoadEnvironment>
+    ): List<Pair<Int, Int>> {
+        val details = runCatching { path.pathDetails[GhRoadEnvironment.KEY] }.getOrNull().orEmpty()
+        val fromDetails = details.mapNotNull { detail ->
+            val raw = detail.value
+            val isBridge = raw == GhRoadEnvironment.BRIDGE ||
+                raw?.toString().equals(GhRoadEnvironment.BRIDGE.toString(), ignoreCase = true)
+            if (isBridge && detail.last > detail.first) detail.first to detail.last else null
+        }
+        if (fromDetails.isNotEmpty()) return fromDetails
+        return steps.mapIndexedNotNull { index, step ->
+            if (environments.getOrNull(index) == RoadEnvironment.BRIDGE && step.endIndex > step.startIndex) {
+                step.startIndex to step.endIndex
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun extractStreetNameSpans(path: ResponsePath): List<Triple<Int, Int, String>> {
+        val details = runCatching { path.pathDetails[Parameters.Details.STREET_NAME] }.getOrNull().orEmpty()
+        return details.mapNotNull { detail ->
+            val label = detail.value?.toString()?.trim().orEmpty()
+            if (label.isNotBlank() && detail.last > detail.first) {
+                Triple(detail.first, detail.last, label)
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun extractRoadClassByStep(path: ResponsePath, steps: List<RouteStep>): List<RoadClassKind> {
+        val details = runCatching { path.pathDetails[GhRoadClass.KEY] }.getOrNull().orEmpty()
+        if (details.isEmpty()) return List(steps.size) { RoadClassKind.OTHER }
+        return steps.map { step ->
+            val matched = details.firstOrNull { detail ->
+                detail.last > step.startIndex && detail.first <= step.endIndex
+            }?.value?.toString()?.lowercase().orEmpty()
+            mapRoadClass(matched)
+        }
+    }
+
+    private fun mapRoadClass(raw: String): RoadClassKind = when (raw) {
+        "motorway" -> RoadClassKind.MOTORWAY
+        "trunk" -> RoadClassKind.TRUNK
+        "primary" -> RoadClassKind.PRIMARY
+        "secondary" -> RoadClassKind.SECONDARY
+        "tertiary" -> RoadClassKind.TERTIARY
+        "residential", "unclassified", "living_street" -> RoadClassKind.RESIDENTIAL
+        "service" -> RoadClassKind.SERVICE
+        else -> RoadClassKind.OTHER
     }
 
     private fun extractEdgeMetaPerInstruction(

@@ -55,6 +55,16 @@ object NavigationConfig {
     const val HAZARD_MAX_CROSS_TRACK_METERS: Double = 25.0
     const val HAZARD_HEADING_TOLERANCE_DEG: Double = 45.0
 
+    // Bridge & overpass guidance (GraphHopper RoadEnvironment.BRIDGE)
+    const val BRIDGE_MIN_LENGTH_METERS: Double = 30.0
+    const val BRIDGE_APPROACH_METERS: Double = 180.0
+    const val BRIDGE_BANNER_LEAD_METERS: Double = 300.0
+
+    // 2-Tier Lane Guidance matching (overlay lane_hints + local Room contributions)
+    const val LANE_HINT_MAX_AHEAD_METERS: Double = 300.0
+    const val LANE_HINT_MAX_CROSS_TRACK_METERS: Double = 25.0
+    const val LANE_HINT_HEADING_TOLERANCE_DEG: Double = 45.0
+
     // Offline AI speed-sign stability filter
     const val AI_SIGN_MIN_CONFIDENCE: Double = 0.80
     const val AI_SIGN_MIN_FRAMES: Int = 2

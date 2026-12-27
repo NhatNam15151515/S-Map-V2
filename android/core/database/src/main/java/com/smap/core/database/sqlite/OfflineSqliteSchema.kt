@@ -17,6 +17,8 @@ object OfflineSqliteSchema {
     const val TABLE_SPEED_LIMIT_SIGNS_RTREE: String = "speed_limit_signs_rtree"
     const val TABLE_OVERLAY_POIS: String = "overlay_pois"
     const val TABLE_OVERLAY_POIS_RTREE: String = "overlay_pois_rtree"
+    const val TABLE_LANE_HINTS: String = "lane_hints"
+    const val TABLE_LANE_HINTS_RTREE: String = "lane_hints_rtree"
 
     const val META_KEY_VERSION: String = "version"
     const val DEFAULT_SEARCH_LIMIT: Int = 30

@@ -5,6 +5,7 @@ import com.smap.core.database.sqlite.OfflineSqliteSchema
 import com.smap.core.database.sqlite.OverlayDataSource
 import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
+import com.smap.core.domain.model.LaneHint
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
@@ -17,6 +18,7 @@ import kotlin.math.abs
  * Aggregates FTS5 search, R*Tree viewport POIs, speed limit signs, and traffic hazards
  * across all installed province databases, deduplicating records in 4 km border buffers.
  */
+@Suppress("TooManyFunctions")
 class MultiProvincePoiRepository(
     private val poiSourcesProvider: () -> List<OfflinePoiDataSource>,
     private val overlaySourcesProvider: () -> List<OverlayDataSource>
@@ -134,6 +136,16 @@ class MultiProvincePoiRepository(
         for (overlay in overlaySourcesProvider()) {
             for (sign in overlay.querySpeedSignsInBounds(bounds)) {
                 dedup.putIfAbsent(sign.id, sign)
+            }
+        }
+        return dedup.values.toList()
+    }
+
+    fun queryLaneHintsInBounds(bounds: GeoBounds): List<LaneHint> {
+        val dedup = LinkedHashMap<String, LaneHint>()
+        for (overlay in overlaySourcesProvider()) {
+            for (hint in overlay.queryLaneHintsInBounds(bounds)) {
+                dedup.putIfAbsent(hint.id, hint)
             }
         }
         return dedup.values.toList()

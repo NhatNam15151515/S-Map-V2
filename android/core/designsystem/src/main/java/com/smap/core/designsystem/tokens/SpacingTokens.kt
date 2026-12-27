@@ -18,7 +18,9 @@ data class SpacingTokens(
     val splashLogoSize: Dp,
     val selectionBadgeSize: Dp,
     val tileBorderWidth: Dp,
-    val segmentedTabHeight: Dp
+    val segmentedTabHeight: Dp,
+    val navPrimaryIconSize: Dp,
+    val navSecondaryIconSize: Dp
 )
 
 val SMapSpacing = SpacingTokens(
@@ -36,5 +38,7 @@ val SMapSpacing = SpacingTokens(
     splashLogoSize = 112.dp,
     selectionBadgeSize = 24.dp,
     tileBorderWidth = 1.5.dp,
-    segmentedTabHeight = 52.dp
+    segmentedTabHeight = 52.dp,
+    navPrimaryIconSize = 38.dp,
+    navSecondaryIconSize = 21.dp
 )

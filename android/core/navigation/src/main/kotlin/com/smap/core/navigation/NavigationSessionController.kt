@@ -2,12 +2,21 @@ package com.smap.core.navigation
 
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.ActiveBridgeGuidance
+import com.smap.core.domain.model.ActiveLaneGuidance
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.LaneAdvisoryKind
+import com.smap.core.domain.model.LaneHint
 import com.smap.core.domain.model.PolylineProjection
+import com.smap.core.domain.model.RoadClassKind
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
 import com.smap.core.domain.model.TurnManeuver
+import com.smap.core.domain.navigation.BridgeSegmentExtractor
 import com.smap.core.domain.navigation.IncrementalRerouteHelper
+import com.smap.core.domain.navigation.LaneHeuristicEvaluator
+import com.smap.core.domain.navigation.LaneHintRouteMatcher
+import com.smap.core.domain.navigation.LaneMatchInput
 import com.smap.core.domain.safety.SpeedAlertInput
 import com.smap.core.domain.safety.SpeedLimitAlertEvaluator
 import com.smap.core.domain.safety.TrafficHazardRouteMatcher
@@ -43,6 +52,7 @@ class NavigationSessionController(
     private var externalHazards: List<TrafficHazard> = emptyList()
     private var activeHazards: List<TrafficHazard> = emptyList()
     private var speedLimitContributions: List<SpeedLimitContribution> = emptyList()
+    private var activeLaneHints: List<LaneHint> = emptyList()
     private val scopedSpeedLimit = ScopedSpeedLimit<Int>()
     private val _speedLimitChoices = MutableStateFlow<Map<SpeedLimitConflict, SpeedLimitChoice>>(emptyMap())
     val speedLimitChoices = _speedLimitChoices.asStateFlow()
@@ -96,8 +106,14 @@ class NavigationSessionController(
             remainingDurationSeconds = route.durationSeconds,
             currentManeuver = firstStep?.maneuver ?: TurnManeuver.STRAIGHT,
             nextManeuver = secondStep?.maneuver,
-            nextStreetName = secondStep?.streetName.orEmpty()
+            nextStreetName = secondStep?.streetName.orEmpty(),
+            activeProfile = activeProfile,
+            activeBridgeGuidance = BridgeSegmentExtractor.evaluateActiveBridge(route.bridgeSegments, 0.0)
         )
+    }
+
+    fun updateLaneHints(hints: List<LaneHint>) {
+        activeLaneHints = hints
     }
 
     fun updateHazards(hazards: List<TrafficHazard>) {
@@ -175,6 +191,7 @@ class NavigationSessionController(
         externalHazards = emptyList()
         activeHazards = emptyList()
         speedLimitContributions = emptyList()
+        activeLaneHints = emptyList()
         originLabel = ""
         destinationLabel = ""
         _state.value = NavigationState(status = NavigationStatus.IDLE)
@@ -259,30 +276,21 @@ class NavigationSessionController(
         val remainingMeters = (totalLength - projection.alongTrackMeters).coerceAtLeast(0.0)
         val remainingFraction = if (totalLength > 0.0) (remainingMeters / totalLength).coerceIn(0.0, 1.0) else 0.0
         val turn = TurnByTurnEngine.evaluate(
-            polyline = route.polyline,
-            steps = route.steps,
-            alongTrackMeters = projection.alongTrackMeters,
-            previousStepIndex = current.currentStepIndex
+            route.polyline,
+            route.steps,
+            projection.alongTrackMeters,
+            current.currentStepIndex
         )
         val headingDeg = tick.bearingDeg ?: routeBearing
         val reading = resolveSpeedLimit(route, turn.stepIndex, projection, tick)
         val choices = speedLimitChoices.value
         val activeLimit = reading.effectiveLimit(choices)
-        val speedAlert = speedAlertEvaluator.evaluate(
-            SpeedAlertInput(
-                currentSpeedKmh = tick.speedKmh,
-                activeLimitKmh = activeLimit,
-                upcomingLimitKmh = route.steps.getOrNull(turn.stepIndex + 1)?.maxSpeedKmh,
-                distanceToUpcomingMeters = turn.distanceToNextTurnMeters,
-                nowMs = tick.timestampMs,
-                alertsEnabled = speedAlertsEnabled
-            )
-        )
+        val speedAlert = evaluateSpeedAlert(tick, activeLimit, route, turn, speedAlertsEnabled)
         val hazards = TrafficHazardRouteMatcher.matchAhead(
-            routePolyline = route.polyline,
-            userAlongTrackMeters = projection.alongTrackMeters,
-            userHeadingDeg = headingDeg,
-            hazards = activeHazards
+            route.polyline,
+            projection.alongTrackMeters,
+            headingDeg,
+            activeHazards
         )
         val (metrics, snapshot) = metricsTracker.onLocation(tick, remainingMeters, turn.currentStreetName)
         val next = current.copy(
@@ -306,7 +314,10 @@ class NavigationSessionController(
             latestSnapshot = snapshot ?: current.latestSnapshot,
             currentManeuver = turn.currentManeuver,
             nextManeuver = turn.nextManeuver,
-            nextStreetName = turn.nextStreetName
+            nextStreetName = turn.nextStreetName,
+            activeProfile = activeProfile,
+            activeBridgeGuidance = bridgeAt(route, projection.alongTrackMeters),
+            activeLaneGuidance = evaluateLanes(route, projection.alongTrackMeters, headingDeg, turn)
         )
         _state.value = next
         return next
@@ -436,7 +447,8 @@ class NavigationSessionController(
                 nextManeuver = following?.maneuver,
                 nextStreetName = following?.streetName.orEmpty(),
                 rerouteCount = current.rerouteCount + 1,
-                waypointSkipProposal = proposal
+                waypointSkipProposal = proposal,
+                activeBridgeGuidance = BridgeSegmentExtractor.evaluateActiveBridge(route.bridgeSegments, 0.0)
             )
         }
         _state.value = next
@@ -494,7 +506,8 @@ class NavigationSessionController(
             activeSpeedLimitKmh = current.activeSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
             originalSpeedLimitKmh = current.originalSpeedLimitKmh.takeIf { updatedRoute === existingRoute },
             speedLimitConflict = current.speedLimitConflict.takeIf { updatedRoute === existingRoute },
-            rerouteCount = current.rerouteCount + 1
+            rerouteCount = current.rerouteCount + 1,
+            activeBridgeGuidance = BridgeSegmentExtractor.evaluateActiveBridge(updatedRoute.bridgeSegments, 0.0)
         )
         _state.value = next
         return next
@@ -508,6 +521,68 @@ class NavigationSessionController(
         for (h in routeHazards) dedup.putIfAbsent(h.id, h)
         for (h in overlayHazards) dedup.putIfAbsent(h.id, h)
         return dedup.values.toList()
+    }
+
+    private fun evaluateSpeedAlert(
+        tick: GpsTick,
+        activeLimit: Int?,
+        route: CalculatedRoute,
+        turn: TurnProgress,
+        speedAlertsEnabled: Boolean
+    ) = speedAlertEvaluator.evaluate(
+        SpeedAlertInput(
+            currentSpeedKmh = tick.speedKmh,
+            activeLimitKmh = activeLimit,
+            upcomingLimitKmh = route.steps.getOrNull(turn.stepIndex + 1)?.maxSpeedKmh,
+            distanceToUpcomingMeters = turn.distanceToNextTurnMeters,
+            nowMs = tick.timestampMs,
+            alertsEnabled = speedAlertsEnabled
+        )
+    )
+
+    private fun bridgeAt(route: CalculatedRoute, alongMeters: Double) = BridgeSegmentExtractor.evaluateActiveBridge(
+        route.bridgeSegments,
+        alongMeters
+    )
+
+    private fun evaluateLanes(
+        route: CalculatedRoute,
+        alongMeters: Double,
+        headingDeg: Double?,
+        turn: TurnProgress
+    ): ActiveLaneGuidance? {
+        val isMoto = activeProfile == VehicleProfile.MOTORCYCLE
+        val nextManeuver = turn.nextManeuver ?: turn.currentManeuver
+        val tier1 = LaneHintRouteMatcher.matchAhead(
+            LaneMatchInput(
+                routePolyline = route.polyline,
+                userAlongTrackMeters = alongMeters,
+                userHeadingDeg = headingDeg,
+                bridgeSegments = route.bridgeSegments,
+                hints = activeLaneHints,
+                nextManeuver = nextManeuver,
+                isMotorcycle = isMoto
+            )
+        )
+        val roadClass = route.roadClassBySegment.getOrElse(turn.stepIndex) { RoadClassKind.OTHER }
+        val bridge: ActiveBridgeGuidance? = bridgeAt(route, alongMeters)
+        val advisory = LaneHeuristicEvaluator.evaluate(
+            isMotorcycle = isMoto,
+            roadClass = roadClass,
+            nextManeuver = nextManeuver,
+            distanceToNextTurnMeters = turn.distanceToNextTurnMeters,
+            bridgeGuidance = bridge
+        )
+        val targetName = bridge?.bridgeName?.ifBlank { turn.nextStreetName }.orEmpty()
+        return when {
+            tier1 != null -> tier1.copy(advisory = advisory, targetName = targetName)
+            advisory != LaneAdvisoryKind.NONE -> ActiveLaneGuidance(
+                aheadMeters = bridge?.distanceToBridgeMeters ?: turn.distanceToNextTurnMeters,
+                advisory = advisory,
+                targetName = targetName
+            )
+            else -> null
+        }
     }
 
     companion object {

@@ -100,6 +100,14 @@ fun LiquidGlassSelectionSurface(
     }
 }
 
+private fun Modifier.glassTintOverlay(tintOverlay: Color, shape: Shape): Modifier = if (
+    tintOverlay != Color.Unspecified && tintOverlay.alpha > 0f
+) {
+    background(tintOverlay, shape)
+} else {
+    this
+}
+
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -107,6 +115,7 @@ fun LiquidGlassSurface(
     shape: Shape = SMapTheme.radius.card,
     tone: LiquidGlassTone = LiquidGlassTone.Surface,
     isCameraMovingFast: Boolean = false,
+    tintOverlay: Color = Color.Unspecified,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = SMapTheme.colors
@@ -158,6 +167,7 @@ fun LiquidGlassSurface(
             Modifier.matchParentSize()
                 .clip(shape)
                 .then(hazeModifier)
+                .glassTintOverlay(tintOverlay, shape)
                 .border(BorderStroke(glass.borderWidth, rim), shape)
         )
         CompositionLocalProvider(

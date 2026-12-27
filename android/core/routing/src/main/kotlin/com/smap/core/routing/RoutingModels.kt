@@ -2,7 +2,9 @@ package com.smap.core.routing
 
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.geometry.MapGeometryUtils
+import com.smap.core.domain.model.BridgeSegment
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.RoadClassKind
 import com.smap.core.domain.model.RouteStep
 
 enum class VehicleProfile(val graphHopperProfile: String) {
@@ -23,7 +25,9 @@ data class CalculatedRoute(
     val distanceMeters: Double,
     val durationSeconds: Double,
     val maxSpeedBySegmentKmh: List<Int?> = emptyList(),
-    val roadEnvironmentBySegment: List<RoadEnvironment> = emptyList()
+    val roadEnvironmentBySegment: List<RoadEnvironment> = emptyList(),
+    val roadClassBySegment: List<RoadClassKind> = emptyList(),
+    val bridgeSegments: List<BridgeSegment> = emptyList()
 )
 
 data class RoadEdgeKey(val graphGeneration: Long, val edgeId: Int)

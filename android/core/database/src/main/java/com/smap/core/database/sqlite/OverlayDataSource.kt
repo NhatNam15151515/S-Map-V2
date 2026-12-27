@@ -3,6 +3,8 @@ package com.smap.core.database.sqlite
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.HazardType
+import com.smap.core.domain.model.LaneHint
+import com.smap.core.domain.model.LaneHintSource
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.SpeedSource
@@ -16,6 +18,7 @@ interface OverlayDataSource : Closeable {
     fun getVersion(): String?
     fun queryHazardsInBounds(bounds: GeoBounds): List<TrafficHazard>
     fun querySpeedSignsInBounds(bounds: GeoBounds): List<SpeedLimitContribution>
+    fun queryLaneHintsInBounds(bounds: GeoBounds): List<LaneHint> = emptyList()
     fun queryOverlayPoisInBounds(bounds: GeoBounds): List<PoiItem>
     fun searchOverlayPois(query: String, limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT): List<PoiItem>
 }
@@ -94,6 +97,30 @@ class SqliteOverlayDataSource(
         }
     }
 
+    override fun queryLaneHintsInBounds(bounds: GeoBounds): List<LaneHint> {
+        if (!isAvailable() || !executor.tableExists(OfflineSqliteSchema.TABLE_LANE_HINTS)) return emptyList()
+        val sql = """
+            SELECT l.id, l.lat, l.lon, l.bearing_deg, l.is_bridge, l.lanes_spec, l.vehicle_filter, l.road_class
+            FROM ${OfflineSqliteSchema.TABLE_LANE_HINTS} l
+            JOIN ${OfflineSqliteSchema.TABLE_LANE_HINTS_RTREE} r ON r.id = l.id
+            WHERE r.min_lat >= ? AND r.max_lat <= ?
+              AND r.min_lon >= ? AND r.max_lon <= ?
+        """.trimIndent()
+        return executor.query(sql, boundsArgs(bounds)) { row ->
+            LaneHint(
+                id = "overlay_lane:${row.getLong(L_COL_ID)}",
+                point = GeoPoint(row.getDouble(L_COL_LAT), row.getDouble(L_COL_LON)),
+                headingDeg = if (row.isNull(L_COL_BEARING)) null else row.getDouble(L_COL_BEARING),
+                isBridge = row.getInt(L_COL_IS_BRIDGE) != 0,
+                lanesSpec = row.getString(L_COL_SPEC).orEmpty(),
+                vehicleFilter = row.getString(L_COL_VEHICLE).orEmpty(),
+                roadClass = row.getString(L_COL_ROAD_CLASS).orEmpty(),
+                source = LaneHintSource.OSM,
+                isLocal = false
+            )
+        }
+    }
+
     override fun queryOverlayPoisInBounds(bounds: GeoBounds): List<PoiItem> {
         if (!isAvailable() || !executor.tableExists(OfflineSqliteSchema.TABLE_OVERLAY_POIS)) return emptyList()
         val sql = """
@@ -142,6 +169,15 @@ class SqliteOverlayDataSource(
         const val S_COL_HEADING: Int = 4
         const val S_COL_SOURCE: Int = 5
         const val S_COL_CONFIDENCE: Int = 6
+
+        const val L_COL_ID: Int = 0
+        const val L_COL_LAT: Int = 1
+        const val L_COL_LON: Int = 2
+        const val L_COL_BEARING: Int = 3
+        const val L_COL_IS_BRIDGE: Int = 4
+        const val L_COL_SPEC: Int = 5
+        const val L_COL_VEHICLE: Int = 6
+        const val L_COL_ROAD_CLASS: Int = 7
 
         const val P_COL_OSM_ID: Int = 0
         const val P_COL_NAME: Int = 1
