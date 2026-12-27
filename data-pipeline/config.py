@@ -21,6 +21,43 @@ OVERTURE_DIR = DATA_DIR / "overture"
 OVERTURE_GEOJSON = OVERTURE_DIR / "vietnam_places.geojson"
 OVERTURE_GEOJSONSEQ = OVERTURE_DIR / "vietnam_places.geojsonseq"
 OVERTURE_METADATA = OVERTURE_DIR / "vietnam_places.metadata.json"
+OVERTURE_RELEASE = "2026-12-16.0"
+
+# Configurable Overture Places quality & freshness thresholds (v1.2.2+, tuned on 2026-12-16.0 histogram)
+OVERTURE_QUALITY_CONFIG = {
+    "allowed_operating_statuses": ("open", ""),
+    "min_confidence": 0.65,
+    "min_confidence_with_contact": 0.50,
+    # 99.98% of VN Overture records have null operating_status; only reject explicit closed statuses.
+    "blank_status_confidence_penalty": 0.0,
+    # Strong contact = phone OR non-social website (Meta auto-attaches Facebook URLs in `socials`).
+    "social_website_domains": ("facebook.com", "fb.com", "instagram.com", "tiktok.com"),
+    # Tier-2 relaxation for small VN shops tightly aligned to their claimed street (e.g. Quán Hến 168).
+    "tight_street_min_confidence": 0.35,
+    "tight_street_max_distance_m": 45.0,
+    "tight_street_prominence_penalty": 6,
+    # Defensive freshness guard for non-Meta sources (Meta dumps currently stamp the release date).
+    "max_stale_years": 4,
+    "stale_drop_confidence": 0.70,
+    "stale_demote_confidence": 0.80,
+    "stale_prominence_penalty": 15,
+    "max_street_distance_m": 120.0,
+    "max_street_distance_alley_m": 250.0,
+    "max_street_distance_campus_m": 250.0,
+    "warn_street_distance_max_m": 300.0,
+    "warn_zone_min_confidence": 0.75,
+    "warn_zone_prominence_penalty": 15,
+    "anchor_max_street_distance_m": 45.0,
+    "campus_categories": (
+        "hospital",
+        "school",
+        "university",
+        "mall",
+        "industrial",
+        "park",
+        "apartment",
+    ),
+}
 
 MAPILLARY_DIR = DATA_DIR / "mapillary"
 MAPILLARY_SPEED_SIGNS_GEOJSON = MAPILLARY_DIR / "vietnam_speed_signs.geojson"

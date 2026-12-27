@@ -39,10 +39,12 @@ from config import (
     MAPILLARY_SPEED_SIGNS_GEOJSON,
     OVERTURE_GEOJSON,
     OVERTURE_GEOJSONSEQ,
+    OVERTURE_QUALITY_CONFIG,
     REGIONS,
     RAW_PBF,
     POI_DB_DIR as OUTPUT_DIR,
 )
+from address_normalizer import clean_address_text
 from fetch_mapillary_speed_limits import (
     ensure_speed_limit_signs_schema,
     insert_speed_limit_signs,
@@ -154,7 +156,19 @@ POI_DB_COLUMNS = (
     "city",
     "admin_aliases",
     "prominence",
+    "confidence",
+    "source_updated_at",
+    "has_contact",
+    "source_tier",
 )
+
+POI_OPTIONAL_COLUMNS = {
+    "prominence",
+    "confidence",
+    "source_updated_at",
+    "has_contact",
+    "source_tier",
+}
 
 CATEGORY_PROMINENCE_WEIGHTS = {
     "hospital": 90,
@@ -430,7 +444,153 @@ def _is_vietnam_address(address) -> bool:
     return country in {"vn", "vnm", "vietnam", "việt nam"}
 
 
-def load_overture_places(geojson_path: Path, bbox=None):
+def _is_social_url(url: str, social_domains: tuple[str, ...]) -> bool:
+    low = (url or "").strip().lower()
+    if not low:
+        return True
+    return any(domain in low for domain in social_domains)
+
+
+def _has_contact_info(properties, config: dict = OVERTURE_QUALITY_CONFIG) -> bool:
+    """Strong contact signal: valid phone OR non-social website (excludes `socials` and social domains)."""
+    phones = properties.get("phones")
+    if isinstance(phones, (list, tuple)) and any(_as_text(v) for v in phones):
+        return True
+    if isinstance(phones, str) and phones.strip() and phones.strip() not in ("[]", "null"):
+        return True
+
+    social_domains = tuple(
+        d.lower() for d in config.get("social_website_domains", ("facebook.com", "fb.com", "instagram.com", "tiktok.com"))
+    )
+    websites = properties.get("websites")
+    if isinstance(websites, (list, tuple)):
+        return any(_as_text(v) and not _is_social_url(_as_text(v), social_domains) for v in websites)
+    if isinstance(websites, str) and websites.strip() and websites.strip() not in ("[]", "null"):
+        return not _is_social_url(websites, social_domains)
+    return False
+
+
+def _street_distance_meters(road_lookup, street_name: str, lat: float, lon: float) -> float | None:
+    if road_lookup is None or not street_name:
+        return None
+    from address_sources import street_key
+    import shapely
+
+    key = street_key(street_name)
+    if not key or key not in road_lookup:
+        return None
+    sx = 111195.0 * math.cos(math.radians(lat))
+    way = road_lookup.nearby(key, (lon, lat))
+    local = shapely.LineString([((wlon - lon) * sx, (wlat - lat) * 111195.0) for wlon, wlat in way])
+    return float(local.distance(shapely.Point(0.0, 0.0)))
+
+
+def evaluate_overture_place(
+    record: dict,
+    *,
+    config: dict = OVERTURE_QUALITY_CONFIG,
+    road_lookup=None,
+    now_year: int | None = None,
+) -> dict:
+    """Evaluate an Overture place against configurable status, 2-tier confidence, freshness & geometry gates."""
+    status = _as_text(record.get("operating_status")).lower()
+    allowed = tuple(s.lower() for s in config.get("allowed_operating_statuses", ("open", "")))
+    if status not in allowed:
+        return {"keep": False, "reason": f"status:{status}", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+
+    conf = record.get("_confidence")
+    if conf is None:
+        conf = record.get("confidence")
+    try:
+        conf_val = float(conf) if conf is not None else 0.0
+    except (TypeError, ValueError):
+        conf_val = 0.0
+    if conf_val <= 0.0:
+        return {"keep": False, "reason": "confidence:zero", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+
+    prominence = int(record.get("prominence", 0))
+    has_contact = bool(record.get("has_contact"))
+    house = _as_text(record.get("housenumber") or record.get("house_no"))
+    claimed_street = _as_text(record.get("street")) or _as_text(record.get("address")).split(",")[0].strip()
+    dist_m = _street_distance_meters(road_lookup, claimed_street, float(record["lat"]), float(record["lon"]))
+
+    # Geometry gate first so far-off records (>300m) are always dropped regardless of confidence.
+    allow_anchor = True
+    if dist_m is not None:
+        is_alley = "/" in house or "/" in claimed_street.split(" ")[0]
+        cat_lower = _as_text(record.get("category")).lower()
+        sub_lower = _as_text(record.get("sub_category")).lower()
+        campus_cats = set(config.get("campus_categories", ()))
+        is_campus = cat_lower in campus_cats or sub_lower in campus_cats
+
+        if is_alley:
+            max_ok = float(config.get("max_street_distance_alley_m", 250.0))
+        elif is_campus:
+            max_ok = float(config.get("max_street_distance_campus_m", 250.0))
+        else:
+            max_ok = float(config.get("max_street_distance_m", 120.0))
+
+        warn_max = float(config.get("warn_street_distance_max_m", 300.0))
+        anchor_max = float(config.get("anchor_max_street_distance_m", 45.0))
+        if dist_m > warn_max:
+            return {"keep": False, "reason": "geometry:far_gt_300m", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+        if dist_m > max_ok:
+            allow_anchor = False
+            if conf_val < float(config.get("warn_zone_min_confidence", 0.75)):
+                return {"keep": False, "reason": "geometry:warn_low_conf", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+            prominence = max(0, prominence - int(config.get("warn_zone_prominence_penalty", 15)))
+        else:
+            allow_anchor = dist_m <= anchor_max
+
+    # 2-tier confidence gate:
+    # Tier 1 (default): >= 0.65 (no contact) or >= 0.50 (strong contact).
+    # Tier 2 (tight street alignment): >= 0.35 when dist <= 45m AND (has house_no OR strong contact), with slight prominence penalty.
+    penalty = float(config.get("blank_status_confidence_penalty", 0.0)) if status == "" else 0.0
+    min_conf = float(config.get("min_confidence", 0.65)) + penalty
+    min_conf_contact = float(config.get("min_confidence_with_contact", 0.50)) + penalty
+    tight_dist_max = float(config.get("tight_street_max_distance_m", 45.0))
+    tight_min_conf = float(config.get("tight_street_min_confidence", 0.35)) + penalty
+
+    passes_default = (conf_val >= min_conf) or (has_contact and conf_val >= min_conf_contact)
+    passes_tight = (
+        dist_m is not None
+        and dist_m <= tight_dist_max
+        and (bool(house) or has_contact)
+        and conf_val >= tight_min_conf
+    )
+    if not (passes_default or passes_tight):
+        return {"keep": False, "reason": "confidence:low", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+
+    if not passes_default and passes_tight and conf_val < min_conf_contact:
+        prominence = max(0, prominence - int(config.get("tight_street_prominence_penalty", 6)))
+
+    updated_at = _as_text(record.get("source_updated_at") or record.get("_source_updated_at"))
+    ref_year = now_year if now_year is not None else datetime.now(timezone.utc).year
+    if len(updated_at) >= 4 and updated_at[:4].isdigit():
+        age_years = ref_year - int(updated_at[:4])
+        if age_years > int(config.get("max_stale_years", 4)):
+            if conf_val < float(config.get("stale_drop_confidence", 0.70)):
+                return {"keep": False, "reason": "stale:dropped", "prominence": 0, "allow_anchor": False, "source_tier": 1}
+            if conf_val < float(config.get("stale_demote_confidence", 0.80)):
+                prominence = max(0, prominence - int(config.get("stale_prominence_penalty", 15)))
+
+    return {
+        "keep": True,
+        "reason": "ok",
+        "prominence": prominence,
+        "allow_anchor": allow_anchor,
+        "source_tier": 1,
+    }
+
+
+def load_overture_places(
+    geojson_path: Path,
+    bbox=None,
+    *,
+    quality_config: dict | None = None,
+    road_lookup=None,
+    now_year: int | None = None,
+):
     """Load valid Overture place points and map them to S-Map's POI schema."""
     if not geojson_path.exists():
         raise FileNotFoundError(f"Không tìm thấy Overture cache: {geojson_path}")
@@ -454,7 +614,7 @@ def load_overture_places(geojson_path: Path, bbox=None):
             continue
 
         operating_status = _as_text(properties.get("operating_status")).lower()
-        if operating_status == "permanently_closed":
+        if quality_config is None and operating_status == "permanently_closed":
             continue
         confidence = properties.get("confidence")
         try:
@@ -483,6 +643,7 @@ def load_overture_places(geojson_path: Path, bbox=None):
             address = ", ".join(
                 part for part in (housenumber, street, city, region) if part
             )
+        address = clean_address_text(address)
 
         overture_category = _overture_category(properties)
         if overture_category:
@@ -497,7 +658,9 @@ def load_overture_places(geojson_path: Path, bbox=None):
         if not overture_id:
             continue
 
-        yield {
+        has_contact = 1 if _has_contact_info(properties) else 0
+        updated_at = _overture_update_time(properties)
+        record = {
             "osm_id": f"overture:{overture_id}",
             "name": name,
             "name_ascii": remove_vietnamese_accents(name),
@@ -514,12 +677,30 @@ def load_overture_places(geojson_path: Path, bbox=None):
             "prominence": calculate_prominence(
                 {"_confidence": confidence}, category, sub_category
             ),
+            "confidence": confidence,
+            "source_updated_at": updated_at or None,
+            "has_contact": has_contact,
+            "source_tier": 1,
+            "operating_status": operating_status,
             # Internal fields used only during source merge; stripped before
             # SQLite insertion so the app schema remains unchanged.
             "_source": "overture",
-            "_source_updated_at": _overture_update_time(properties),
+            "_source_updated_at": updated_at,
             "_confidence": confidence,
         }
+        if quality_config is not None:
+            decision = evaluate_overture_place(
+                record,
+                config=quality_config,
+                road_lookup=road_lookup,
+                now_year=now_year,
+            )
+            if not decision["keep"]:
+                continue
+            record["prominence"] = decision["prominence"]
+            record["source_tier"] = decision["source_tier"]
+            record["_allow_anchor"] = decision["allow_anchor"]
+        yield record
 
 
 def _normalize_match_text(value) -> str:
@@ -979,7 +1160,11 @@ def create_sqlite_poi_database(
             housenumber TEXT,
             city TEXT,
             admin_aliases TEXT,
-            prominence INTEGER NOT NULL DEFAULT 0
+            prominence INTEGER NOT NULL DEFAULT 0,
+            confidence REAL,
+            source_updated_at TEXT,
+            has_contact INTEGER NOT NULL DEFAULT 0,
+            source_tier INTEGER NOT NULL DEFAULT 1
         );
     """)
 
@@ -1025,14 +1210,25 @@ def create_sqlite_poi_database(
     # excluded so the SQLite schema consumed by Flutter does not change.
     db_rows = (
         {
-            column: poi.get(column, 0 if column == "prominence" else None)
+            column: poi.get(
+                column,
+                1 if column == "source_tier" else (0 if column in ("prominence", "has_contact") else None),
+            )
             for column in POI_DB_COLUMNS
         }
         for poi in pois
     )
     cursor.executemany("""
-        INSERT INTO poi (osm_id, name, name_ascii, category, sub_category, lat, lon, address, address_ascii, street, housenumber, city, admin_aliases, prominence)
-        VALUES (:osm_id, :name, :name_ascii, :category, :sub_category, :lat, :lon, :address, :address_ascii, :street, :housenumber, :city, :admin_aliases, :prominence);
+        INSERT INTO poi (
+            osm_id, name, name_ascii, category, sub_category, lat, lon,
+            address, address_ascii, street, housenumber, city, admin_aliases,
+            prominence, confidence, source_updated_at, has_contact, source_tier
+        )
+        VALUES (
+            :osm_id, :name, :name_ascii, :category, :sub_category, :lat, :lon,
+            :address, :address_ascii, :street, :housenumber, :city, :admin_aliases,
+            :prominence, :confidence, :source_updated_at, :has_contact, :source_tier
+        );
     """, db_rows)
 
     conn.commit()
@@ -1168,7 +1364,7 @@ def load_osm_pois_from_database(db_path: Path):
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(poi)")
         }
-        missing = set(POI_DB_COLUMNS) - {"prominence"} - columns
+        missing = set(POI_DB_COLUMNS) - POI_OPTIONAL_COLUMNS - columns
         if missing:
             raise ValueError(f"POI database thiếu cột cần thiết: {sorted(missing)}")
         prominence_expression = "prominence" if "prominence" in columns else "0 AS prominence"
