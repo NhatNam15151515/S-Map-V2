@@ -163,8 +163,44 @@ def read_osm(path, polygon, stats):
                    and shapely.intersects_xy(polygon, *o[2])]
 
 
+def filter_monotonic_anchors(anchors, max_offset_m: float = SNAP_METRES):
+    """Keep the longest monotonic house-number sequence along chainage_m on one street side.
+
+    Each item is `(anchor_id, chainage_m, house_no_main, offset_m)`.
+    Rejects anchors farther than `max_offset_m` and drops order-inverting outliers.
+    """
+    valid = [a for a in anchors if a[3] <= max_offset_m and a[2] is not None and a[2] > 0]
+    if len(valid) <= 2:
+        return valid
+    ordered = sorted(valid, key=lambda a: (a[1], a[2]))
+    n = len(ordered)
+
+    def _longest_chain(non_decreasing: bool):
+        dp = [1] * n
+        parent = [-1] * n
+        for i in range(n):
+            for j in range(i):
+                ok = ordered[j][2] <= ordered[i][2] if non_decreasing else ordered[j][2] >= ordered[i][2]
+                if ok and dp[j] + 1 > dp[i]:
+                    dp[i] = dp[j] + 1
+                    parent[i] = j
+        best_end = max(range(n), key=lambda idx: dp[idx])
+        seq = []
+        cur = best_end
+        while cur != -1:
+            seq.append(ordered[cur])
+            cur = parent[cur]
+        seq.reverse()
+        return seq
+
+    inc = _longest_chain(non_decreasing=True)
+    dec = _longest_chain(non_decreasing=False)
+    return inc if len(inc) >= len(dec) else dec
+
+
 def attach_geometry(db, roads, by_street, connect):
     # A metric local frame per street. Join only through shared endpoints.
+    house_by_obs = dict(db.execute("SELECT id, house_no_main FROM observation").fetchall())
     for key, items in by_street.items():
         if key not in roads:
             continue
@@ -183,6 +219,7 @@ def attach_geometry(db, roads, by_street, connect):
             continue
         tree = shapely.STRtree(lines)
         ids = {}
+        staged = defaultdict(list)  # (route_id, side) -> [(anchor_id, m, house_no_main, offset_m)]
         for anchor_id, coord in items:
             pt = shapely.Point(*xy(*coord))
             index = tree.nearest(pt)
@@ -205,8 +242,18 @@ def attach_geometry(db, roads, by_street, connect):
                         db.execute("INSERT INTO address_vertex VALUES(?,?,?,?)",
                                    (route, distance, round(vertex[0]), round(vertex[1])))
                     previous = vertex
-            db.execute("INSERT INTO address_anchor VALUES(?,?,?,?,?)",
-                       (anchor_id, ids[index], min(round(m), math.floor(line.length)), 1 if sign > 0 else -1, round(line.distance(pt))))
+            side = 1 if sign > 0 else -1
+            chainage = min(round(m), math.floor(line.length))
+            offset_m = round(line.distance(pt))
+            staged[(ids[index], side)].append((anchor_id, chainage, house_by_obs.get(anchor_id, 0), offset_m))
+
+        for (route_id, side), side_anchors in staged.items():
+            kept = filter_monotonic_anchors(side_anchors, max_offset_m=SNAP_METRES)
+            for anchor_id, chainage, _, offset_m in kept:
+                db.execute(
+                    "INSERT INTO address_anchor VALUES(?,?,?,?,?)",
+                    (anchor_id, route_id, chainage, side, offset_m),
+                )
 
 
 def enrich(db, boundaries, roads_path, polygon, *, overture=(), connect=True, recover=True):

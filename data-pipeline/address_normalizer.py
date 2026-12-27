@@ -108,6 +108,72 @@ _HOUSE_TOKEN = r"\d+[a-z]?(?:\s*[/-]\s*\d+[a-z]?)*"
 _HOUSE_RE = re.compile(rf"^(?:so\s+)?({_HOUSE_TOKEN})\s+(.+)$")
 _HOUSE_ONLY_RE = re.compile(rf"^(?:so\s+)?({_HOUSE_TOKEN})$")
 _ABBREV_NUM_RE = re.compile(r"\b(q|p)\s*(\d{1,2})\b")
+_DATE_STREET_RE = re.compile(
+    r"^(?:[1-9]|[12]\d|3[01])\s+(?:thang|th\.?)\s+(?:[1-9]|1[0-2])(?:\b|$)",
+    re.IGNORECASE,
+)
+_DUP_STREET_PREFIX_RE = re.compile(
+    r"\b(?:đường|duong|đ\.|d\.)\s+(đường|duong)\b",
+    re.IGNORECASE,
+)
+_DUP_HOUSE_SPACE_RE = re.compile(
+    r"^(\s*\d+[a-zA-Z]?(?:/\d+[a-zA-Z]?)*)[\s,]+\1(?=(?:[\s,./-]|$))",
+    re.IGNORECASE,
+)
+_DUP_HOUSE_HYPHEN_RE = re.compile(
+    r"^(\s*\d+[a-zA-Z]?)\s*-\s*\1(?=(?:[\s,]|$))",
+    re.IGNORECASE,
+)
+_DUP_ADJACENT_TOKEN_RE = re.compile(r"\b(\w{2,})\s+\1\b", re.IGNORECASE)
+
+
+def is_date_street_name(norm_segment: str) -> bool:
+    """Protect Vietnamese date-based street names (e.g. '3 Tháng 2', '30 Tháng 4', '2 Tháng 9')."""
+    s = (norm_segment or "").strip()
+    if not s:
+        return False
+    return bool(_DATE_STREET_RE.match(s))
+
+
+def clean_address_text(raw: str) -> str:
+    """Remove duplicated street prefixes, duplicated house numbers, repeated clauses, and excess spaces."""
+    if not raw:
+        return ""
+    text = raw.replace("\\n", " ").replace("\n", " ").replace("\r", " ")
+    text = re.sub(r"\s+", " ", text.strip())
+    # Deduplicate leading house number repetitions:
+    # "170-170 ..." -> "170 ...", "835b 835B, ..." -> "835B, ...",
+    # "318a, 318A Hẻm C11" -> "318A Hẻm C11", "490 490/37/32, HL2" -> "490/37/32, HL2"
+    text = _DUP_HOUSE_HYPHEN_RE.sub(r"\1", text)
+    prev = None
+    while prev != text:
+        prev = text
+        text = _DUP_HOUSE_SPACE_RE.sub(lambda m: m.group(0).split()[-1].lstrip(","), text)
+    # Deduplicate repeated street prefixes: "đường Đường Phạm Văn Đồng" -> "Đường Phạm Văn Đồng"
+    prev = None
+    while prev != text:
+        prev = text
+        text = _DUP_STREET_PREFIX_RE.sub(r"\1", text)
+    # Deduplicate adjacent identical tokens like "ap3 ap3" -> "ap3"
+    text = _DUP_ADJACENT_TOKEN_RE.sub(r"\1", text)
+    # Deduplicate comma-separated clauses when a clause repeats or is an exact prefix of the next clause
+    raw_clauses = [c.strip() for c in text.split(",") if c.strip()]
+    dedup_clauses: list[str] = []
+    for clause in raw_clauses:
+        low = clause.lower()
+        if dedup_clauses:
+            prev_low = dedup_clauses[-1].lower()
+            if low == prev_low:
+                continue
+            if low.startswith(prev_low) and len(clause) > len(dedup_clauses[-1]):
+                dedup_clauses[-1] = clause
+                continue
+            if prev_low.startswith(low) and len(low) >= 4:
+                continue
+        dedup_clauses.append(clause)
+    text = ", ".join(dedup_clauses)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip(" ,")
 
 # Hai kiểu bỏ dấu thanh (cũ "hoà" / mới "hòa") → quy về một dạng.
 _TONE_FIX = {
@@ -372,6 +438,8 @@ def _district_units(seg: Segment, gaz: Gazetteer, province_code: str | None,
 
 
 def _parse_house_street(segment: str) -> tuple[str, int | None, str]:
+    if is_date_street_name(segment):
+        return "", None, segment
     match = _HOUSE_RE.match(segment)
     if match:
         house = re.sub(r"\s+", "", match.group(1))
