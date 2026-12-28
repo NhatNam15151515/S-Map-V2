@@ -33,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,11 +58,11 @@ import com.smap.feature.contribution.PoiContributionDraft
 import com.smap.feature.contribution.PoiContributionRoute
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.contribution.resolvePointLabel
-import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRoute
 import com.smap.feature.map.MapRouteLine
-import com.smap.feature.map.MapUiState
 import com.smap.feature.map.MapViewModel
+import com.smap.feature.map.SMapMiniMapCard
+import com.smap.feature.map.SMapMiniMapMode
 import com.smap.feature.map.SavedCameraState
 import com.smap.feature.navigation.NavigationSpeedometerViewModel
 import com.smap.feature.routing.DrawingControls
@@ -166,16 +165,12 @@ internal fun TripHistoryTab(bottomContentPadding: Dp, tileSource: MultiProvinceT
         val tiles = remember(context, tileSource, points.firstOrNull()) {
             findInstalledTilesForPoint(context, tileSource, points.firstOrNull())?.uri
         }
-        MapLibreScreen(
-            uiState = MapUiState(
-                pmtilesUri = tiles,
-                puck = points.firstOrNull(),
-                destinationPin = points.lastOrNull().takeIf { points.size > 1 },
-                line = points,
-                replay = true
-            ),
-            onAddPlace = {},
-            modifier = Modifier.clip(SMapTheme.radius.card)
+        SMapMiniMapCard(
+            pmtilesUri = tiles,
+            primaryPoint = points.firstOrNull(),
+            secondaryPoint = points.lastOrNull().takeIf { points.size > 1 },
+            linePoints = points,
+            mode = SMapMiniMapMode.POLYLINE
         )
     }
 }

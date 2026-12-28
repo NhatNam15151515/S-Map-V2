@@ -5,13 +5,9 @@ package com.smap.feature.contribution
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,7 +15,6 @@ import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EditLocationAlt
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +37,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import dev.chrisbanes.haze.HazeState
@@ -293,15 +291,23 @@ fun PoiContributionSheet(
                 PoiFormField(note, { note = it }, R.string.poi_form_note, maxLines = 3)
             }
             errorMessage?.let { Text(it, color = SMapTheme.colors.danger, style = SMapTheme.typography.label) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
+            SMapActionRow(
+                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm, Alignment.End)
             ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.wrapContentWidth()) {
-                    Text(stringResource(DesignSystemR.string.common_cancel), maxLines = 1)
-                }
-                Button(
+                SMapButton(
+                    text = stringResource(DesignSystemR.string.common_cancel),
+                    onClick = onDismiss,
+                    variant = SMapButtonVariant.Text,
+                    compact = true
+                )
+                SMapButton(
+                    text = stringResource(
+                        if (action == PoiContributionAction.CREATE) {
+                            R.string.poi_form_save_new
+                        } else {
+                            R.string.poi_form_save_changes
+                        }
+                    ),
                     onClick = {
                         val validationError = validatePoiContributionForm(
                             initialDraft.point.lat,
@@ -324,23 +330,11 @@ fun PoiContributionSheet(
                             )
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs),
-                    enabled = !isSaving
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(Modifier.width(SMapTheme.spacing.xxs))
-                    Text(
-                        stringResource(
-                            if (action == PoiContributionAction.CREATE) {
-                                R.string.poi_form_save_new
-                            } else {
-                                R.string.poi_form_save_changes
-                            }
-                        ),
-                        maxLines = 1
-                    )
-                }
+                    variant = SMapButtonVariant.Primary,
+                    icon = Icons.Default.Check,
+                    enabled = !isSaving,
+                    compact = true
+                )
             }
         }
     }

@@ -388,15 +388,41 @@ fun MapLibreScreen(
         if (uiState.routePreviewActive) isFollowingUser = false
     }
 
-    LaunchedEffect(styleReady, uiState.replay, uiState.line) {
-        if (styleReady && uiState.replay) {
-            val points = uiState.line.map { LatLng(it.lat, it.lon) }.distinct()
-            if (points.size > 1) {
-                val bounds = LatLngBounds.Builder().includes(points).build()
-                map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, with(density) { spacing.xl.roundToPx() }))
-            } else {
-                points.firstOrNull()?.let {
-                    map?.moveCamera(CameraUpdateFactory.newLatLngZoom(it, NavigationConfig.NAVIGATION_ZOOM))
+    LaunchedEffect(styleReady, uiState.replay, uiState.line, uiState.destinationPin, uiState.puck) {
+        if (!styleReady || !uiState.replay) return@LaunchedEffect
+        val currentMap = map ?: return@LaunchedEffect
+        val width = mapView?.width ?: 0
+        val height = mapView?.height ?: 0
+        val desiredPad = with(density) { spacing.xl.roundToPx() }
+        val target = resolveMiniMapCameraTarget(
+            linePoints = uiState.line,
+            primaryPoint = uiState.destinationPin,
+            secondaryPoint = uiState.puck,
+            viewportWidthPx = width,
+            viewportHeightPx = height,
+            desiredPaddingPx = desiredPad
+        ) ?: return@LaunchedEffect
+        when (target) {
+            is MiniMapCameraTarget.CenterZoom -> currentMap.moveCamera(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(target.center.lat, target.center.lon),
+                    target.zoom
+                )
+            )
+            is MiniMapCameraTarget.FitBounds -> {
+                val bounds = LatLngBounds.Builder()
+                    .includes(target.points.map { LatLng(it.lat, it.lon) })
+                    .build()
+                val pad = target.paddingPx
+                val fit = currentMap.getCameraForLatLngBounds(bounds, intArrayOf(pad, pad, pad, pad))
+                if (fit != null) {
+                    currentMap.moveCamera(
+                        CameraUpdateFactory.newCameraPosition(
+                            CameraPosition.Builder(fit).zoom(clampMiniMapZoom(fit.zoom, target.maxZoom)).build()
+                        )
+                    )
+                } else {
+                    currentMap.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, pad))
                 }
             }
         }
@@ -897,8 +923,8 @@ private fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {
 private const val OPENFREEMAP_BUILDING_LAYER = "building"
 private const val MILLIS_PER_SECOND = 1_000L
 private const val MIN_ROUTE_LINE_POINTS = 2
-private const val OPENFREEMAP_LIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
-private const val OPENFREEMAP_DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
+internal const val OPENFREEMAP_LIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+internal const val OPENFREEMAP_DARK_STYLE_URL = "https://tiles.openfreemap.org/styles/dark"
 
 private class NestedScrollMapView(
     context: Context,

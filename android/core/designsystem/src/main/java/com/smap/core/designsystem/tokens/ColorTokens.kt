@@ -38,6 +38,21 @@ data class BridgeBannerPalette(
     val badgeContent: Color
 )
 
+data class BadgeColorPair(
+    val container: Color,
+    val content: Color,
+    val border: Color
+)
+
+data class StatusBadgePalette(
+    val neutral: BadgeColorPair,
+    val info: BadgeColorPair,
+    val success: BadgeColorPair,
+    val warning: BadgeColorPair,
+    val danger: BadgeColorPair,
+    val accent: BadgeColorPair
+)
+
 data class BuildingFootprintPalette(val fill: Color, val outline: Color)
 
 data class SMapColors(
@@ -83,6 +98,72 @@ object ColorTokens {
         tint = Color(0xFFA78BFA).copy(alpha = 0.20f),
         badgeContainer = Color(0xFFA78BFA).copy(alpha = 0.22f),
         badgeContent = Color(0xFFEDE9FE)
+    )
+
+    val statusBadgeLight = StatusBadgePalette(
+        neutral = BadgeColorPair(
+            container = Color(0xFFE8EAED).copy(alpha = 0.90f),
+            content = Color(0xFF3C4043),
+            border = Color(0xFF5F6368).copy(alpha = 0.25f)
+        ),
+        info = BadgeColorPair(
+            container = Color(0xFFE8F0FE).copy(alpha = 0.92f),
+            content = Color(0xFF174EA6),
+            border = Color(0xFF1A73E8).copy(alpha = 0.30f)
+        ),
+        success = BadgeColorPair(
+            container = Color(0xFFE6F4EA).copy(alpha = 0.92f),
+            content = Color(0xFF137333),
+            border = Color(0xFF188038).copy(alpha = 0.30f)
+        ),
+        warning = BadgeColorPair(
+            container = Color(0xFFFEF3C7).copy(alpha = 0.94f),
+            content = Color(0xFF8A4B00),
+            border = Color(0xFFD97706).copy(alpha = 0.35f)
+        ),
+        danger = BadgeColorPair(
+            container = Color(0xFFFCE8E6).copy(alpha = 0.92f),
+            content = Color(0xFFC5221F),
+            border = Color(0xFFD93025).copy(alpha = 0.30f)
+        ),
+        accent = BadgeColorPair(
+            container = Color(0xFFEDE9FE).copy(alpha = 0.92f),
+            content = Color(0xFF5B21B6),
+            border = Color(0xFF7C3AED).copy(alpha = 0.30f)
+        )
+    )
+
+    val statusBadgeDark = StatusBadgePalette(
+        neutral = BadgeColorPair(
+            container = Color(0xFF242D39).copy(alpha = 0.88f),
+            content = Color(0xFFE8EAED),
+            border = Color(0xFFB7C1CE).copy(alpha = 0.30f)
+        ),
+        info = BadgeColorPair(
+            container = Color(0xFF132A4A).copy(alpha = 0.88f),
+            content = Color(0xFF8AB4F8),
+            border = Color(0xFF8AB4F8).copy(alpha = 0.35f)
+        ),
+        success = BadgeColorPair(
+            container = Color(0xFF0E331D).copy(alpha = 0.88f),
+            content = Color(0xFF81C995),
+            border = Color(0xFF81C995).copy(alpha = 0.35f)
+        ),
+        warning = BadgeColorPair(
+            container = Color(0xFF422C06).copy(alpha = 0.90f),
+            content = Color(0xFFFDE68A),
+            border = Color(0xFFF59E0B).copy(alpha = 0.45f)
+        ),
+        danger = BadgeColorPair(
+            container = Color(0xFF441614).copy(alpha = 0.88f),
+            content = Color(0xFFF28B82),
+            border = Color(0xFFF28B82).copy(alpha = 0.35f)
+        ),
+        accent = BadgeColorPair(
+            container = Color(0xFF2E1065).copy(alpha = 0.88f),
+            content = Color(0xFFEDE9FE),
+            border = Color(0xFFA78BFA).copy(alpha = 0.40f)
+        )
     )
 
     // Bảng màu tuyến đường ở giao diện sáng (kiểu Google Maps).

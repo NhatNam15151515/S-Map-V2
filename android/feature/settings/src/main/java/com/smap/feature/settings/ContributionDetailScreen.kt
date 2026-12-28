@@ -3,56 +3,48 @@
 package com.smap.feature.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
-import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LaneArrowDirection
 import com.smap.core.designsystem.component.LaneArrowStripItem
 import com.smap.core.designsystem.component.LaneArrowsDividerStrip
-import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapBadgeTone
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapScreenHeader
+import com.smap.core.designsystem.component.SMapStatusBadge
+import com.smap.core.designsystem.component.SMapTimelineItem
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.geometry.MapGeometryUtils
@@ -74,7 +66,8 @@ data class ContributionMiniMapSpec(
     val secondaryPoint: GeoPoint? = null,
     val linePoints: List<GeoPoint> = emptyList(),
     val isBridge: Boolean = false,
-    val headingDeg: Double? = null
+    val headingDeg: Double? = null,
+    val isSegment: Boolean = false
 )
 
 sealed interface ContributionEditRequest {
@@ -96,9 +89,6 @@ private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyy
 private val MINI_MAP_HEIGHT = 220.dp
 private val SPEED_SIGN_SIZE = 54.dp
 private val SPEED_SIGN_BORDER = 4.dp
-private val TIMELINE_RAIL_WIDTH = 52.dp
-private val TIMELINE_CIRCLE_SIZE = 44.dp
-private const val TIMELINE_LINE_ALPHA = 0.45f
 private const val BADGE_BG_ALPHA = 0.16f
 
 @Composable
@@ -159,25 +149,10 @@ private data class ResolvedDetail(
 
 @Composable
 private fun DetailHeader(onBack: () -> Unit) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.card) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(SMapTheme.spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LiquidGlassIconButton(
-                onBack,
-                stringResource(DesignSystemR.string.common_back),
-                Icons.AutoMirrored.Filled.ArrowBack
-            )
-            Text(
-                stringResource(R.string.contribution_detail_title),
-                modifier = Modifier.weight(1f).padding(horizontal = SMapTheme.spacing.xs),
-                textAlign = TextAlign.Center,
-                style = SMapTheme.typography.title
-            )
-            Spacer(Modifier.size(SMapTheme.spacing.iconButtonSize))
-        }
-    }
+    SMapScreenHeader(
+        title = stringResource(R.string.contribution_detail_title),
+        onBack = onBack
+    )
 }
 
 @Composable
@@ -237,50 +212,53 @@ private fun DetailSummaryCard(detail: ResolvedDetail, actions: ContributionDetai
 
 @Composable
 private fun DetailActionButtons(status: ContributionLifecycleStatus, actions: ContributionDetailActions) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    SMapActionRow {
         when (status) {
             ContributionLifecycleStatus.DRAFT -> {
-                OutlinedButton(
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_edit),
                     onClick = actions.onEdit,
-                    contentPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs)
-                ) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(SMapTheme.spacing.xxs))
-                    Text(stringResource(R.string.contribution_action_edit), maxLines = 1)
-                }
-                Button(
+                    variant = SMapButtonVariant.Secondary,
+                    icon = Icons.Default.Edit,
+                    compact = true
+                )
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_submit),
                     onClick = actions.onSubmit,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs)
-                ) {
-                    Text(stringResource(R.string.contribution_action_submit), maxLines = 1)
-                }
-                TextButton(
+                    variant = SMapButtonVariant.Primary,
+                    compact = true
+                )
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_delete),
                     onClick = actions.onDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
+                    variant = SMapButtonVariant.Destructive,
+                    icon = Icons.Default.Delete,
+                    compact = true
+                )
             }
             ContributionLifecycleStatus.REQUESTED -> {
-                OutlinedButton(onClick = actions.onWithdraw, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.contribution_action_withdraw), maxLines = 1)
-                }
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_withdraw),
+                    onClick = actions.onWithdraw,
+                    variant = SMapButtonVariant.Secondary,
+                    compact = true
+                )
             }
             ContributionLifecycleStatus.REJECTED -> {
-                Button(onClick = actions.onEdit, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.contribution_action_resubmit), maxLines = 1)
-                }
-                TextButton(
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_resubmit),
+                    onClick = actions.onEdit,
+                    variant = SMapButtonVariant.Primary,
+                    icon = Icons.Default.Edit,
+                    compact = true
+                )
+                SMapButton(
+                    text = stringResource(R.string.contribution_action_delete),
                     onClick = actions.onDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-                ) {
-                    Text(stringResource(R.string.contribution_action_delete), maxLines = 1)
-                }
+                    variant = SMapButtonVariant.Destructive,
+                    icon = Icons.Default.Delete,
+                    compact = true
+                )
             }
             ContributionLifecycleStatus.APPROVED -> Unit
         }
@@ -327,28 +305,25 @@ private fun toDetailArrowDirection(direction: LaneDirection): LaneArrowDirection
     LaneDirection.RIGHT, LaneDirection.SLIGHT_RIGHT -> LaneArrowDirection.RIGHT
 }
 
+internal fun contributionStatusBadgeTone(status: ContributionLifecycleStatus): SMapBadgeTone = when (status) {
+    ContributionLifecycleStatus.DRAFT -> SMapBadgeTone.Warning
+    ContributionLifecycleStatus.REQUESTED -> SMapBadgeTone.Info
+    ContributionLifecycleStatus.APPROVED -> SMapBadgeTone.Success
+    ContributionLifecycleStatus.REJECTED -> SMapBadgeTone.Danger
+}
+
 @Composable
 internal fun ContributionStatusBadge(status: ContributionLifecycleStatus) {
-    val (labelRes, tint) = when (status) {
-        ContributionLifecycleStatus.DRAFT -> R.string.contribution_status_draft to ColorTokens.speedNearLimit
-        ContributionLifecycleStatus.REQUESTED -> R.string.contribution_status_requested to SMapTheme.colors.primary
-        ContributionLifecycleStatus.APPROVED -> R.string.contribution_status_approved to ColorTokens.speedBelowLimit
-        ContributionLifecycleStatus.REJECTED -> R.string.contribution_status_rejected to SMapTheme.colors.danger
+    val labelRes = when (status) {
+        ContributionLifecycleStatus.DRAFT -> R.string.contribution_status_draft
+        ContributionLifecycleStatus.REQUESTED -> R.string.contribution_status_requested
+        ContributionLifecycleStatus.APPROVED -> R.string.contribution_status_approved
+        ContributionLifecycleStatus.REJECTED -> R.string.contribution_status_rejected
     }
-    Box(
-        modifier = Modifier
-            .clip(SMapTheme.radius.pill)
-            .background(tint.copy(alpha = BADGE_BG_ALPHA))
-            .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xxs)
-    ) {
-        Text(
-            text = stringResource(labelRes),
-            style = SMapTheme.typography.label,
-            fontWeight = FontWeight.SemiBold,
-            color = tint,
-            maxLines = 1
-        )
-    }
+    SMapStatusBadge(
+        text = stringResource(labelRes),
+        tone = contributionStatusBadgeTone(status)
+    )
 }
 
 @Composable
@@ -374,47 +349,20 @@ private fun ContributionTimelineRow(
     val date = remember(event.timestampMs) {
         Instant.ofEpochMilli(event.timestampMs).atZone(ZoneId.systemDefault()).format(DATE_FMT)
     }
-    val lineColor = SMapTheme.colors.mutedContent.copy(alpha = TIMELINE_LINE_ALPHA)
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically
+    SMapTimelineItem(
+        badgeLabel = clock,
+        ringColor = ringColor,
+        isFirst = isFirst,
+        isLast = isLast
     ) {
-        Box(modifier = Modifier.width(TIMELINE_RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxHeight().width(2.dp)) {
-                val startY = if (isFirst) size.height / 2f else 0f
-                val endY = if (isLast) size.height / 2f else size.height
-                drawLine(lineColor, Offset(size.width / 2f, startY), Offset(size.width / 2f, endY), strokeWidth = 4f)
-            }
-            Box(
-                modifier = Modifier
-                    .size(TIMELINE_CIRCLE_SIZE)
-                    .clip(CircleShape)
-                    .background(SMapTheme.colors.surface)
-                    .border(2.5.dp, ringColor, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(clock, style = SMapTheme.typography.label, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.width(SMapTheme.spacing.xs))
-        LiquidGlassSurface(
-            modifier = Modifier.weight(1f).padding(vertical = SMapTheme.spacing.xxs),
-            shape = SMapTheme.radius.card
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(SMapTheme.spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
-            ) {
-                Text(
-                    text = "${stringResource(eventTitleRes(event.type))} · $date",
-                    style = SMapTheme.typography.body,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SMapTheme.colors.content
-                )
-                if (event.note.isNotBlank()) {
-                    Text(event.note, style = SMapTheme.typography.label, color = SMapTheme.colors.mutedContent)
-                }
-            }
+        Text(
+            text = "${stringResource(eventTitleRes(event.type))} · $date",
+            style = SMapTheme.typography.body,
+            fontWeight = FontWeight.SemiBold,
+            color = SMapTheme.colors.content
+        )
+        if (event.note.isNotBlank()) {
+            Text(event.note, style = SMapTheme.typography.label, color = SMapTheme.colors.mutedContent)
         }
     }
 }
@@ -512,7 +460,8 @@ private fun resolveSpeedDetail(
             secondaryPoint = end,
             linePoints = if (end != null) listOf(start, end) else emptyList(),
             isBridge = item.isBridge,
-            headingDeg = item.headingDeg
+            headingDeg = item.headingDeg,
+            isSegment = end != null
         ),
         speedKmh = item.speedLimitKmh,
         infoLines = lines,
@@ -550,7 +499,8 @@ private fun resolveLaneDetail(
             secondaryPoint = end,
             linePoints = listOf(start, end),
             isBridge = item.isBridge,
-            headingDeg = item.headingDeg
+            headingDeg = item.headingDeg,
+            isSegment = true
         ),
         lanesSpec = item.lanesSpec,
         infoLines = lines,
