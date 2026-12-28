@@ -2,7 +2,6 @@
 
 package com.smap.feature.contribution
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +34,8 @@ import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapBadgeTone
+import com.smap.core.designsystem.component.SMapStatusBadge
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoPoint
@@ -229,13 +230,9 @@ private fun AddressEstimateBadge(poi: PoiItem) {
             stringResource(R.string.contribution_nearest_anchor, poi.nearestHouseNumber.orEmpty(), poi.street)
         else -> stringResource(R.string.contribution_interpolated)
     }
-    Text(
+    SMapStatusBadge(
         text = label,
-        modifier = Modifier
-            .background(SMapTheme.colors.surface, SMapTheme.radius.pill)
-            .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs),
-        color = if (nearest) SMapTheme.colors.danger else SMapTheme.colors.primary,
-        style = SMapTheme.typography.label
+        tone = if (nearest) SMapBadgeTone.Danger else SMapBadgeTone.Info
     )
 }
 

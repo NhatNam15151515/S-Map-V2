@@ -62,9 +62,9 @@ import com.smap.core.domain.model.LaneDirection
 import com.smap.core.domain.navigation.LaneSpecCodec
 import com.smap.core.domain.poi.SegmentBearingCalculator
 import com.smap.feature.contribution.PoiContributionDraft
-import com.smap.feature.map.MapLibreScreen
 import com.smap.feature.map.MapRouteLine
-import com.smap.feature.map.MapUiState
+import com.smap.feature.map.SMapMiniMapCard
+import com.smap.feature.map.SMapMiniMapMode
 import com.smap.feature.settings.ContributionEditRequest
 import com.smap.feature.settings.ContributionMiniMapSpec
 import java.util.Locale
@@ -878,29 +878,17 @@ internal fun ContributionMiniMapPreview(
     val tiles = remember(context, tileSource, spec.primaryPoint) {
         findInstalledTilesForPoint(context, tileSource, spec.primaryPoint)?.uri
     }
-    val lines = remember(spec) {
-        if (spec.linePoints.size >= 2) {
-            listOf(
-                MapRouteLine(
-                    points = spec.linePoints,
-                    selected = true,
-                    bridgeHighlights = if (spec.isBridge) listOf(spec.linePoints) else emptyList()
-                )
-            )
-        } else {
-            emptyList()
-        }
+    val mode = when {
+        spec.isSegment -> SMapMiniMapMode.DIRECTED_SEGMENT
+        spec.secondaryPoint != null -> SMapMiniMapMode.MOVED_PIN
+        else -> SMapMiniMapMode.SINGLE_PIN
     }
-    MapLibreScreen(
-        uiState = MapUiState(
-            pmtilesUri = tiles,
-            puck = spec.secondaryPoint,
-            destinationPin = spec.primaryPoint,
-            line = spec.linePoints,
-            routeLines = lines,
-            replay = true
-        ),
-        onAddPlace = {},
-        modifier = Modifier.clip(SMapTheme.radius.card)
+    SMapMiniMapCard(
+        pmtilesUri = tiles,
+        primaryPoint = spec.primaryPoint,
+        secondaryPoint = spec.secondaryPoint,
+        linePoints = spec.linePoints,
+        isBridge = spec.isBridge,
+        mode = mode
     )
 }

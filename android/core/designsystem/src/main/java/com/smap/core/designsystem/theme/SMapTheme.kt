@@ -24,6 +24,7 @@ import com.smap.core.designsystem.tokens.SMapSpacing
 import com.smap.core.designsystem.tokens.SMapTypography
 import com.smap.core.designsystem.tokens.SMapTypographyTokens
 import com.smap.core.designsystem.tokens.SpacingTokens
+import com.smap.core.designsystem.tokens.StatusBadgePalette
 
 private val LocalSMapColors = staticCompositionLocalOf { ColorTokens.light }
 private val LocalSMapGlass = staticCompositionLocalOf { GlassTokenValues.light }
@@ -34,6 +35,7 @@ private val LocalSMapRouteLines = staticCompositionLocalOf { SMapRouteLines }
 private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyTokens }
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 private val LocalSMapBridgeBanner = staticCompositionLocalOf { ColorTokens.bridgeBannerLight }
+private val LocalSMapStatusBadges = staticCompositionLocalOf { ColorTokens.statusBadgeLight }
 
 object SMapTheme {
     val isDarkTheme: Boolean
@@ -80,6 +82,11 @@ object SMapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSMapBridgeBanner.current
+
+    val statusBadges: StatusBadgePalette
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapStatusBadges.current
 }
 
 @Composable
@@ -97,6 +104,7 @@ fun SMapTheme(
     }
     val glass = if (darkTheme) GlassTokenValues.dark else GlassTokenValues.light
     val bridgeBanner = if (darkTheme) ColorTokens.bridgeBannerDark else ColorTokens.bridgeBannerLight
+    val statusBadges = if (darkTheme) ColorTokens.statusBadgeDark else ColorTokens.statusBadgeLight
 
     CompositionLocalProvider(
         LocalSMapColors provides colors,
@@ -107,7 +115,8 @@ fun SMapTheme(
         LocalSMapRouteLines provides SMapRouteLines,
         LocalSMapTypography provides SMapTypographyTokens,
         LocalSMapMotion provides SMapMotion,
-        LocalSMapBridgeBanner provides bridgeBanner
+        LocalSMapBridgeBanner provides bridgeBanner,
+        LocalSMapStatusBadges provides statusBadges
     ) {
         val palette = if (darkTheme) darkColorScheme() else lightColorScheme()
         MaterialTheme(
