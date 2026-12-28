@@ -9,7 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -27,12 +26,9 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,9 +49,11 @@ import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.designsystem.component.LaneArrowDirection
 import com.smap.core.designsystem.component.LaneArrowIcon
 import com.smap.core.designsystem.component.LiquidGlassIconButton
-import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.LaneDirection
@@ -500,25 +498,19 @@ private fun SheetHeaderRow(title: String, onClose: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SheetSaveCancelRow(onCancel: () -> Unit, onSave: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(
+    SMapActionRow {
+        SMapButton(
+            text = stringResource(R.string.contribution_edit_cancel),
             onClick = onCancel,
-            modifier = Modifier.wrapContentWidth()
-        ) {
-            Text(text = stringResource(R.string.contribution_edit_cancel), maxLines = 1)
-        }
-        Button(
+            variant = SMapButtonVariant.Text
+        )
+        SMapButton(
+            text = stringResource(R.string.contribution_edit_save),
             onClick = onSave,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs)
-        ) {
-            Text(text = stringResource(R.string.contribution_edit_save), maxLines = 1)
-        }
+            variant = SMapButtonVariant.Primary
+        )
     }
 }
 
@@ -542,12 +534,12 @@ private fun PoiEditSheetContent(
         style = SMapTheme.typography.label,
         color = SMapTheme.colors.mutedContent
     )
-    OutlinedButton(
+    SMapButton(
+        text = stringResource(R.string.contribution_edit_details),
         onClick = { callbacks.onEditPlaceDetails(session) },
+        variant = SMapButtonVariant.Secondary,
         modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(text = stringResource(R.string.contribution_edit_details), maxLines = 1)
-    }
+    )
     SheetSaveCancelRow(
         onCancel = callbacks.onCancel,
         onSave = { callbacks.onSave(session) }
@@ -808,42 +800,20 @@ private fun toEditArrowDirection(direction: LaneDirection): LaneArrowDirection =
 
 @Composable
 private fun VehicleSelectorRow(selected: String, onSelected: (String) -> Unit) {
-    val options = listOf(
-        "ALL" to stringResource(R.string.contribution_edit_vehicle_all),
-        "MOTORCYCLE" to stringResource(R.string.contribution_edit_vehicle_moto),
-        "CAR" to stringResource(R.string.contribution_edit_vehicle_car)
-    )
-    LiquidGlassPill(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(SMapTheme.spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            options.forEach { (code, label) ->
-                val isSelected = selected.equals(code, ignoreCase = true)
-                LiquidGlassSelectionSurface(
-                    selected = isSelected,
-                    shape = SMapTheme.radius.pill,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(SMapTheme.radius.pill)
-                        .clickable { onSelected(code) }
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(36.dp)) {
-                        Text(
-                            text = label,
-                            style = SMapTheme.typography.label,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) SMapTheme.colors.primary else SMapTheme.colors.content,
-                            maxLines = 1
-                        )
-                    }
+    SMapSegmentedTabs(
+        items = listOf("ALL", "MOTORCYCLE", "CAR"),
+        selected = selected.uppercase(Locale.ROOT),
+        onSelect = onSelected,
+        label = { code ->
+            stringResource(
+                when (code) {
+                    "MOTORCYCLE" -> R.string.contribution_edit_vehicle_moto
+                    "CAR" -> R.string.contribution_edit_vehicle_car
+                    else -> R.string.contribution_edit_vehicle_all
                 }
-            }
+            )
         }
-    }
+    )
 }
 
 @Composable

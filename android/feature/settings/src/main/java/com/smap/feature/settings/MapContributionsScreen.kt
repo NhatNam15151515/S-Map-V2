@@ -2,32 +2,18 @@
 
 package com.smap.feature.settings
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,24 +25,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
-import com.smap.core.designsystem.R as DesignSystemR
-import com.smap.core.designsystem.component.LiquidGlassIconButton
-import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
-import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapEmptyState
+import com.smap.core.designsystem.component.SMapScreenHeader
+import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.poi.ContributionLifecycleStatus
 
@@ -115,8 +97,15 @@ fun MapContributionsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
-        item { ContributionsHeader(onBack) }
-        item { ContributionTabs(tab) { tab = it } }
+        item { SMapScreenHeader(title = stringResource(R.string.map_contributions), onBack = onBack) }
+        item {
+            SMapSegmentedTabs(
+                items = ContributionTab.entries,
+                selected = tab,
+                onSelect = { tab = it },
+                label = { stringResource(it.label) }
+            )
+        }
         noticeRes?.let { msgRes ->
             item {
                 LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.card) {
@@ -139,7 +128,7 @@ fun MapContributionsScreen(
                 }
             }
             MapContributionsState.Unavailable -> item {
-                ContributionMessage(R.string.contribution_unavailable)
+                SMapEmptyState(message = stringResource(R.string.contribution_unavailable))
             }
             is MapContributionsState.Loaded -> item {
                 ContributionList(
@@ -148,85 +137,6 @@ fun MapContributionsScreen(
                     onOpenDetail = model::openDetail,
                     onQuickSubmit = model::submitContribution
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContributionsHeader(onBack: () -> Unit) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.card) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(SMapTheme.spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LiquidGlassIconButton(
-                onBack,
-                stringResource(DesignSystemR.string.common_back),
-                Icons.AutoMirrored.Filled.ArrowBack
-            )
-            Text(
-                stringResource(R.string.map_contributions),
-                modifier = Modifier.weight(1f).padding(horizontal = SMapTheme.spacing.xs),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = SMapTheme.typography.title
-            )
-            Spacer(Modifier.size(SMapTheme.spacing.iconButtonSize))
-        }
-    }
-}
-
-@Composable
-private fun ContributionTabs(selected: ContributionTab, onSelect: (ContributionTab) -> Unit) {
-    val selectedIndex = ContributionTab.entries.indexOf(selected).coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = SMapTheme.motion.standardMillis, easing = FastOutSlowInEasing),
-        label = "contributionTabSelection"
-    )
-    LiquidGlassPill(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalPadding = SMapTheme.spacing.xxs,
-        tone = LiquidGlassTone.Surface
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(SMapTheme.spacing.segmentedTabHeight)
-        ) {
-            val tabWidth = maxWidth / ContributionTab.entries.size
-            LiquidGlassSelectionSurface(
-                selected = true,
-                modifier = Modifier
-                    .offset { IntOffset(x = (tabWidth * animatedIndex).roundToPx(), y = 0) }
-                    .width(tabWidth)
-                    .fillMaxHeight(),
-                shape = SMapTheme.radius.pill,
-                includeContentPadding = false
-            ) {}
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                ContributionTab.entries.forEach { tab ->
-                    val active = tab == selected
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(SMapTheme.radius.pill)
-                            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
-                            .padding(horizontal = SMapTheme.spacing.xxs),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            stringResource(tab.label),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = SMapTheme.typography.label,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent
-                        )
-                    }
-                }
             }
         }
     }
@@ -242,7 +152,7 @@ private fun ContributionList(
     Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
         when (tab) {
             ContributionTab.SPEED -> if (snapshot.speeds.isEmpty()) {
-                ContributionMessage(tab.emptyMessage)
+                SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.speeds.forEach { speed ->
                     SpeedContributionItem(
@@ -253,7 +163,7 @@ private fun ContributionList(
                 }
             }
             ContributionTab.ADDED -> if (snapshot.added.isEmpty()) {
-                ContributionMessage(tab.emptyMessage)
+                SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.added.forEach { poi ->
                     PoiContributionItem(
@@ -264,7 +174,7 @@ private fun ContributionList(
                 }
             }
             ContributionTab.EDITED -> if (snapshot.edited.isEmpty()) {
-                ContributionMessage(tab.emptyMessage)
+                SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.edited.forEach { poi ->
                     PoiContributionItem(
@@ -275,7 +185,7 @@ private fun ContributionList(
                 }
             }
             ContributionTab.LANES -> if (snapshot.lanes.isEmpty()) {
-                ContributionMessage(tab.emptyMessage)
+                SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.lanes.forEach { lane ->
                     LaneContributionItem(
@@ -397,29 +307,14 @@ private fun ContributionListCard(
             ) {
                 ContributionStatusBadge(status)
                 if (status == ContributionLifecycleStatus.DRAFT) {
-                    val btnPadding = PaddingValues(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.xxs)
-                    Button(onClick = onSubmit, contentPadding = btnPadding) {
-                        Text(stringResource(R.string.contribution_action_submit), maxLines = 1)
-                    }
+                    SMapButton(
+                        text = stringResource(R.string.contribution_action_submit),
+                        onClick = onSubmit,
+                        variant = SMapButtonVariant.Primary,
+                        compact = true
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ContributionMessage(message: Int) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.card) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(SMapTheme.spacing.xl),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                stringResource(message),
-                style = SMapTheme.typography.body,
-                color = SMapTheme.colors.mutedContent,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +29,8 @@ import com.smap.core.database.codec.recordedLegs
 import com.smap.core.database.codec.recordedPolyline
 import com.smap.core.database.entity.TripEntity
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.component.SMapScreenHeader
 import com.smap.core.designsystem.component.SMapTimelineItem
 import com.smap.core.designsystem.theme.SMapTheme
@@ -197,7 +198,12 @@ fun CompletedTripSheet(model: ActivityViewModel) {
         LaunchedEffect(id) { model.acknowledge(id) }
         Text(stringResource(R.string.summary), style = SMapTheme.typography.title)
         TripTotals(trip)
-        TextButton(onClick = { shown = null }) { Text(stringResource(R.string.close)) }
+        SMapButton(
+            text = stringResource(R.string.close),
+            onClick = { shown = null },
+            variant = SMapButtonVariant.Text,
+            compact = true
+        )
     }
 }
 

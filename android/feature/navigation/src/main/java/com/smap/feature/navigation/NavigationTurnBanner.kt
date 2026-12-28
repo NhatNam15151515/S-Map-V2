@@ -4,7 +4,6 @@ package com.smap.feature.navigation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapBadgeTone
+import com.smap.core.designsystem.component.SMapStatusBadge
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.ActiveBridgeGuidance
@@ -202,16 +202,9 @@ private fun PrimaryTurnBannerRow(
 
 @Composable
 private fun BridgeOverpassBadge() {
-    val palette = SMapTheme.bridgeBanner
-    Text(
+    SMapStatusBadge(
         text = stringResource(R.string.navigation_bridge_badge),
-        style = SMapTheme.typography.navigationLabel,
-        color = palette.badgeContent,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(SMapTheme.radius.pill)
-            .background(palette.badgeContainer)
-            .padding(horizontal = SMapTheme.spacing.xs, vertical = SMapTheme.spacing.xxs)
+        tone = SMapBadgeTone.Accent
     )
 }
 

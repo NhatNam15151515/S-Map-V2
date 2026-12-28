@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,12 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,6 +34,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.CalculatedRoute
@@ -203,7 +202,6 @@ private fun RoutePreviewActions(
 ) {
     val waypoints = state.allWaypoints
     val selectedRoute = state.selectedRoute
-    val compactPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,27 +209,27 @@ private fun RoutePreviewActions(
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Button(
+        SMapButton(
+            text = stringResource(R.string.route_preview_start),
             enabled = selectedRoute != null,
-            contentPadding = compactPadding,
-            onClick = { selectedRoute?.let(onStartNavigation) }
-        ) {
-            Text(stringResource(R.string.route_preview_start), maxLines = 1, softWrap = false)
-        }
-        TextButton(
+            onClick = { selectedRoute?.let(onStartNavigation) },
+            variant = SMapButtonVariant.Primary,
+            compact = true
+        )
+        SMapButton(
+            text = stringResource(R.string.route_preview_draw),
             enabled = waypoints.size >= MIN_DRAW_WAYPOINTS,
-            contentPadding = compactPadding,
-            onClick = { if (waypoints.size >= MIN_DRAW_WAYPOINTS) onDrawRoute(waypoints, state.profile) }
-        ) {
-            Text(stringResource(R.string.route_preview_draw), maxLines = 1, softWrap = false)
-        }
-        TextButton(
+            onClick = { if (waypoints.size >= MIN_DRAW_WAYPOINTS) onDrawRoute(waypoints, state.profile) },
+            variant = SMapButtonVariant.Secondary,
+            compact = true
+        )
+        SMapButton(
+            text = stringResource(R.string.route_preview_add_stop),
             enabled = state.hasActivePlan,
-            contentPadding = compactPadding,
-            onClick = onAddStop
-        ) {
-            Text(stringResource(R.string.route_preview_add_stop), maxLines = 1, softWrap = false)
-        }
+            onClick = onAddStop,
+            variant = SMapButtonVariant.Secondary,
+            compact = true
+        )
     }
 }
 

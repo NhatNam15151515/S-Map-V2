@@ -3,7 +3,6 @@
 package com.smap.feature.settings
 
 import android.app.Activity
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,6 +19,8 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,8 +73,12 @@ internal fun AccountCard(
 
 @Composable
 fun AccountAction(signedIn: Boolean, enabled: Boolean, click: () -> Unit) {
-    Button(enabled = enabled, onClick = click) {
-        Text(stringResource(if (signedIn) R.string.logout else R.string.login))
+    SMapActionRow {
+        SMapButton(
+            text = stringResource(if (signedIn) R.string.logout else R.string.login),
+            onClick = click,
+            enabled = enabled
+        )
     }
 }
 

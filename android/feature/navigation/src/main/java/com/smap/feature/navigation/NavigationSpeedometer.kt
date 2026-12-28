@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +46,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.GeoPoint
@@ -119,11 +121,16 @@ private fun SpeedLimitConflictSheet(
             style = SMapTheme.typography.title,
             color = SMapTheme.colors.content
         )
-        Button(onClick = { choose(SpeedLimitChoice.ROAD) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.navigation_speed_conflict_road, conflict.roadLimitKmh))
-        }
-        Button(onClick = { choose(SpeedLimitChoice.PERSONAL) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.navigation_speed_conflict_personal, conflict.personalLimitKmh))
+        SMapActionRow {
+            SMapButton(
+                text = stringResource(R.string.navigation_speed_conflict_road, conflict.roadLimitKmh),
+                onClick = { choose(SpeedLimitChoice.ROAD) }
+            )
+            SMapButton(
+                text = stringResource(R.string.navigation_speed_conflict_personal, conflict.personalLimitKmh),
+                onClick = { choose(SpeedLimitChoice.PERSONAL) },
+                variant = SMapButtonVariant.Secondary
+            )
         }
     }
 }
@@ -199,9 +206,12 @@ private fun SpeedLimitPickerSheet(
         )
         SpeedLimitSaveStatus(uiState)
         Spacer(Modifier.size(SMapTheme.spacing.sm))
-        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.navigation_speed_picker_close))
-        }
+        SMapButton(
+            text = stringResource(R.string.navigation_speed_picker_close),
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            variant = SMapButtonVariant.Secondary
+        )
     }
 }
 
