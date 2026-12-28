@@ -35,6 +35,8 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.component.SMapBadgeTone
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.component.SMapStatusBadge
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.AddressConfidence
@@ -142,11 +144,12 @@ private fun PoiQuickCardContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.material3.TextButton(
-                onClick = { actions.onCopyCoordinates("${poi.point.lat},${poi.point.lon}") }
-            ) {
-                Text(stringResource(R.string.poi_quick_copy_coordinates))
-            }
+            SMapButton(
+                text = stringResource(R.string.poi_quick_copy_coordinates),
+                onClick = { actions.onCopyCoordinates("${poi.point.lat},${poi.point.lon}") },
+                variant = SMapButtonVariant.Text,
+                compact = true
+            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
             PoiActionPill(
@@ -275,10 +278,13 @@ private fun PoiActionPill(
     hazeState: HazeState?
 ) {
     LiquidGlassPill(modifier = modifier, hazeState = hazeState) {
-        androidx.compose.material3.TextButton(onClick = onClick) {
-            Icon(icon, contentDescription = null, tint = SMapTheme.colors.primary)
-            Text(text, color = SMapTheme.colors.content, style = SMapTheme.typography.label)
-        }
+        SMapButton(
+            text = text,
+            onClick = onClick,
+            variant = SMapButtonVariant.Text,
+            icon = icon,
+            compact = true
+        )
     }
 }
 

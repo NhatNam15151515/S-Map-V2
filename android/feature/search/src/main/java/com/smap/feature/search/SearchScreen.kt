@@ -60,6 +60,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.SMapEmptyState
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.domain.model.AddressConfidence
@@ -515,26 +516,7 @@ private fun SearchQueryRow(
 
 @Composable
 private fun EmptySearchResults(message: String = stringResource(DesignSystemR.string.no_search_results)) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(SMapTheme.spacing.xl),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = SMapTheme.colors.mutedContent
-            )
-            Text(
-                text = message,
-                modifier = Modifier.padding(top = SMapTheme.spacing.sm),
-                color = SMapTheme.colors.mutedContent,
-                style = SMapTheme.typography.body
-            )
-        }
-    }
+    SMapEmptyState(message = message, icon = Icons.Default.Search, inCard = false)
 }
 
 @Preview(name = "Offline search light")

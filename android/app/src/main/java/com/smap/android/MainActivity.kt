@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +47,7 @@ import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
+import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.BridgeSegment
@@ -126,9 +126,11 @@ internal fun SplashScreen(onContinue: () -> Unit) {
             style = SMapTheme.typography.body,
             color = SMapTheme.colors.mutedContent
         )
-        Button(onClick = onContinue, modifier = Modifier.padding(top = SMapTheme.spacing.xl)) {
-            Text(text = stringResource(R.string.splash_continue))
-        }
+        SMapButton(
+            text = stringResource(R.string.splash_continue),
+            onClick = onContinue,
+            modifier = Modifier.padding(top = SMapTheme.spacing.xl)
+        )
     }
 }
 
@@ -152,9 +154,11 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
             style = SMapTheme.typography.body,
             color = SMapTheme.colors.mutedContent
         )
-        Button(onClick = onContinue, modifier = Modifier.padding(top = SMapTheme.spacing.xl)) {
-            Text(text = stringResource(R.string.onboarding_continue))
-        }
+        SMapButton(
+            text = stringResource(R.string.onboarding_continue),
+            onClick = onContinue,
+            modifier = Modifier.padding(top = SMapTheme.spacing.xl)
+        )
     }
 }
 

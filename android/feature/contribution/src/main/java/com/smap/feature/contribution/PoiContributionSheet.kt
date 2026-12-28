@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -206,16 +205,16 @@ fun PoiContributionSheet(
                     color = SMapTheme.colors.mutedContent,
                     style = SMapTheme.typography.label
                 )
-                TextButton(onClick = { categoryMenuExpanded = true }) {
-                    Text(
-                        text = stringResource(
-                            PoiCategory.options.firstOrNull { it.key == category }?.label
-                                ?: R.string.poi_category_other
-                        ),
-                        color = SMapTheme.colors.content
-                    )
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
+                SMapButton(
+                    text = stringResource(
+                        PoiCategory.options.firstOrNull { it.key == category }?.label
+                            ?: R.string.poi_category_other
+                    ),
+                    onClick = { categoryMenuExpanded = true },
+                    variant = SMapButtonVariant.Text,
+                    icon = Icons.Default.ArrowDropDown,
+                    compact = true
+                )
                 DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
                     PoiCategory.options.forEach { option ->
                         DropdownMenuItem(
@@ -263,9 +262,12 @@ fun PoiContributionSheet(
                         maxLines = 1
                     )
                 }
-                TextButton(onClick = openLocationPicker) {
-                    Text(stringResource(R.string.poi_form_change_location), maxLines = 1)
-                }
+                SMapButton(
+                    text = stringResource(R.string.poi_form_change_location),
+                    onClick = openLocationPicker,
+                    variant = SMapButtonVariant.Text,
+                    compact = true
+                )
             }
             if (coordinateError) {
                 Text(
@@ -273,18 +275,19 @@ fun PoiContributionSheet(
                     color = SMapTheme.colors.danger
                 )
             }
-            TextButton(onClick = { additionalInfoExpanded = !additionalInfoExpanded }) {
-                Text(
-                    stringResource(
-                        if (additionalInfoExpanded) {
-                            R.string.poi_form_hide_additional
-                        } else {
-                            R.string.poi_form_additional
-                        }
-                    )
-                )
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
+            SMapButton(
+                text = stringResource(
+                    if (additionalInfoExpanded) {
+                        R.string.poi_form_hide_additional
+                    } else {
+                        R.string.poi_form_additional
+                    }
+                ),
+                onClick = { additionalInfoExpanded = !additionalInfoExpanded },
+                variant = SMapButtonVariant.Text,
+                icon = Icons.Default.ArrowDropDown,
+                compact = true
+            )
             if (additionalInfoExpanded) {
                 PoiFormField(phone, { phone = it }, R.string.poi_form_phone)
                 PoiFormField(openingHours, { openingHours = it }, R.string.poi_form_opening_hours)

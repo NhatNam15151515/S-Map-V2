@@ -5,18 +5,17 @@ package com.smap.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.smap.core.data.manifest.RemoteProvincePack
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.theme.SMapTheme
 
 @Composable
@@ -81,19 +80,25 @@ private fun ProvinceDownloadControls(
 
 @Composable
 private fun InstalledProvinceControls(code: String, available: Boolean, model: ProvinceMapViewModel) {
-    Button(onClick = { model.open(code) }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.province_open))
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-        TextButton(onClick = { model.download(code) }, enabled = available) {
-            Text(stringResource(R.string.province_update))
-        }
-        TextButton(
+    SMapButton(
+        text = stringResource(R.string.province_open),
+        onClick = { model.open(code) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    SMapActionRow {
+        SMapButton(
+            text = stringResource(R.string.province_update),
+            onClick = { model.download(code) },
+            enabled = available,
+            variant = SMapButtonVariant.Secondary,
+            compact = true
+        )
+        SMapButton(
+            text = stringResource(R.string.province_delete),
             onClick = { model.remove(code) },
-            colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-        ) {
-            Text(stringResource(R.string.province_delete))
-        }
+            variant = SMapButtonVariant.Destructive,
+            compact = true
+        )
     }
 }
 
@@ -111,13 +116,12 @@ private fun UninstalledProvinceControls(
             color = SMapTheme.colors.mutedContent
         )
     }
-    Button(
+    SMapButton(
+        text = stringResource(R.string.province_download),
         enabled = available,
         onClick = { model.download(code) },
         modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(stringResource(R.string.province_download))
-    }
+    )
 }
 
 @Composable
@@ -144,22 +148,27 @@ private fun DownloadProgressControls(
         stringResource(R.string.province_download_progress, percent)
     }
     Text(statusText, style = SMapTheme.typography.label, color = SMapTheme.colors.content)
-    Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+    SMapActionRow {
         if (downloadState.phase == ProvinceDownloadPhase.PAUSED) {
-            Button(onClick = { model.download(code, resume = true) }) {
-                Text(stringResource(R.string.province_resume))
-            }
+            SMapButton(
+                text = stringResource(R.string.province_resume),
+                onClick = { model.download(code, resume = true) },
+                compact = true
+            )
         } else {
-            TextButton(onClick = { model.pause(code) }) {
-                Text(stringResource(R.string.province_pause))
-            }
+            SMapButton(
+                text = stringResource(R.string.province_pause),
+                onClick = { model.pause(code) },
+                variant = SMapButtonVariant.Text,
+                compact = true
+            )
         }
-        TextButton(
+        SMapButton(
+            text = stringResource(R.string.province_cancel),
             onClick = { model.cancel(code) },
-            colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-        ) {
-            Text(stringResource(R.string.province_cancel))
-        }
+            variant = SMapButtonVariant.Destructive,
+            compact = true
+        )
     }
 }
 

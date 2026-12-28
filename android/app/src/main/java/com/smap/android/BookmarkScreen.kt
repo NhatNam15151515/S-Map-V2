@@ -2,28 +2,19 @@
 
 package com.smap.android
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -32,12 +23,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,19 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.designsystem.component.LiquidGlassIconButton
-import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapActionRow
+import com.smap.core.designsystem.component.SMapButton
+import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapEmptyState
+import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.feature.routing.SavedRoute
 
@@ -96,7 +84,14 @@ internal fun BookmarkScreen(
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
         item { BookmarkHeader(state.isSyncing, model::syncNow) }
-        item { BookmarkSegmentedTabs(subTab) { subTab = it } }
+        item {
+            SMapSegmentedTabs(
+                items = BookmarkSubTab.entries,
+                selected = subTab,
+                onSelect = { subTab = it },
+                label = { stringResource(it.labelRes) }
+            )
+        }
         when (subTab) {
             BookmarkSubTab.PLACES -> savedPlacesItems(
                 favorites = state.favorites,
@@ -136,7 +131,7 @@ private fun LazyListScope.savedPlacesItems(
     onRemove: (String) -> Unit
 ) {
     if (favorites.isEmpty()) {
-        item { BookmarkEmptyCard(R.string.bookmark_empty_places) }
+        item { SMapEmptyState(message = stringResource(R.string.bookmark_empty_places)) }
     } else {
         items(favorites, key = { it.poiKey }) { fav ->
             SavedPlaceCard(
@@ -165,7 +160,7 @@ private fun LazyListScope.savedRoutesItems(
     }
     val filtered = state.filteredRoutes
     if (filtered.isEmpty()) {
-        item { BookmarkEmptyCard(R.string.bookmark_empty_routes) }
+        item { SMapEmptyState(message = stringResource(R.string.bookmark_empty_routes)) }
     } else {
         items(filtered, key = { it.id }) { route ->
             SavedRouteCard(
@@ -196,60 +191,6 @@ private fun BookmarkHeader(isSyncing: Boolean, onSync: () -> Unit) {
             icon = Icons.Default.Sync,
             enabled = !isSyncing
         )
-    }
-}
-
-@Composable
-private fun BookmarkSegmentedTabs(selected: BookmarkSubTab, onSelect: (BookmarkSubTab) -> Unit) {
-    val selectedIndex = BookmarkSubTab.entries.indexOf(selected).coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = SMapTheme.motion.standardMillis, easing = FastOutSlowInEasing),
-        label = "bookmarkTabSelection"
-    )
-    LiquidGlassPill(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalPadding = SMapTheme.spacing.xxs,
-        tone = LiquidGlassTone.Surface
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().height(SMapTheme.spacing.segmentedTabHeight)
-        ) {
-            val tabWidth = maxWidth / BookmarkSubTab.entries.size
-            LiquidGlassSelectionSurface(
-                selected = true,
-                modifier = Modifier
-                    .offset { IntOffset(x = (tabWidth * animatedIndex).roundToPx(), y = 0) }
-                    .width(tabWidth)
-                    .fillMaxHeight(),
-                shape = SMapTheme.radius.pill,
-                includeContentPadding = false
-            ) {}
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                BookmarkSubTab.entries.forEach { tab ->
-                    val active = tab == selected
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(SMapTheme.radius.pill)
-                            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) })
-                            .padding(horizontal = SMapTheme.spacing.xs),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = SMapTheme.typography.label,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -309,6 +250,7 @@ private fun RouteSearchAndCreateBar(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SavedPlaceCard(
     place: FavoritePlaceEntity,
     onOpen: () -> Unit,
@@ -339,30 +281,32 @@ private fun SavedPlaceCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                TextButton(onClick = onDirections) {
-                    Text(stringResource(R.string.bookmark_directions))
-                }
-                TextButton(
+            SMapActionRow {
+                SMapButton(
+                    text = stringResource(R.string.bookmark_directions),
+                    onClick = onDirections,
+                    variant = SMapButtonVariant.Text,
+                    compact = true
+                )
+                SMapButton(
+                    text = stringResource(R.string.bookmark_remove_favorite),
                     onClick = onRemove,
-                    colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-                ) {
-                    Text(stringResource(R.string.bookmark_remove_favorite))
-                }
+                    variant = SMapButtonVariant.Destructive,
+                    compact = true
+                )
             }
         }
     }
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SavedRouteCard(
     route: SavedRoute,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val km = route.distanceMeters / METERS_PER_KM
-    val minutes = (route.durationSeconds / SECONDS_PER_MIN).coerceAtLeast(1L)
     LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth().clip(SMapTheme.radius.card).clickable(onClick = onOpen),
         shape = SMapTheme.radius.card
@@ -387,53 +331,47 @@ private fun SavedRouteCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.bookmark_route_meta, km, minutes),
-                    style = SMapTheme.typography.label,
-                    color = SMapTheme.colors.mutedContent
+            SavedRouteMetadata(route)
+            SMapActionRow {
+                SMapButton(
+                    text = stringResource(R.string.bookmark_rename_route),
+                    onClick = onRename,
+                    variant = SMapButtonVariant.Text,
+                    compact = true
                 )
-                Text(
-                    text = stringResource(
-                        if (route.isSynced) R.string.bookmark_synced else R.string.bookmark_pending_sync
-                    ),
-                    style = SMapTheme.typography.label,
-                    color = if (route.isSynced) SMapTheme.colors.primary else SMapTheme.colors.mutedContent
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                TextButton(onClick = onRename) { Text(stringResource(R.string.bookmark_rename_route)) }
-                TextButton(
+                SMapButton(
+                    text = stringResource(R.string.bookmark_delete_route),
                     onClick = onDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = SMapTheme.colors.danger)
-                ) {
-                    Text(stringResource(R.string.bookmark_delete_route))
-                }
+                    variant = SMapButtonVariant.Destructive,
+                    compact = true
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BookmarkEmptyCard(messageRes: Int) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.card) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = SMapTheme.spacing.xl, horizontal = SMapTheme.spacing.md),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(messageRes),
-                style = SMapTheme.typography.body,
-                color = SMapTheme.colors.mutedContent,
-                textAlign = TextAlign.Center
-            )
-        }
+private fun SavedRouteMetadata(route: SavedRoute) {
+    val km = route.distanceMeters / METERS_PER_KM
+    val minutes = (route.durationSeconds / SECONDS_PER_MIN).coerceAtLeast(1L)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.bookmark_route_meta, km, minutes),
+            style = SMapTheme.typography.label,
+            color = SMapTheme.colors.mutedContent
+        )
+        Text(
+            text = stringResource(
+                if (route.isSynced) R.string.bookmark_synced else R.string.bookmark_pending_sync
+            ),
+            style = SMapTheme.typography.label,
+            color = if (route.isSynced) SMapTheme.colors.primary else SMapTheme.colors.mutedContent
+        )
     }
 }
 
@@ -456,14 +394,18 @@ private fun RenameRouteDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm, enabled = text.isNotBlank()) {
-                Text(stringResource(R.string.bookmark_rename_save))
-            }
+            SMapButton(
+                text = stringResource(R.string.bookmark_rename_save),
+                onClick = onConfirm,
+                enabled = text.isNotBlank()
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.waypoint_skip_cancel))
-            }
+            SMapButton(
+                text = stringResource(R.string.waypoint_skip_cancel),
+                onClick = onDismiss,
+                variant = SMapButtonVariant.Text
+            )
         }
     )
 }
