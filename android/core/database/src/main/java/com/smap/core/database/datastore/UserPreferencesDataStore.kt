@@ -19,6 +19,20 @@ enum class AppThemeMode {
     DARK
 }
 
+enum class SeasonalEffectMode {
+    NONE,
+    SNOW,
+    PEACH_BLOSSOM,
+    APRICOT_BLOSSOM
+}
+
+enum class AppThemePreset {
+    DEFAULT,
+    CHRISTMAS,
+    TET,
+    MIDNIGHT
+}
+
 data class CachedMapState(
     val lat: Double? = null,
     val lon: Double? = null,
@@ -38,7 +52,9 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val activeTripSnapshotJson: String? = null,
     val cachedMapState: CachedMapState = CachedMapState(),
-    val selectedWallpaperFileName: String? = null
+    val selectedWallpaperFileName: String? = null,
+    val seasonalEffect: SeasonalEffectMode = SeasonalEffectMode.NONE,
+    val themePreset: AppThemePreset = AppThemePreset.DEFAULT
 ) {
     val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
 
@@ -96,6 +112,12 @@ class UserPreferencesDataStore(
     val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
         val themeName = prefs[KEY_THEME_MODE] ?: AppThemeMode.SYSTEM.name
         val theme = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM
+        val seasonalName = prefs[KEY_SEASONAL_EFFECT] ?: SeasonalEffectMode.NONE.name
+        val seasonalEffect = SeasonalEffectMode.entries.firstOrNull { it.name == seasonalName }
+            ?: SeasonalEffectMode.NONE
+        val presetName = prefs[KEY_THEME_PRESET] ?: AppThemePreset.DEFAULT.name
+        val themePreset = AppThemePreset.entries.firstOrNull { it.name == presetName }
+            ?: AppThemePreset.DEFAULT
         UserPreferences(
             themeMode = theme,
             locale = prefs[KEY_LOCALE] ?: UserPreferences.DEFAULT_LOCALE,
@@ -118,7 +140,9 @@ class UserPreferencesDataStore(
                 isDarkMap = prefs[KEY_LAST_MAP_DARK],
                 activeProvinceCode = prefs[KEY_LAST_PROVINCE_CODE]
             ),
-            selectedWallpaperFileName = prefs[KEY_WALLPAPER_FILE]
+            selectedWallpaperFileName = prefs[KEY_WALLPAPER_FILE],
+            seasonalEffect = seasonalEffect,
+            themePreset = themePreset
         )
     }
 
@@ -192,6 +216,8 @@ class UserPreferencesDataStore(
         val KEY_LAST_MAP_DARK = booleanPreferencesKey("last_map_style_dark")
         val KEY_LAST_PROVINCE_CODE = stringPreferencesKey("last_province_code")
         val KEY_WALLPAPER_FILE = stringPreferencesKey("selected_wallpaper_file")
+        val KEY_SEASONAL_EFFECT = stringPreferencesKey("seasonal_effect")
+        val KEY_THEME_PRESET = stringPreferencesKey("theme_preset")
     }
 }
 
@@ -203,4 +229,12 @@ suspend fun UserPreferencesDataStore.setSelectedWallpaperFileName(fileName: Stri
             prefs[UserPreferencesDataStore.KEY_WALLPAPER_FILE] = fileName
         }
     }
+}
+
+suspend fun UserPreferencesDataStore.setSeasonalEffect(effect: SeasonalEffectMode) {
+    dataStore.edit { it[UserPreferencesDataStore.KEY_SEASONAL_EFFECT] = effect.name }
+}
+
+suspend fun UserPreferencesDataStore.setThemePreset(preset: AppThemePreset) {
+    dataStore.edit { it[UserPreferencesDataStore.KEY_THEME_PRESET] = preset.name }
 }

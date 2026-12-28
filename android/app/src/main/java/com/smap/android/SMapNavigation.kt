@@ -46,6 +46,8 @@ import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
+import com.smap.core.designsystem.component.SMapSeasonalOverlay
+import com.smap.core.designsystem.component.SeasonalEffect
 import com.smap.core.designsystem.component.rememberDecodedWallpaper
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
@@ -105,6 +107,8 @@ private val bottomBarRoutes = setOf(AppRoute.HOME, AppRoute.BOOKMARK, AppRoute.A
 
 private const val BACKGROUND_LOGO_LIGHT_ALPHA = 0.12f
 private const val BACKGROUND_LOGO_DARK_ALPHA = 0.06f
+private const val HOME_MAP_SEASONAL_PARTICLES = 24
+private const val HOME_MAP_SEASONAL_ALPHA = 0.55f
 
 @Composable
 @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
@@ -115,6 +119,7 @@ internal fun SMapNavigation(
     onboardingCompleted: Boolean = false,
     cachedMapState: CachedMapState = CachedMapState(),
     selectedWallpaperFileName: String? = null,
+    seasonalEffect: SeasonalEffect = SeasonalEffect.NONE,
     tileSource: MultiProvinceTileSource? = null
 ) {
     val navController = rememberNavController()
@@ -321,6 +326,8 @@ internal fun SMapNavigation(
                 File(activity.filesDir, FileAppWallpaperRepository.WALLPAPERS_DIR_NAME)
             ).resolveWallpaperFile(selectedWallpaperFileName)
         },
+        seasonalEffect = seasonalEffect,
+        navigating = navigating,
         tileSource = tileSource,
         onPickRoutePointOnMap = { isPickingRoutePointOnMap = true },
         onSearchResultSelected = {
@@ -358,6 +365,8 @@ private fun SMapNavigationContent(
     activity: Activity,
     onboardingCompleted: Boolean,
     wallpaperFile: File?,
+    seasonalEffect: SeasonalEffect,
+    navigating: Boolean,
     tileSource: MultiProvinceTileSource?,
     onPickRoutePointOnMap: () -> Unit,
     onSearchResultSelected: () -> Unit,
@@ -378,6 +387,8 @@ private fun SMapNavigationContent(
             homeMap,
             hideHomeBottomBar,
             activeWallpaper,
+            seasonalEffect,
+            navigating,
             navController::selectTab
         ) { map, modifier, bottomBarContentPadding ->
             SMapNavHost(
@@ -424,6 +435,8 @@ private fun SMapScaffold(
     homeMap: HomeMapUi,
     hideHomeBottomBar: Boolean,
     wallpaperFile: File?,
+    seasonalEffect: SeasonalEffect,
+    navigating: Boolean,
     selectTab: (String) -> Unit,
     content: @Composable (HomeMapUi, Modifier, Dp) -> Unit
 ) {
@@ -465,18 +478,30 @@ private fun SMapScaffold(
             Modifier.hazeSource(haze)
         }
         Box(Modifier.fillMaxSize().then(sourceModifier)) {
-            ScaffoldBackdrop(backdropHaze, backgroundLogoAlpha, wallpaperFile)
+            ScaffoldBackdrop(backdropHaze, backgroundLogoAlpha, wallpaperFile, seasonalEffect, !navigating)
             content(
                 homeMap.copy(bottomPadding = paddingValues.calculateBottomPadding()),
                 contentPadding,
                 bottomBarContentPadding
+            )
+            SMapSeasonalOverlay(
+                effect = seasonalEffect,
+                active = currentRoute == AppRoute.HOME && !navigating,
+                particleCount = HOME_MAP_SEASONAL_PARTICLES,
+                maxAlpha = HOME_MAP_SEASONAL_ALPHA
             )
         }
     }
 }
 
 @Composable
-private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float, wallpaperFile: File?) {
+private fun ScaffoldBackdrop(
+    backdropHaze: HazeState,
+    logoAlpha: Float,
+    wallpaperFile: File?,
+    seasonalEffect: SeasonalEffect,
+    seasonalActive: Boolean
+) {
     val containerSize = LocalWindowInfo.current.containerSize
     val wallpaperBitmap = rememberDecodedWallpaper(wallpaperFile, containerSize.width, containerSize.height)
     Box(
@@ -507,6 +532,7 @@ private fun ScaffoldBackdrop(backdropHaze: HazeState, logoAlpha: Float, wallpape
                 }
             )
         }
+        SMapSeasonalOverlay(effect = seasonalEffect, active = seasonalActive)
     }
 }
 

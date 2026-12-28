@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.AppThemeMode
+import com.smap.core.database.datastore.AppThemePreset
+import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.database.datastore.SpeedAlertTiming
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.database.datastore.setSeasonalEffect
+import com.smap.core.database.datastore.setThemePreset
 import com.smap.core.sync.AuthSession
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -90,6 +94,14 @@ class SettingsViewModel @Inject constructor(
 
     fun language(value: String) {
         viewModelScope.launch { store.setLocale(value) }
+    }
+
+    fun seasonalEffect(value: SeasonalEffectMode) {
+        viewModelScope.launch { store.setSeasonalEffect(value) }
+    }
+
+    fun themePreset(value: AppThemePreset) {
+        viewModelScope.launch { store.setThemePreset(value) }
     }
 
     fun alerts(value: Boolean) {

@@ -86,4 +86,14 @@
     <string name="wallpaper_delete_confirm">Remove</string>
     <string name="wallpaper_import_error">Could not load that image. Please choose a valid photo.</string>
     <string name="wallpaper_hint">Applies behind app screens and Liquid Glass surfaces. Logo and welcome screens stay unchanged.</string>
+    <string name="seasonal_effect_title">Background effect</string>
+    <string name="seasonal_effect_none">Off</string>
+    <string name="seasonal_effect_snow">Snow</string>
+    <string name="seasonal_effect_peach">Peach</string>
+    <string name="seasonal_effect_apricot">Apricot</string>
+    <string name="theme_preset_title">Accent theme</string>
+    <string name="theme_preset_default">Default</string>
+    <string name="theme_preset_christmas">Xmas</string>
+    <string name="theme_preset_tet">Tet</string>
+    <string name="theme_preset_midnight">Midnight</string>
 </resources>

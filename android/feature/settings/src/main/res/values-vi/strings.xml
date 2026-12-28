@@ -86,4 +86,14 @@
     <string name="wallpaper_delete_confirm">Xóa</string>
     <string name="wallpaper_import_error">Không thể tải ảnh này. Vui lòng chọn ảnh hợp lệ.</string>
     <string name="wallpaper_hint">Áp dụng làm nền cho các màn hình trong ứng dụng dưới lớp kính Liquid Glass. Không thay đổi logo hay màn hình chào.</string>
+    <string name="seasonal_effect_title">Hiệu ứng nền</string>
+    <string name="seasonal_effect_none">Tắt</string>
+    <string name="seasonal_effect_snow">Tuyết</string>
+    <string name="seasonal_effect_peach">Hoa đào</string>
+    <string name="seasonal_effect_apricot">Hoa mai</string>
+    <string name="theme_preset_title">Màu chủ đề</string>
+    <string name="theme_preset_default">Mặc định</string>
+    <string name="theme_preset_christmas">Noel</string>
+    <string name="theme_preset_tet">Tết</string>
+    <string name="theme_preset_midnight">Đêm</string>
 </resources>
