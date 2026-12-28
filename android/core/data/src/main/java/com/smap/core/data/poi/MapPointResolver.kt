@@ -162,9 +162,11 @@ class OfflineMapPointResolver(
             ).filter(String::isNotBlank)
             .distinctBy(String::lowercase)
             .take(NEARBY_ALLEY_SUGGESTION_LIMIT)
+        val snappedParts = snappedStreet?.let(::splitVietnameseStreet)
+        val primaryAlley = snappedParts?.alley.orEmpty()
         val closest = parts.firstOrNull { it.street.isNotBlank() }
         return MapPointAddressSuggestions(
-            primaryAlley = nearbyAlleys.firstOrNull().orEmpty(),
+            primaryAlley = primaryAlley,
             alleyOptions = listOf("") + nearbyAlleys,
             primaryStreet = closest?.street ?: streets.firstOrNull().orEmpty(),
             streetOptions = streets

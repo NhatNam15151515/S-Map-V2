@@ -114,7 +114,10 @@ data class SpeedLimitContributionEntity(
     val endLon: Double? = null,
     val uid: String? = null,
     val reviewStatus: String = DatabaseSchema.REVIEW_STATUS_PENDING,
-    val updatedAtMs: Long = createdAtMs
+    val updatedAtMs: Long = createdAtMs,
+    val lifecycleStatus: String = DatabaseSchema.LIFECYCLE_DRAFT,
+    val rejectionReason: String = "",
+    val timelineJson: String = ""
 )
 
 @Entity(
@@ -145,7 +148,14 @@ data class PoiContributionEntity(
     val alleyName: String = "",
     val sourceTier: Int = DatabaseSchema.SOURCE_TIER_USER_VERIFIED,
     val uid: String? = null,
-    val reviewStatus: String = DatabaseSchema.REVIEW_STATUS_PENDING
+    val reviewStatus: String = DatabaseSchema.REVIEW_STATUS_PENDING,
+    val lifecycleStatus: String = DatabaseSchema.LIFECYCLE_DRAFT,
+    val rejectionReason: String = "",
+    val timelineJson: String = "",
+    val originalLat: Double? = null,
+    val originalLon: Double? = null,
+    val originalName: String = "",
+    val originalAddress: String = ""
 )
 
 @Entity(tableName = DatabaseSchema.TABLE_LANE_CONTRIBUTIONS)
@@ -167,5 +177,10 @@ data class LaneContributionEntity(
     val baseDataVersion: String = "",
     val uid: String? = null,
     val reviewStatus: String = DatabaseSchema.REVIEW_STATUS_PENDING,
-    val updatedAtMs: Long = createdAtMs
+    val updatedAtMs: Long = createdAtMs,
+    val lifecycleStatus: String = DatabaseSchema.LIFECYCLE_DRAFT,
+    val rejectionReason: String = "",
+    val timelineJson: String = "",
+    val endLat: Double? = null,
+    val endLon: Double? = null
 )

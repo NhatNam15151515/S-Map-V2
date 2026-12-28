@@ -65,21 +65,48 @@ class PoiContributionViewModelTest {
     }
 
     @Test
-    fun localEditSurvivesOfflineSearchAndViewport() = runTest {
+    fun unapprovedDraftStaysIsolatedFromOfflineSearchAndKeepsMetadata() = runTest {
+        model.activeProvinceId = "vn-sg"
+        model.activeBaseDataVersion = "1.2.2"
         model.create(point)
         assertEquals(point, model.uiState.value.draft?.point)
         model.save(draft)
-        val first = requireNotNull(model.uiState.value.saved)
+        assertNull(model.uiState.value.selected)
+        val saved = requireNotNull(model.uiState.value.saved)
+        assertEquals("Quán Đỏ", saved.name)
+        val stored = repo.getAllContributions().single()
+        assertEquals(PoiActionType.CREATE, stored.actionType)
+        assertEquals("vn-sg", stored.provinceId)
+        assertEquals("1.2.2", stored.baseDataVersion)
+        assertEquals("DRAFT", stored.lifecycleStatus)
+
         val search = OfflineSearchService(MultiProvincePoiRepository({ emptyList() }, { emptyList() }), repo)
-        val found = search.search("quan do").single().poi
-        assertEquals(first, found)
-        model.edit(found)
-        assertEquals(draft, model.uiState.value.draft)
-        model.save(draft.copy(note = "Mới"))
-        val result = search.searchInViewport(GeoBounds(0.0, 1.0, 0.0, 1.0)).single()
-        assertEquals(first.poiKey, result.poiKey)
-        assertEquals("Mới", result.note)
-        assertEquals(PoiActionType.CREATE, repo.getAllContributions().single().actionType)
+        assertTrue(search.search("quan do").isEmpty())
+        assertTrue(search.searchInViewport(GeoBounds(0.0, 1.0, 0.0, 1.0)).isEmpty())
+    }
+
+    @Test
+    fun editMainStreetPlaceDoesNotAutofillNearbyAlleyFallback() = runTest {
+        resolver.nextSuggestions = MapPointAddressSuggestions(
+            primaryAlley = "Hẻm 2b",
+            alleyOptions = listOf("", "Hẻm 2b"),
+            primaryStreet = "Đường Số 9",
+            streetOptions = listOf("Đường Số 9")
+        )
+        val mainStreetPlace = PoiItem(
+            poiKey = "address:49",
+            name = "49 Đường Số 9",
+            nameAscii = "49 duong so 9",
+            point = point,
+            street = "Đường Số 9",
+            houseNumber = "49",
+            address = "49 Đường Số 9, Phường Phú Lâm",
+            isAddressPin = true
+        )
+        model.edit(mainStreetPlace)
+        assertEquals("", model.uiState.value.draft?.alley)
+        assertEquals("Đường Số 9", model.uiState.value.draft?.street)
+        assertEquals(listOf("", "Hẻm 2b"), model.uiState.value.alleyOptions)
     }
 
     @Test
@@ -104,7 +131,8 @@ class PoiContributionViewModelTest {
         assertFalse(model.uiState.value.isSaving)
         repo.fail = false
         model.save(draft)
-        assertEquals(draft.note, model.uiState.value.selected?.note)
+        assertNull(model.uiState.value.selected)
+        assertEquals(draft.note, model.uiState.value.saved?.note)
     }
 
     @Test

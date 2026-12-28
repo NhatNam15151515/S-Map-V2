@@ -76,24 +76,25 @@ class LocalPoiOverlayBridgeTest {
             )
         )
 
+        // Unapproved local drafts stay strictly isolated from Search & Map until backend review.
         val searchHits = searchService.search("pho moi")
-        assertEquals(1, searchHits.size)
-        assertEquals("Quán Phở Mới", searchHits.first().poi.name)
-        assertEquals("Mở cửa cả ngày, giữ xe miễn phí", searchHits.first().poi.note)
-        assertTrue(searchHits.first().poi.isCommunityOverlay)
+        assertTrue(searchHits.isEmpty())
+
+        val baseHits = searchService.search("quan cu")
+        assertEquals(1, baseHits.size)
+        assertEquals("Quán Cũ", baseHits.first().poi.name)
 
         val viewportHits = searchService.searchInViewport(
             bounds = GeoBounds(10.77, 10.79, 106.64, 106.66),
             category = "cafe"
         )
-        assertEquals(1, viewportHits.size)
-        assertEquals("Cà Phê Sân Vườn", viewportHits.first().name)
-        assertEquals("Chỗ đậu xe rộng", viewportHits.first().note)
+        assertTrue(viewportHits.isEmpty())
 
-        // 3. Favorite toggle persists in Room
-        assertTrue(contribRepo.toggleFavorite(viewportHits.first()))
-        assertTrue(contribRepo.observeIsFavorite(viewportHits.first().poiKey).first())
-        assertFalse(contribRepo.toggleFavorite(viewportHits.first()))
+        // 3. Contributions persist in Room & favorite toggle persists in Room
+        assertEquals(2, contribRepo.getAllContributions().size)
+        assertTrue(contribRepo.toggleFavorite(basePoi))
+        assertTrue(contribRepo.observeIsFavorite(basePoi.poiKey).first())
+        assertFalse(contribRepo.toggleFavorite(basePoi))
     }
 }
 

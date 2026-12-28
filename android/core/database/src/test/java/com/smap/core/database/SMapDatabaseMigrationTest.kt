@@ -247,4 +247,110 @@ class SMapDatabaseMigrationTest {
         helper.close()
         context.deleteDatabase(dbName)
     }
+
+    @Test
+    fun migration5To6AddsLifecycleTimelineAndOriginalSnapshotColumnsSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_5_6_test.db"
+        context.deleteDatabase(dbName)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY)"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY)"
+                    )
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}` VALUES ('s1')")
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_POI_CONTRIBUTIONS}` VALUES ('p1')")
+                    db.execSQL("INSERT INTO `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` VALUES ('l1')")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        val sqliteDb = helper.writableDatabase
+        SMapDatabase.MIGRATION_5_6.migrate(sqliteDb)
+
+        sqliteDb.query(
+            "SELECT lifecycleStatus, rejectionReason, timelineJson, originalName, originalAddress " +
+                "FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE clientId = 'p1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(DatabaseSchema.LIFECYCLE_DRAFT, c.getString(0))
+            assertEquals("", c.getString(1))
+            assertEquals("", c.getString(2))
+            assertEquals("", c.getString(3))
+            assertEquals("", c.getString(4))
+        }
+        sqliteDb.query(
+            "SELECT lifecycleStatus, timelineJson FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+                "WHERE clientId = 's1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(DatabaseSchema.LIFECYCLE_DRAFT, c.getString(0))
+            assertEquals("", c.getString(1))
+        }
+        sqliteDb.query(
+            "SELECT lifecycleStatus, timelineJson FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} " +
+                "WHERE clientId = 'l1'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(DatabaseSchema.LIFECYCLE_DRAFT, c.getString(0))
+            assertEquals("", c.getString(1))
+        }
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun migration6To7AddsNullableEndLatEndLonToLaneContributionsSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_6_7_test.db"
+        context.deleteDatabase(dbName)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(6) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` (" +
+                            "`clientId` TEXT NOT NULL PRIMARY KEY, " +
+                            "`lat` REAL NOT NULL, " +
+                            "`lon` REAL NOT NULL, " +
+                            "`lanesSpec` TEXT NOT NULL)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO `${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}` " +
+                            "VALUES ('lane_old', 10.75, 106.62, 'left;through|through|through;right')"
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        val sqliteDb = helper.writableDatabase
+        SMapDatabase.MIGRATION_6_7.migrate(sqliteDb)
+
+        sqliteDb.query(
+            "SELECT lanesSpec, endLat, endLon FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} " +
+                "WHERE clientId = 'lane_old'"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("left;through|through|through;right", c.getString(0))
+            assertTrue(c.isNull(1))
+            assertTrue(c.isNull(2))
+        }
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
 }

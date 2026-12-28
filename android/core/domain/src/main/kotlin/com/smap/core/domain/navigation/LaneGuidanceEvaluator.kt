@@ -81,8 +81,12 @@ object LaneHintRouteMatcher {
             if (dirs.isEmpty()) {
                 null
             } else {
-                val highlighted = dirs.any { it in desired }
-                LaneArrowItem(directions = dirs, highlighted = highlighted)
+                val matched = dirs.filter { it in desired }.toSet()
+                LaneArrowItem(
+                    directions = dirs,
+                    highlighted = matched.isNotEmpty(),
+                    highlightedDirections = matched
+                )
             }
         }
     }

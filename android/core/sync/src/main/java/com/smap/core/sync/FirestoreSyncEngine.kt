@@ -8,6 +8,8 @@ import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.database.entity.CustomRouteEntity
 import com.smap.core.database.entity.FavoritePlaceEntity
+import com.smap.core.domain.poi.ContributionStateMachine
+import com.smap.core.domain.poi.ContributionTimelineCodec
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -28,8 +30,17 @@ class FirestoreSyncEngine(
             pushSavedRoutes(firestore, uid)
             pushFavorites(firestore, uid)
             pushContributions(firestore, uid)
+            pullContributionReviews(firestore, uid)
             pullSavedRoutes(firestore, uid)
             pullFavorites(firestore, uid)
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun withdrawContribution(collectionName: String, clientId: String): Boolean {
+        val firestore = runCatching { FirebaseFirestore.getInstance() }.getOrNull() ?: return false
+        return runCatching {
+            firestore.collection(collectionName).document(clientId).delete().await()
             true
         }.getOrDefault(false)
     }
@@ -97,7 +108,7 @@ class FirestoreSyncEngine(
     private suspend fun pushPoiContributions(firestore: FirebaseFirestore, uid: String) {
         val poiDao = database.poiContributionDao()
         val poiIds = mutableListOf<String>()
-        for (poi in poiDao.getUnsynced()) {
+        for (poi in poiDao.getRequestedUnsynced()) {
             val payload = mapOf(
                 "id" to poi.clientId,
                 "type" to TYPE_PLACE_ADDRESS,
@@ -108,7 +119,7 @@ class FirestoreSyncEngine(
                 "lon" to poi.lon,
                 "baseDataVersion" to poi.baseDataVersion,
                 "uid" to uid,
-                "reviewStatus" to poi.reviewStatus,
+                "reviewStatus" to DatabaseSchema.REVIEW_STATUS_PENDING,
                 "updatedAt" to poi.updatedAtMs,
                 "name" to poi.name,
                 "category" to poi.category,
@@ -131,7 +142,7 @@ class FirestoreSyncEngine(
     private suspend fun pushSpeedContributions(firestore: FirebaseFirestore, uid: String) {
         val speedDao = database.speedLimitContributionDao()
         val speedIds = mutableListOf<String>()
-        for (speed in speedDao.getUnsynced()) {
+        for (speed in speedDao.getRequestedUnsynced()) {
             val payload = mapOf(
                 "id" to speed.clientId,
                 "type" to TYPE_SPEED_LIMIT,
@@ -144,7 +155,7 @@ class FirestoreSyncEngine(
                 "endLon" to speed.endLon,
                 "baseDataVersion" to speed.baseDataVersion,
                 "uid" to uid,
-                "reviewStatus" to speed.reviewStatus,
+                "reviewStatus" to DatabaseSchema.REVIEW_STATUS_PENDING,
                 "updatedAt" to speed.updatedAtMs,
                 "maxSpeed" to speed.speedLimitKmh,
                 "headingDeg" to speed.headingDeg,
@@ -161,7 +172,7 @@ class FirestoreSyncEngine(
     private suspend fun pushLaneContributions(firestore: FirebaseFirestore, uid: String) {
         val laneDao = database.laneContributionDao()
         val laneIds = mutableListOf<String>()
-        for (lane in laneDao.getUnsynced()) {
+        for (lane in laneDao.getRequestedUnsynced()) {
             val payload = mapOf(
                 "id" to lane.clientId,
                 "type" to TYPE_LANE_HINT,
@@ -170,9 +181,11 @@ class FirestoreSyncEngine(
                 "provinceId" to lane.provinceId,
                 "lat" to lane.lat,
                 "lon" to lane.lon,
+                "endLat" to lane.endLat,
+                "endLon" to lane.endLon,
                 "baseDataVersion" to lane.baseDataVersion,
                 "uid" to uid,
-                "reviewStatus" to lane.reviewStatus,
+                "reviewStatus" to DatabaseSchema.REVIEW_STATUS_PENDING,
                 "updatedAt" to lane.updatedAtMs,
                 "headingDeg" to lane.headingDeg,
                 "isBridge" to lane.isBridge,
@@ -183,6 +196,82 @@ class FirestoreSyncEngine(
             laneIds.add(lane.clientId)
         }
         if (laneIds.isNotEmpty()) laneDao.markSynced(laneIds)
+    }
+
+    private suspend fun pullContributionReviews(firestore: FirebaseFirestore, uid: String) {
+        val now = System.currentTimeMillis()
+        pullPoiReviews(firestore, uid, now)
+        pullSpeedReviews(firestore, uid, now)
+        pullLaneReviews(firestore, uid, now)
+    }
+
+    private suspend fun pullPoiReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
+        val dao = database.poiContributionDao()
+        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
+        if (pending.isEmpty()) return
+        val snap = firestore.collection(COL_CONTRIB_POIS).whereEqualTo("uid", uid).get().await()
+        val remoteById = snap.documents.associateBy { it.id }
+        pending.forEach { item ->
+            val doc = remoteById[item.clientId] ?: return@forEach
+            val reason = doc.getString("rejectionReason").orEmpty()
+            val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
+                ?: return@forEach
+            dao.upsert(
+                item.copy(
+                    lifecycleStatus = transition.first.name,
+                    reviewStatus = transition.first.name,
+                    rejectionReason = reason,
+                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    updatedAtMs = now
+                )
+            )
+        }
+    }
+
+    private suspend fun pullSpeedReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
+        val dao = database.speedLimitContributionDao()
+        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
+        if (pending.isEmpty()) return
+        val snap = firestore.collection(COL_CONTRIB_SPEEDS).whereEqualTo("uid", uid).get().await()
+        val remoteById = snap.documents.associateBy { it.id }
+        pending.forEach { item ->
+            val doc = remoteById[item.clientId] ?: return@forEach
+            val reason = doc.getString("rejectionReason").orEmpty()
+            val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
+                ?: return@forEach
+            dao.upsert(
+                item.copy(
+                    lifecycleStatus = transition.first.name,
+                    reviewStatus = transition.first.name,
+                    rejectionReason = reason,
+                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    updatedAtMs = now
+                )
+            )
+        }
+    }
+
+    private suspend fun pullLaneReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
+        val dao = database.laneContributionDao()
+        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
+        if (pending.isEmpty()) return
+        val snap = firestore.collection(COL_CONTRIB_LANES).whereEqualTo("uid", uid).get().await()
+        val remoteById = snap.documents.associateBy { it.id }
+        pending.forEach { item ->
+            val doc = remoteById[item.clientId] ?: return@forEach
+            val reason = doc.getString("rejectionReason").orEmpty()
+            val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
+                ?: return@forEach
+            dao.upsert(
+                item.copy(
+                    lifecycleStatus = transition.first.name,
+                    reviewStatus = transition.first.name,
+                    rejectionReason = reason,
+                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    updatedAtMs = now
+                )
+            )
+        }
     }
 
     private suspend fun pullSavedRoutes(firestore: FirebaseFirestore, uid: String) {
@@ -240,7 +329,7 @@ class FirestoreSyncEngine(
 
     private fun sanitizeDocId(raw: String): String = raw.replace('/', '_')
 
-    private companion object {
+    companion object {
         const val COL_USERS = "users"
         const val COL_SAVED_ROUTES = "saved_routes"
         const val COL_FAVORITES = "favorites"

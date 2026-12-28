@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
  */
 class OfflineSearchService(
     private val poiRepository: MultiProvincePoiRepository,
+    @Suppress("UnusedPrivateProperty")
     private val contributionRepository: PoiContributionRepository? = null,
     private val queryNluEngine: QueryNluEngine = NoOpQueryNluEngine
 ) {
@@ -151,14 +152,7 @@ class OfflineSearchService(
         }
     }
 
-    private suspend fun applyOverlayToAddresses(baseAddresses: List<PoiItem>): List<PoiItem> {
-        if (baseAddresses.isEmpty()) return emptyList()
-        val localContribs = contributionRepository?.getAllContributions().orEmpty()
-        if (localContribs.isEmpty()) return baseAddresses
-        val baseKeys = baseAddresses.mapTo(HashSet()) { it.poiKey }
-        val overlaid = PoiContributionOverlayHelper.applyOverlay(baseAddresses, localContribs)
-        return overlaid.filter { it.poiKey in baseKeys || it.isCommunityOverlay }
-    }
+    private suspend fun applyOverlayToAddresses(baseAddresses: List<PoiItem>): List<PoiItem> = baseAddresses
 
     private suspend fun mergeLocalContributions(
         basePois: List<PoiItem>,
@@ -166,10 +160,7 @@ class OfflineSearchService(
         bounds: GeoBounds?,
         categories: Set<String> = emptySet()
     ): List<PoiItem> {
-        val localContribs = contributionRepository?.getAllContributions().orEmpty()
-        if (localContribs.isEmpty()) return basePois
-        val overlaid = PoiContributionOverlayHelper.applyOverlay(basePois, localContribs)
-        val filtered = PoiContributionOverlayHelper.filterPois(overlaid, query = query, bounds = bounds)
+        val filtered = PoiContributionOverlayHelper.filterPois(basePois, query = query, bounds = bounds)
         return if (categories.isEmpty()) {
             filtered
         } else {

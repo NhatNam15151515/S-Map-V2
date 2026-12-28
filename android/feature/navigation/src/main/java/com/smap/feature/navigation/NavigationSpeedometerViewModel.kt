@@ -3,9 +3,13 @@ package com.smap.feature.navigation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.database.dao.SpeedLimitContributionDao
+import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.SpeedSource
+import com.smap.core.domain.poi.ContributionTimelineCodec
+import com.smap.core.domain.poi.ContributionTimelineEvent
+import com.smap.core.domain.poi.ContributionTimelineEventType
 import com.smap.core.location.VoiceAlertPriority
 import com.smap.core.location.VoiceAlertSpeaker
 import com.smap.core.sync.AuthSyncManager
@@ -28,10 +32,14 @@ data class SpeedometerUiState(
 class NavigationSpeedometerViewModel @Inject constructor(
     private val speedLimitDao: SpeedLimitContributionDao,
     private val voiceAlertSpeaker: VoiceAlertSpeaker,
+    @Suppress("UnusedPrivateProperty")
     private val authSyncManager: AuthSyncManager? = null
 ) : ViewModel() {
     private val state = MutableStateFlow(SpeedometerUiState())
     val uiState = state.asStateFlow()
+
+    var activeProvinceId: String = ""
+    var activeBaseDataVersion: String = ""
 
     fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?, originalLimit: Int? = null) {
         val supportedLimit = limitKmh in SUPPORTED_SPEED_LIMITS || limitKmh == originalLimit
@@ -40,6 +48,10 @@ class NavigationSpeedometerViewModel @Inject constructor(
             return
         }
         state.update { it.copy(isSaving = true, saveFailed = false) }
+        val now = System.currentTimeMillis()
+        val timeline = ContributionTimelineCodec.encode(
+            listOf(ContributionTimelineEvent(ContributionTimelineEventType.CREATED, now, "$limitKmh km/h"))
+        )
         viewModelScope.launch {
             runCatching {
                 speedLimitDao.upsertDeduplicated(
@@ -51,11 +63,15 @@ class NavigationSpeedometerViewModel @Inject constructor(
                         headingDeg = headingDeg,
                         source = SpeedSource.USER_MANUAL.name.lowercase(Locale.ROOT),
                         confidence = CONFIDENCE_CERTAIN,
-                        createdAtMs = System.currentTimeMillis()
+                        createdAtMs = now,
+                        updatedAtMs = now,
+                        provinceId = activeProvinceId.lowercase(Locale.US),
+                        baseDataVersion = activeBaseDataVersion,
+                        lifecycleStatus = DatabaseSchema.LIFECYCLE_DRAFT,
+                        timelineJson = timeline
                     )
                 )
             }.onSuccess {
-                authSyncManager?.enqueueBackgroundSync()
                 state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
             }.onFailure {
                 state.update { it.copy(isSaving = false, saveFailed = true) }

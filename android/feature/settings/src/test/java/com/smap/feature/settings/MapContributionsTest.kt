@@ -8,17 +8,18 @@ import org.junit.Test
 class MapContributionsTest {
     @Test
     fun groupsSavedRecordsByActionAndRetainsDatabaseOrder() {
-        val first = place("recent", "CREATE")
-        val edited = place("edited", "update")
-        val older = place("older", "create")
+        val first = place("recent", "ADD")
+        val editedNew = place("edited_new", "EDIT")
+        val editedLegacy = place("edited_legacy", "update")
+        val olderLegacy = place("older_legacy", "create")
         val unknown = place("unknown", "unknown")
         val speed = SpeedLimitContributionEntity("speed", 0.0, 0.0, TEST_LIMIT, null, "user_manual", 1.0, 0L)
 
-        val result = groupContributions(listOf(speed), listOf(first, edited, older, unknown))
+        val result = groupContributions(listOf(speed), listOf(first, editedNew, editedLegacy, olderLegacy, unknown))
 
         assertEquals(listOf(speed), result.speeds)
-        assertEquals(listOf(first, older), result.added)
-        assertEquals(listOf(edited), result.edited)
+        assertEquals(listOf(first, olderLegacy), result.added)
+        assertEquals(listOf(editedNew, editedLegacy), result.edited)
     }
 
     @Test

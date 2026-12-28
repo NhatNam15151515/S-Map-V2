@@ -6,6 +6,7 @@ import com.smap.core.domain.model.ActiveBridgeGuidance
 import com.smap.core.domain.model.BridgeGuidancePhase
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.LaneAdvisoryKind
+import com.smap.core.domain.model.LaneDirection
 import com.smap.core.domain.model.LaneHint
 import com.smap.core.domain.model.RoadClassKind
 import com.smap.core.domain.model.RouteStep
@@ -14,6 +15,7 @@ import com.smap.core.domain.navigation.BridgeSegmentExtractor
 import com.smap.core.domain.navigation.LaneHeuristicEvaluator
 import com.smap.core.domain.navigation.LaneHintRouteMatcher
 import com.smap.core.domain.navigation.LaneMatchInput
+import com.smap.core.domain.navigation.LaneSpecCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -127,5 +129,38 @@ class LaneGuidanceTest {
         assertEquals(3, matched!!.tier1Lanes.size)
         assertTrue(matched.tier1Lanes[2].highlighted)
         assertTrue(!matched.tier1Lanes[0].highlighted)
+    }
+
+    @Test
+    fun laneSpecCodecEncodesDecodesMultiDirectionOsmFormatAndPreventsEmptyLane() {
+        val parsed = LaneSpecCodec.parseForEditor("reverse;left|through|through;right")
+        assertEquals(3, parsed.size)
+        assertEquals(setOf(LaneDirection.U_TURN_LEFT, LaneDirection.LEFT), parsed[0])
+        assertEquals(setOf(LaneDirection.THROUGH), parsed[1])
+        assertEquals(setOf(LaneDirection.THROUGH, LaneDirection.RIGHT), parsed[2])
+        assertEquals("reverse;left|through|through;right", LaneSpecCodec.encode(parsed))
+
+        // Toggling off the only remaining direction on lane 1 must be blocked
+        val unchanged = LaneSpecCodec.toggleDirection(parsed, 1, LaneDirection.THROUGH)
+        assertEquals(setOf(LaneDirection.THROUGH), unchanged[1])
+
+        // Toggling on additional directions supports up to all 4 directions simultaneously
+        val multi = LaneSpecCodec.toggleDirection(parsed, 1, LaneDirection.LEFT)
+        assertEquals("reverse;left|left;through|through;right", LaneSpecCodec.encode(multi))
+
+        // Add & remove lanes (cannot remove the last lane)
+        val added = LaneSpecCodec.addLane(parsed)
+        assertEquals(4, added.size)
+        val singleLane = listOf(setOf(LaneDirection.THROUGH))
+        assertEquals(1, LaneSpecCodec.removeLane(singleLane, 0).size)
+
+        // Multi-direction lane highlights ONLY the matching branch for upcoming turn
+        val turnLeftLanes = LaneHintRouteMatcher.parseLanesSpec(
+            "left;through|through|through;right",
+            TurnManeuver.TURN_LEFT
+        )
+        assertTrue(turnLeftLanes[0].highlighted)
+        assertEquals(setOf(LaneDirection.LEFT), turnLeftLanes[0].highlightedDirections)
+        assertTrue(!turnLeftLanes[1].highlighted)
     }
 }

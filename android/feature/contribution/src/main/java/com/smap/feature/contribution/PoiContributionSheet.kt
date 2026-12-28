@@ -5,9 +5,13 @@ package com.smap.feature.contribution
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,7 +61,9 @@ data class PoiContributionDraft(
     val phone: String = "",
     val openingHours: String = "",
     val note: String = "",
-    val point: GeoPoint = GeoPoint(0.0, 0.0)
+    val point: GeoPoint = GeoPoint(0.0, 0.0),
+    val editingClientId: String? = null,
+    val editingTargetPoiKey: String? = null
 )
 
 data class PoiCategoryOption(val key: String, val label: Int)
@@ -286,8 +293,12 @@ fun PoiContributionSheet(
                 PoiFormField(note, { note = it }, R.string.poi_form_note, maxLines = 3)
             }
             errorMessage?.let { Text(it, color = SMapTheme.colors.danger, style = SMapTheme.typography.label) }
-            Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.wrapContentWidth()) {
                     Text(stringResource(DesignSystemR.string.common_cancel), maxLines = 1)
                 }
                 Button(
@@ -314,9 +325,11 @@ fun PoiContributionSheet(
                         }
                     },
                     modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.xs),
                     enabled = !isSaving
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(Modifier.width(SMapTheme.spacing.xxs))
                     Text(
                         stringResource(
                             if (action == PoiContributionAction.CREATE) {

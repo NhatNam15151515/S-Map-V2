@@ -8,6 +8,9 @@ import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiActionType
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.ContributionTimelineCodec
+import com.smap.core.domain.poi.ContributionTimelineEvent
+import com.smap.core.domain.poi.ContributionTimelineEventType
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,12 +35,32 @@ class RoomPoiContributionRepository(
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) : PoiContributionRepository {
     override suspend fun saveContribution(contribution: PoiContribution) {
-        val entity = contribution.toEntity(clockMs())
-        if (contribution.actionType == PoiActionType.UPDATE && !contribution.targetPoiKey.isNullOrBlank()) {
-            poiContributionDao.upsertByTargetKey(entity)
+        val now = clockMs()
+        val existing = poiContributionDao.findById(contribution.clientId)
+            ?: contribution.targetPoiKey?.takeIf(String::isNotBlank)?.let {
+                poiContributionDao.findByTargetPoiKey(it)
+            }
+        val eventType = if (existing == null) {
+            ContributionTimelineEventType.CREATED
         } else {
-            poiContributionDao.upsert(entity)
+            ContributionTimelineEventType.EDITED
         }
+        val updatedTimeline = ContributionTimelineCodec.append(
+            existing?.timelineJson ?: contribution.timelineJson,
+            ContributionTimelineEvent(type = eventType, timestampMs = now, note = contribution.address)
+        )
+        val baseEntity = contribution.toEntity(now).copy(
+            clientId = existing?.clientId ?: contribution.clientId,
+            lifecycleStatus = "DRAFT",
+            rejectionReason = "",
+            timelineJson = updatedTimeline,
+            originalLat = existing?.originalLat ?: contribution.originalPoint?.lat,
+            originalLon = existing?.originalLon ?: contribution.originalPoint?.lon,
+            originalName = existing?.originalName?.ifBlank { contribution.originalName } ?: contribution.originalName,
+            originalAddress = existing?.originalAddress?.ifBlank { contribution.originalAddress }
+                ?: contribution.originalAddress
+        )
+        poiContributionDao.upsert(baseEntity)
     }
 
     override fun observeContributions(): Flow<List<PoiContribution>> = poiContributionDao
@@ -104,36 +127,53 @@ fun PoiContribution.toEntity(updatedAtMs: Long): PoiContributionEntity = PoiCont
     alleyName = alleyName,
     sourceTier = sourceTier,
     uid = uid,
-    reviewStatus = reviewStatus
+    reviewStatus = reviewStatus,
+    lifecycleStatus = lifecycleStatus,
+    rejectionReason = rejectionReason,
+    timelineJson = timelineJson,
+    originalLat = originalPoint?.lat,
+    originalLon = originalPoint?.lon,
+    originalName = originalName,
+    originalAddress = originalAddress
 )
 
-fun PoiContributionEntity.toDomain(): PoiContribution = PoiContribution(
-    clientId = clientId,
-    actionType = when {
-        actionType.equals(ACTION_DELETE, ignoreCase = true) -> PoiActionType.DELETE
-        actionType.equals(ACTION_UPDATE, ignoreCase = true) ||
-            actionType.equals(ACTION_EDIT, ignoreCase = true) -> PoiActionType.UPDATE
-        else -> PoiActionType.CREATE
-    },
-    targetPoiKey = targetPoiKey,
-    name = name,
-    point = GeoPoint(lat = lat, lon = lon),
-    category = category,
-    address = address,
-    street = street,
-    houseNumber = houseNumber,
-    phone = phone,
-    openingHours = openingHours,
-    note = note,
-    provinceId = provinceId,
-    baseDataVersion = baseDataVersion,
-    streetId = streetId,
-    alleyName = alleyName,
-    sourceTier = sourceTier,
-    uid = uid,
-    reviewStatus = reviewStatus,
-    updatedAtMs = updatedAtMs
-)
+fun PoiContributionEntity.toDomain(): PoiContribution {
+    val origLat = originalLat
+    val origLon = originalLon
+    return PoiContribution(
+        clientId = clientId,
+        actionType = when {
+            actionType.equals(ACTION_DELETE, ignoreCase = true) -> PoiActionType.DELETE
+            actionType.equals(ACTION_UPDATE, ignoreCase = true) ||
+                actionType.equals(ACTION_EDIT, ignoreCase = true) -> PoiActionType.UPDATE
+            else -> PoiActionType.CREATE
+        },
+        targetPoiKey = targetPoiKey,
+        name = name,
+        point = GeoPoint(lat = lat, lon = lon),
+        category = category,
+        address = address,
+        street = street,
+        houseNumber = houseNumber,
+        phone = phone,
+        openingHours = openingHours,
+        note = note,
+        provinceId = provinceId,
+        baseDataVersion = baseDataVersion,
+        streetId = streetId,
+        alleyName = alleyName,
+        sourceTier = sourceTier,
+        uid = uid,
+        reviewStatus = reviewStatus,
+        updatedAtMs = updatedAtMs,
+        lifecycleStatus = lifecycleStatus,
+        rejectionReason = rejectionReason,
+        timelineJson = timelineJson,
+        originalPoint = if (origLat != null && origLon != null) GeoPoint(origLat, origLon) else null,
+        originalName = originalName,
+        originalAddress = originalAddress
+    )
+}
 
 private const val ACTION_ADD: String = "ADD"
 private const val ACTION_EDIT: String = "EDIT"

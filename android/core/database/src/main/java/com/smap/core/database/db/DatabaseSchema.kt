@@ -5,7 +5,7 @@ package com.smap.core.database.db
  */
 object DatabaseSchema {
     const val DATABASE_NAME: String = "smap_local.db"
-    const val DATABASE_VERSION: Int = 5
+    const val DATABASE_VERSION: Int = 7
 
     const val TABLE_TRIPS: String = "trips"
     const val TABLE_FAVORITES: String = "favorite_places"
@@ -19,6 +19,11 @@ object DatabaseSchema {
     const val SYNC_STATUS_SYNCED: String = "SYNCED"
     const val SYNC_STATUS_FAILED: String = "FAILED"
     const val SYNC_STATUS_DELETED_PENDING: String = "DELETED_PENDING"
+
+    const val LIFECYCLE_DRAFT: String = "DRAFT"
+    const val LIFECYCLE_REQUESTED: String = "REQUESTED"
+    const val LIFECYCLE_APPROVED: String = "APPROVED"
+    const val LIFECYCLE_REJECTED: String = "REJECTED"
 
     const val REVIEW_STATUS_PENDING: String = "PENDING"
     const val REVIEW_STATUS_APPROVED: String = "APPROVED"

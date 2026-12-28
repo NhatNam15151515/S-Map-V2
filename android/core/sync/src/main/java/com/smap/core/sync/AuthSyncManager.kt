@@ -77,6 +77,13 @@ class AuthSyncManager(
 
     suspend fun syncFirestoreNow(): Boolean = firestoreSync.syncForCurrentUser()
 
+    suspend fun withdrawFirestoreContribution(collectionName: String, clientId: String): Boolean = firestoreSync
+        .withdrawContribution(collectionName, clientId)
+
+    fun isSignedInForFirestore(): Boolean = runCatching {
+        FirebaseAuth.getInstance().currentUser != null
+    }.getOrDefault(false)
+
     suspend fun signOut() {
         val current = sessionStore.currentSession()
         if (current != null && current.refreshToken.isNotBlank()) {
