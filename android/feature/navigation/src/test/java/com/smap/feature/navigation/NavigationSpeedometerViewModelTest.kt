@@ -65,12 +65,18 @@ class NavigationSpeedometerViewModelTest {
 
     @Test
     fun savesPersonalLimitWithoutHeading() = runTest {
-        val viewModel = NavigationSpeedometerViewModel(speedLimitDao, FakeVoiceAlertSpeaker())
+        val viewModel = NavigationSpeedometerViewModel(speedLimitDao, FakeVoiceAlertSpeaker()).apply {
+            activeProvinceId = "vn-sg"
+            activeBaseDataVersion = "1.2.2"
+        }
         viewModel.saveManualLimit(TEST_LIMIT_KMH, GeoPoint(TEST_LATITUDE, TEST_LONGITUDE), null)
 
         val saved = speedLimitDao.getAll().single()
         assertEquals(TEST_LIMIT_KMH, saved.speedLimitKmh)
         assertEquals(null, saved.headingDeg)
+        assertEquals("vn-sg", saved.provinceId)
+        assertEquals("1.2.2", saved.baseDataVersion)
+        assertEquals("DRAFT", saved.lifecycleStatus)
         assertFalse(viewModel.uiState.value.saveFailed)
     }
 
@@ -91,11 +97,27 @@ private class InMemorySpeedLimitContributionDao : SpeedLimitContributionDao {
         entities.value = entities.value.filterNot { it.clientId == item.clientId } + item
     }
 
+    override suspend fun findById(clientId: String): SpeedLimitContributionEntity? = entities.value.firstOrNull {
+        it.clientId == clientId
+    }
+
+    override suspend fun deleteById(clientId: String) {
+        entities.value = entities.value.filterNot { it.clientId == clientId }
+    }
+
     override fun observeAll(): Flow<List<SpeedLimitContributionEntity>> = entities
 
     override suspend fun getAll(): List<SpeedLimitContributionEntity> = entities.value
 
     override suspend fun getUnsynced(): List<SpeedLimitContributionEntity> = entities.value.filterNot { it.isSynced }
+
+    override suspend fun getRequestedUnsynced(): List<SpeedLimitContributionEntity> = entities.value.filter {
+        !it.isSynced && it.lifecycleStatus == "REQUESTED"
+    }
+
+    override suspend fun getByLifecycle(
+        lifecycleStatus: String
+    ): List<SpeedLimitContributionEntity> = entities.value.filter { it.lifecycleStatus == lifecycleStatus }
 
     override suspend fun markSynced(clientIds: List<String>) {
         entities.value = entities.value.map { row ->

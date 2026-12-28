@@ -64,12 +64,16 @@ import com.smap.feature.search.RouteSlotSearchRoute
 import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchTargetMode
 import com.smap.feature.search.SearchViewModel
+import com.smap.feature.settings.ContributionEditRequest
+import com.smap.feature.settings.LaneContributionUpdate
 import com.smap.feature.settings.MapContributionsScreen
+import com.smap.feature.settings.MapContributionsViewModel
 import com.smap.feature.settings.OfflineMapDownloadScreen
 import com.smap.feature.settings.ProvinceMapViewModel
 import com.smap.feature.settings.SettingsScreen
 import com.smap.feature.settings.SettingsViewModel
 import com.smap.feature.settings.SpeedAlertSettingsScreen
+import com.smap.feature.settings.SpeedContributionUpdate
 import com.smap.feature.settings.WallpaperSettingsScreen
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -103,7 +107,7 @@ private const val BACKGROUND_LOGO_LIGHT_ALPHA = 0.12f
 private const val BACKGROUND_LOGO_DARK_ALPHA = 0.06f
 
 @Composable
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 internal fun SMapNavigation(
     activity: Activity,
     settings: SettingsViewModel,
@@ -117,12 +121,14 @@ internal fun SMapNavigation(
     val search: SearchViewModel = hiltViewModel()
     val searchUiState by search.uiState.collectAsState()
     val places: PoiContributionViewModel = hiltViewModel()
+    val contributionsModel: MapContributionsViewModel = hiltViewModel()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val homeEntry = backStackEntry.takeIf { currentRoute == AppRoute.HOME }
     val navigating = isHomeNavigating(homeEntry)
     val routePreviewVisible = isHomeRoutePreviewVisible(homeEntry)
     val provinceMap: ProvinceMapViewModel = hiltViewModel()
+    val provinceState by provinceMap.uiState.collectAsState()
     val activeMapState = activeMap(activity, currentRoute, provinceMap, places, navController, tileSource)
     val tiles = activeMapState.tiles
     val haze = remember { HazeState() }
@@ -134,6 +140,8 @@ internal fun SMapNavigation(
     var searchTargetMode by remember { mutableStateOf<SearchTargetMode>(SearchTargetMode.Normal) }
     var isPickingRoutePointOnMap by rememberSaveable { mutableStateOf(false) }
     var pendingBookmarkAction by remember { mutableStateOf<PendingBookmarkAction?>(null) }
+    var contributionEditSession by remember { mutableStateOf<ContributionMapEditSession?>(null) }
+    var contributionEditSlot by remember { mutableStateOf<ContributionEditSlot?>(null) }
     LaunchedEffect(pendingCameraCache) {
         val pending = pendingCameraCache ?: return@LaunchedEffect
         kotlinx.coroutines.delay(NavigationConfig.CAMERA_CACHE_DEBOUNCE_MS)
@@ -164,6 +172,19 @@ internal fun SMapNavigation(
     val openSearch = { navController.navigate(AppRoute.SEARCH) { launchSingleTop = true } }
     PromptForOfflineMap(currentRoute, tiles, requestMap)
     NavigationWindowEffect(activity, navigating && !(showMapNotice && tiles == null))
+    SideEffect {
+        val activeProv = (activeMapState.preferredProvince ?: tiles?.province).orEmpty().lowercase(java.util.Locale.US)
+        val ver = activeProv.uppercase(java.util.Locale.US)
+            .let { provinceState.manifest[it]?.basePack?.version }
+            ?.takeIf(String::isNotBlank) ?: "1.2.2"
+        contributionsModel.activeProvinceId = activeProv
+        contributionsModel.activeBaseDataVersion = ver
+    }
+    val returnToContributions: () -> Unit = {
+        if (!navController.popBackStack(AppRoute.MAP_CONTRIBUTIONS, inclusive = false)) {
+            navController.navigate(AppRoute.MAP_CONTRIBUTIONS) { launchSingleTop = true }
+        }
+    }
     val homeMap = HomeMapUi(
         tiles = tiles,
         backdrop = backdrop,
@@ -210,16 +231,87 @@ internal fun SMapNavigation(
         onDarkMapPersisted = { isDark -> settings.cacheMapState(CachedMapState(isDarkMap = isDark)) },
         preferredProvince = activeMapState.preferredProvince,
         provinceFocusPoint = activeMapState.provinceFocusPoint,
-        onProvinceFocusConsumed = activeMapState.clearProvinceFocus
+        onProvinceFocusConsumed = activeMapState.clearProvinceFocus,
+        resolveBaseDataVersion = { provinceCode ->
+            val key = provinceCode?.uppercase(java.util.Locale.US)
+            key?.let { provinceState.manifest[it]?.basePack?.version }?.takeIf(String::isNotBlank) ?: "1.2.2"
+        },
+        contributionEditSession = contributionEditSession,
+        contributionEditCallbacks = ContributionMapEditCallbacks(
+            onUpdateSession = { contributionEditSession = it },
+            onPickSlot = { slot ->
+                contributionEditSlot = slot
+                searchTargetMode = if (slot == ContributionEditSlot.PRIMARY) {
+                    SearchTargetMode.PickOrigin()
+                } else {
+                    SearchTargetMode.PickDestination()
+                }
+                isPickingRoutePointOnMap = false
+                search.clearSearchInput()
+                navController.navigate(AppRoute.ROUTE_ORIGIN_SEARCH) { launchSingleTop = true }
+            },
+            onEditPlaceDetails = { poiSession ->
+                val prov = tiles?.provinceFor(poiSession.point, activeMapState.preferredProvince)
+                places.editExistingDraft(poiSession.toContributionDraft(), prov)
+            },
+            onSave = { session ->
+                when (session) {
+                    is ContributionMapEditSession.Poi -> contributionsModel.updatePoiPoint(
+                        clientId = session.clientId,
+                        point = session.point,
+                        address = session.label
+                    )
+                    is ContributionMapEditSession.Speed -> contributionsModel.updateSpeedContribution(
+                        SpeedContributionUpdate(
+                            clientId = session.clientId,
+                            start = session.startPoint,
+                            end = session.endPoint,
+                            headingDeg = session.headingDeg,
+                            speedLimitKmh = session.speedLimitKmh,
+                            vehicleType = session.vehicleType,
+                            isBridge = session.isBridge
+                        )
+                    )
+                    is ContributionMapEditSession.Lane -> contributionsModel.updateLaneContribution(
+                        LaneContributionUpdate(
+                            clientId = session.clientId,
+                            start = session.startPoint,
+                            end = session.endPoint,
+                            headingDeg = session.headingDeg,
+                            lanesSpec = session.lanesSpec,
+                            vehicleFilter = session.vehicleFilter,
+                            isBridge = session.isBridge
+                        )
+                    )
+                }
+                contributionEditSession = null
+                contributionEditSlot = null
+                returnToContributions()
+            },
+            onCancel = {
+                contributionEditSession = null
+                contributionEditSlot = null
+                returnToContributions()
+            }
+        ),
+        onApplyContributionMapPick = { point, label ->
+            val session = contributionEditSession
+            val slot = contributionEditSlot
+            if (session != null && slot != null) {
+                contributionEditSession = session.applyPickedPoint(slot, point, label)
+                contributionEditSlot = null
+            }
+        }
     )
     SMapNavigationContent(
         currentRoute,
         haze,
         backdropHaze,
         homeMap,
-        searchUiState.showingMapResults || navigating || routePreviewVisible,
+        searchUiState.showingMapResults || navigating || routePreviewVisible || contributionEditSession != null,
         navController,
         places,
+        contributionsModel,
         settings,
         provinceMap,
         activity,
@@ -239,6 +331,12 @@ internal fun SMapNavigation(
         onBookmarkAction = { action ->
             pendingBookmarkAction = action
             navController.selectTab(AppRoute.HOME)
+        },
+        onStartContributionEdit = { request ->
+            contributionEditSession = request.toMapEditSession()
+            contributionEditSlot = null
+            places.select(null)
+            navController.selectTab(AppRoute.HOME)
         }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
@@ -254,6 +352,7 @@ private fun SMapNavigationContent(
     hideHomeBottomBar: Boolean,
     navController: NavHostController,
     places: PoiContributionViewModel,
+    contributionsModel: MapContributionsViewModel,
     settings: SettingsViewModel,
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
@@ -262,7 +361,8 @@ private fun SMapNavigationContent(
     tileSource: MultiProvinceTileSource?,
     onPickRoutePointOnMap: () -> Unit,
     onSearchResultSelected: () -> Unit,
-    onBookmarkAction: (PendingBookmarkAction) -> Unit
+    onBookmarkAction: (PendingBookmarkAction) -> Unit,
+    onStartContributionEdit: (ContributionEditRequest) -> Unit
 ) {
     val glassBackdrop = if (currentRoute == AppRoute.HOME) homeMap.backdrop ?: backdropHaze else backdropHaze
     val activeWallpaper = wallpaperFile.takeIf {
@@ -283,6 +383,7 @@ private fun SMapNavigationContent(
             SMapNavHost(
                 navController,
                 places,
+                contributionsModel,
                 settings,
                 provinceMap,
                 activity,
@@ -294,7 +395,8 @@ private fun SMapNavigationContent(
                 tileSource,
                 onPickRoutePointOnMap,
                 onSearchResultSelected,
-                onBookmarkAction
+                onBookmarkAction,
+                onStartContributionEdit
             )
         }
     }
@@ -468,6 +570,7 @@ private fun NavHostController.selectTab(route: String) {
 private fun SMapNavHost(
     navController: NavHostController,
     places: PoiContributionViewModel,
+    contributionsModel: MapContributionsViewModel,
     settings: SettingsViewModel,
     provinceMap: ProvinceMapViewModel,
     activity: Activity,
@@ -479,7 +582,8 @@ private fun SMapNavHost(
     tileSource: MultiProvinceTileSource?,
     onPickRoutePointOnMap: () -> Unit,
     onSearchResultSelected: () -> Unit,
-    onBookmarkAction: (PendingBookmarkAction) -> Unit
+    onBookmarkAction: (PendingBookmarkAction) -> Unit,
+    onStartContributionEdit: (ContributionEditRequest) -> Unit
 ) {
     val startRoute = if (onboardingCompleted) AppRoute.HOME else AppRoute.SPLASH
     NavHost(navController, startDestination = startRoute, modifier = modifier) {
@@ -577,17 +681,24 @@ private fun SMapNavHost(
                     if (!awaitingLocationPick) return@LaunchedEffect
                     awaitingLocationPick = false
                     homeMap.search.clearSearchInput()
-                    val province = homeMap.tiles?.provinceFor(loc, homeMap.preferredProvince)
-                    applySearchTargetPlace(
-                        mode = mode,
-                        chosenPlace = RoutePlace(point = loc, isCurrentLocation = true),
-                        context = RouteSlotApplyContext(
-                            currentOrigin = loc,
-                            province = province,
-                            routePreviewModel = routePreviewModel,
-                            routes = routes
+                    if (homeMap.contributionEditSession != null && homeMap.onApplyContributionMapPick != null) {
+                        homeMap.onApplyContributionMapPick.invoke(
+                            loc,
+                            activity.getString(com.smap.feature.search.R.string.search_use_current_location)
                         )
-                    )
+                    } else {
+                        val province = homeMap.tiles?.provinceFor(loc, homeMap.preferredProvince)
+                        applySearchTargetPlace(
+                            mode = mode,
+                            chosenPlace = RoutePlace(point = loc, isCurrentLocation = true),
+                            context = RouteSlotApplyContext(
+                                currentOrigin = loc,
+                                province = province,
+                                routePreviewModel = routePreviewModel,
+                                routes = routes
+                            )
+                        )
+                    }
                     homeMap.onResetSearchTargetMode()
                     navController.popBackStack(AppRoute.HOME, inclusive = false)
                 }
@@ -616,17 +727,21 @@ private fun SMapNavHost(
                             awaitingLocationPick = false
                             homeMap.search.clearSearchInput()
                             val label = poi.name.ifBlank { poi.address }
-                            val province = homeMap.tiles?.provinceFor(poi.point, homeMap.preferredProvince)
-                            applySearchTargetPlace(
-                                mode = mode,
-                                chosenPlace = RoutePlace(point = poi.point, name = label),
-                                context = RouteSlotApplyContext(
-                                    currentOrigin = currentLocation ?: routes.ui.value.position,
-                                    province = province,
-                                    routePreviewModel = routePreviewModel,
-                                    routes = routes
+                            if (homeMap.contributionEditSession != null && homeMap.onApplyContributionMapPick != null) {
+                                homeMap.onApplyContributionMapPick.invoke(poi.point, label)
+                            } else {
+                                val province = homeMap.tiles?.provinceFor(poi.point, homeMap.preferredProvince)
+                                applySearchTargetPlace(
+                                    mode = mode,
+                                    chosenPlace = RoutePlace(point = poi.point, name = label),
+                                    context = RouteSlotApplyContext(
+                                        currentOrigin = currentLocation ?: routes.ui.value.position,
+                                        province = province,
+                                        routePreviewModel = routePreviewModel,
+                                        routes = routes
+                                    )
                                 )
-                            )
+                            }
                             homeMap.onResetSearchTargetMode()
                             navController.popBackStack(AppRoute.HOME, inclusive = false)
                         },
@@ -660,9 +775,11 @@ private fun SMapNavHost(
         }
         composable(AppRoute.MAP_CONTRIBUTIONS) {
             MapContributionsScreen(
-                model = hiltViewModel(),
+                model = contributionsModel,
                 onBack = { navController.popBackStack() },
-                bottomContentPadding = bottomBarContentPadding
+                bottomContentPadding = bottomBarContentPadding,
+                onEditOnMap = onStartContributionEdit,
+                miniMap = { spec -> ContributionMiniMapPreview(activity, tileSource, spec) }
             )
         }
         composable(AppRoute.APP_WALLPAPER) {

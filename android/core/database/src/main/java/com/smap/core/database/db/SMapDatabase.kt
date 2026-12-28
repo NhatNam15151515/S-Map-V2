@@ -182,11 +182,46 @@ abstract class SMapDatabase : RoomDatabase() {
             db.execSQL("UPDATE `$table` SET `updatedAtMs` = `createdAtMs` WHERE `updatedAtMs` = 0")
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val draft = DatabaseSchema.LIFECYCLE_DRAFT
+                for (table in listOf(
+                    DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS,
+                    DatabaseSchema.TABLE_POI_CONTRIBUTIONS,
+                    DatabaseSchema.TABLE_LANE_CONTRIBUTIONS
+                )) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `lifecycleStatus` TEXT NOT NULL DEFAULT '$draft'")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `rejectionReason` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `timelineJson` TEXT NOT NULL DEFAULT ''")
+                }
+                val poiTable = DatabaseSchema.TABLE_POI_CONTRIBUTIONS
+                db.execSQL("ALTER TABLE `$poiTable` ADD COLUMN `originalLat` REAL")
+                db.execSQL("ALTER TABLE `$poiTable` ADD COLUMN `originalLon` REAL")
+                db.execSQL("ALTER TABLE `$poiTable` ADD COLUMN `originalName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `$poiTable` ADD COLUMN `originalAddress` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val lanes = DatabaseSchema.TABLE_LANE_CONTRIBUTIONS
+                db.execSQL("ALTER TABLE `$lanes` ADD COLUMN `endLat` REAL DEFAULT NULL")
+                db.execSQL("ALTER TABLE `$lanes` ADD COLUMN `endLon` REAL DEFAULT NULL")
+            }
+        }
+
         fun create(context: Context): SMapDatabase = Room.databaseBuilder(
             context.applicationContext,
             SMapDatabase::class.java,
             DatabaseSchema.DATABASE_NAME
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        ).addMigrations(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7
+        ).build()
 
         fun createInMemory(context: Context): SMapDatabase = Room.inMemoryDatabaseBuilder(
             context.applicationContext,

@@ -36,4 +36,26 @@
     <string name="waypoint_skip_named">%1$d. %2$s</string>
     <string name="waypoint_skip_cancel">Cancel</string>
     <string name="waypoint_skip_confirm">Change route</string>
+    <string name="contribution_draft_saved_toast">Saved draft to Map Contributions</string>
+    <string name="contribution_edit_place_title">Edit place</string>
+    <string name="contribution_edit_speed_title">Edit speed limit</string>
+    <string name="contribution_edit_lane_title">Edit lane guidance</string>
+    <string name="contribution_edit_start_slot">Start point</string>
+    <string name="contribution_edit_end_slot">End point</string>
+    <string name="contribution_edit_anchor_slot">Approach segment</string>
+    <string name="contribution_edit_lane_hint">Place end point right before the intersection</string>
+    <string name="contribution_edit_reverse">Reverse segment</string>
+    <string name="contribution_edit_details">Edit details</string>
+    <string name="contribution_edit_save">Save changes</string>
+    <string name="contribution_edit_cancel">Cancel</string>
+    <string name="contribution_edit_bridge_toggle">On overpass / bridge</string>
+    <string name="contribution_edit_flip_heading">Flip heading 180°</string>
+    <string name="contribution_edit_heading_value">Heading: %1$d°</string>
+    <string name="contribution_edit_vehicle_all">All</string>
+    <string name="contribution_edit_vehicle_moto">Motorcycle</string>
+    <string name="contribution_edit_vehicle_car">Car</string>
+    <string name="contribution_edit_lane_mixed">Mixed</string>
+    <string name="contribution_edit_lane_directions_label">Lane %1$d directions (multi-select):</string>
+    <string name="contribution_edit_lane_add">Add lane</string>
+    <string name="contribution_edit_lane_remove">Remove lane</string>
 </resources>

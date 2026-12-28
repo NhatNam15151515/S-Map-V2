@@ -27,7 +27,8 @@ enum class LaneDirection {
 
 data class LaneArrowItem(
     val directions: Set<LaneDirection>,
-    val highlighted: Boolean
+    val highlighted: Boolean,
+    val highlightedDirections: Set<LaneDirection> = if (highlighted) directions else emptySet()
 )
 
 enum class LaneHintSource {

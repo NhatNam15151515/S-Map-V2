@@ -36,4 +36,26 @@
     <string name="waypoint_skip_named">%1$d. %2$s</string>
     <string name="waypoint_skip_cancel">Hủy</string>
     <string name="waypoint_skip_confirm">Đổi tuyến</string>
+    <string name="contribution_draft_saved_toast">Đã lưu bản nháp vào mục Đóng góp bản đồ</string>
+    <string name="contribution_edit_place_title">Chỉnh sửa địa điểm</string>
+    <string name="contribution_edit_speed_title">Chỉnh sửa tốc độ</string>
+    <string name="contribution_edit_lane_title">Chỉnh sửa phân làn</string>
+    <string name="contribution_edit_start_slot">Điểm đầu</string>
+    <string name="contribution_edit_end_slot">Điểm cuối</string>
+    <string name="contribution_edit_anchor_slot">Đoạn dẫn vào</string>
+    <string name="contribution_edit_lane_hint">Đặt điểm cuối sát trước nút giao</string>
+    <string name="contribution_edit_reverse">Đảo chiều đoạn đường</string>
+    <string name="contribution_edit_details">Chỉnh thông tin</string>
+    <string name="contribution_edit_save">Lưu thay đổi</string>
+    <string name="contribution_edit_cancel">Hủy</string>
+    <string name="contribution_edit_bridge_toggle">Trên cầu vượt</string>
+    <string name="contribution_edit_flip_heading">Đảo chiều 180°</string>
+    <string name="contribution_edit_heading_value">Hướng: %1$d°</string>
+    <string name="contribution_edit_vehicle_all">Tất cả</string>
+    <string name="contribution_edit_vehicle_moto">Xe máy</string>
+    <string name="contribution_edit_vehicle_car">Ô tô</string>
+    <string name="contribution_edit_lane_mixed">Hỗn hợp</string>
+    <string name="contribution_edit_lane_directions_label">Hướng làn %1$d (chọn nhiều):</string>
+    <string name="contribution_edit_lane_add">Thêm làn</string>
+    <string name="contribution_edit_lane_remove">Xóa làn</string>
 </resources>

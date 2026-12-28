@@ -39,6 +39,7 @@ data class PoiContributionUiState(
 )
 
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class PoiContributionViewModel @Inject constructor(
     private val repository: PoiContributionRepository,
     internal val pointResolver: MapPointResolver,
@@ -133,6 +134,9 @@ class PoiContributionViewModel @Inject constructor(
         )
     }
 
+    var activeProvinceId: String = ""
+    var activeBaseDataVersion: String = ""
+
     fun edit(poi: PoiItem) {
         resolveJob?.cancel()
         val addressParts = splitVietnameseStreet(poi.street)
@@ -153,7 +157,21 @@ class PoiContributionViewModel @Inject constructor(
             addressSuggestionJob,
             state,
             pointResolver,
-            poi.point
+            poi.point,
+            preserveExistingAddress = true
+        )
+    }
+
+    fun editExistingDraft(draft: PoiContributionDraft, preferredProvinceCode: String? = null) {
+        resolveJob?.cancel()
+        state.update { it.copy(selected = null, isDroppedPin = false, draft = draft, error = null) }
+        addressSuggestionJob = viewModelScope.launchAddressSuggestions(
+            addressSuggestionJob,
+            state,
+            pointResolver,
+            draft.point,
+            preferredProvinceCode,
+            preserveExistingAddress = true
         )
     }
 
@@ -170,7 +188,8 @@ class PoiContributionViewModel @Inject constructor(
             state,
             pointResolver,
             point,
-            preferredProvinceCode
+            preferredProvinceCode,
+            preserveExistingAddress = false
         )
     }
 
@@ -182,17 +201,27 @@ class PoiContributionViewModel @Inject constructor(
         state.value = current.copy(isSaving = true, error = null)
         viewModelScope.launch {
             try {
-                val contribution = draft.toContribution(current.selected?.poiKey)
+                val original = current.selected
+                val contribution = draft.toContribution(
+                    key = original?.poiKey,
+                    provinceId = activeProvinceId,
+                    baseDataVersion = activeBaseDataVersion,
+                    original = original
+                )
                 repository.saveContribution(contribution)
-                authSyncManager?.enqueueBackgroundSync()
+                // Draft is saved locally only; Firestore sync is triggered explicitly on "Gửi yêu cầu".
                 val poi = PoiContributionOverlayHelper.applyOverlay(emptyList(), listOf(contribution)).single()
-                state.value = PoiContributionUiState(selected = poi, isDroppedPin = false, saved = poi)
+                state.value = PoiContributionUiState(selected = null, isDroppedPin = false, saved = poi)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 state.value = current.copy(error = R.string.poi_form_save_failed)
             }
         }
+    }
+
+    fun consumeSavedNotice() {
+        state.update { it.copy(saved = null) }
     }
 
     fun observeIsFavorite(key: String) = repository.observeIsFavorite(key)
@@ -236,12 +265,14 @@ internal fun PoiContributionViewModel.loadStreetOptions(prefix: String = "", poi
     }
 }
 
+@Suppress("LongParameterList")
 private fun CoroutineScope.launchAddressSuggestions(
     previousJob: Job?,
     state: MutableStateFlow<PoiContributionUiState>,
     pointResolver: MapPointResolver,
     point: GeoPoint,
-    preferredProvinceCode: String? = null
+    preferredProvinceCode: String? = null,
+    preserveExistingAddress: Boolean = false
 ): Job {
     previousJob?.cancel()
     return launch {
@@ -250,10 +281,20 @@ private fun CoroutineScope.launchAddressSuggestions(
         }.getOrDefault(MapPointAddressSuggestions())
         state.update { current ->
             val draft = current.draft ?: return@update current
+            val nextAlley = if (preserveExistingAddress) {
+                draft.alley
+            } else {
+                draft.alley.ifBlank { suggestions.primaryAlley }
+            }
+            val nextStreet = if (preserveExistingAddress) {
+                draft.street.ifBlank { suggestions.primaryStreet }
+            } else {
+                suggestions.primaryStreet.ifBlank { draft.street }
+            }
             current.copy(
                 draft = draft.copy(
-                    alley = suggestions.primaryAlley.ifBlank { draft.alley },
-                    street = suggestions.primaryStreet.ifBlank { draft.street }
+                    alley = nextAlley,
+                    street = nextStreet
                 ),
                 alleyOptions = suggestions.alleyOptions,
                 streetOptions = suggestions.streetOptions
@@ -277,10 +318,15 @@ private fun droppedPinKey(point: GeoPoint): String {
     return "$DROPPED_PIN_PREFIX$coords"
 }
 
-private fun PoiContributionDraft.toContribution(key: String?): PoiContribution {
+private fun PoiContributionDraft.toContribution(
+    key: String?,
+    provinceId: String = "",
+    baseDataVersion: String = "",
+    original: PoiItem? = null
+): PoiContribution {
     // A local CREATE must keep its client ID when edited, even after an app restart.
-    val localId = key?.takeIf { it.startsWith(LOCAL_PREFIX) }?.removePrefix(LOCAL_PREFIX)
-    val target = key?.takeIf { localId == null }
+    val localId = editingClientId ?: key?.takeIf { it.startsWith(LOCAL_PREFIX) }?.removePrefix(LOCAL_PREFIX)
+    val target = editingTargetPoiKey?.takeIf(String::isNotBlank) ?: key?.takeIf { localId == null }
     return PoiContribution(
         clientId = localId ?: UUID.randomUUID().toString(),
         actionType = if (target == null) DomainPoiActionType.CREATE else DomainPoiActionType.UPDATE,
@@ -291,8 +337,15 @@ private fun PoiContributionDraft.toContribution(key: String?): PoiContribution {
         address = composePoiAddress(houseNumber, alley, street),
         street = street.trim(),
         houseNumber = houseNumber.trim(),
+        alleyName = alley.trim(),
         phone = phone.trim(),
         openingHours = openingHours.trim(),
-        note = note.trim()
+        note = note.trim(),
+        provinceId = provinceId.lowercase(Locale.US),
+        baseDataVersion = baseDataVersion,
+        lifecycleStatus = "DRAFT",
+        originalPoint = original?.point,
+        originalName = original?.name.orEmpty(),
+        originalAddress = original?.address.orEmpty()
     )
 }

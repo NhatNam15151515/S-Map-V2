@@ -175,7 +175,13 @@ data class PoiContribution(
     val sourceTier: Int = SourceTier.USER_VERIFIED.level,
     val uid: String? = null,
     val reviewStatus: String = "PENDING",
-    val updatedAtMs: Long = 0L
+    val updatedAtMs: Long = 0L,
+    val lifecycleStatus: String = "DRAFT",
+    val rejectionReason: String = "",
+    val timelineJson: String = "",
+    val originalPoint: GeoPoint? = null,
+    val originalName: String = "",
+    val originalAddress: String = ""
 )
 
 data class TripLeg(

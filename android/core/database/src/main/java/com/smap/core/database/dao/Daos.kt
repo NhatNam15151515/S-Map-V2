@@ -163,8 +163,26 @@ interface SpeedLimitContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS}")
     suspend fun getAll(): List<SpeedLimitContributionEntity>
 
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE clientId = :clientId LIMIT 1")
+    suspend fun findById(clientId: String): SpeedLimitContributionEntity?
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE clientId = :clientId")
+    suspend fun deleteById(clientId: String)
+
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<SpeedLimitContributionEntity>
+
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+            "WHERE lifecycleStatus = '${DatabaseSchema.LIFECYCLE_REQUESTED}' AND isSynced = 0"
+    )
+    suspend fun getRequestedUnsynced(): List<SpeedLimitContributionEntity>
+
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+            "WHERE lifecycleStatus = :status"
+    )
+    suspend fun getByLifecycle(status: String): List<SpeedLimitContributionEntity>
 
     @Query(
         "UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
@@ -198,6 +216,7 @@ interface SpeedLimitContributionDao {
 }
 
 @Dao
+@Suppress("TooManyFunctions")
 interface PoiContributionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: PoiContributionEntity)
@@ -211,8 +230,23 @@ interface PoiContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} ORDER BY updatedAtMs ASC")
     suspend fun getAll(): List<PoiContributionEntity>
 
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE clientId = :clientId LIMIT 1")
+    suspend fun findById(clientId: String): PoiContributionEntity?
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE clientId = :clientId")
+    suspend fun deleteById(clientId: String)
+
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<PoiContributionEntity>
+
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} " +
+            "WHERE lifecycleStatus = '${DatabaseSchema.LIFECYCLE_REQUESTED}' AND isSynced = 0"
+    )
+    suspend fun getRequestedUnsynced(): List<PoiContributionEntity>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} WHERE lifecycleStatus = :status")
+    suspend fun getByLifecycle(status: String): List<PoiContributionEntity>
 
     @Query(
         "UPDATE ${DatabaseSchema.TABLE_POI_CONTRIBUTIONS} " +
@@ -244,8 +278,20 @@ interface LaneContributionDao {
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS}")
     suspend fun getAll(): List<LaneContributionEntity>
 
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE clientId = :clientId LIMIT 1")
+    suspend fun findById(clientId: String): LaneContributionEntity?
+
     @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE isSynced = 0")
     suspend fun getUnsynced(): List<LaneContributionEntity>
+
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} " +
+            "WHERE lifecycleStatus = '${DatabaseSchema.LIFECYCLE_REQUESTED}' AND isSynced = 0"
+    )
+    suspend fun getRequestedUnsynced(): List<LaneContributionEntity>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} WHERE lifecycleStatus = :status")
+    suspend fun getByLifecycle(status: String): List<LaneContributionEntity>
 
     @Query(
         "UPDATE ${DatabaseSchema.TABLE_LANE_CONTRIBUTIONS} " +
