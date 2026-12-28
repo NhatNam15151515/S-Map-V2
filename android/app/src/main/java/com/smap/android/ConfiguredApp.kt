@@ -24,7 +24,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.data.province.MultiProvinceTileSource
 import com.smap.core.database.datastore.AppThemeMode
+import com.smap.core.database.datastore.AppThemePreset
+import com.smap.core.database.datastore.SeasonalEffectMode
+import com.smap.core.designsystem.component.SeasonalEffect
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.designsystem.theme.SMapThemePreset
 import com.smap.feature.settings.SettingsViewModel
 import java.util.Locale
 
@@ -53,7 +57,7 @@ internal fun ConfiguredApp(
         LocalConfiguration provides localized.resources.configuration,
         LocalContext provides localized
     ) {
-        SMapTheme(darkTheme = dark) {
+        SMapTheme(darkTheme = dark, preset = currentPrefs.themePreset.toDesignPreset()) {
             val background = SMapTheme.colors.surface
             LaunchedEffect(activity, dark) {
                 val barColor = background.toArgb()
@@ -68,9 +72,24 @@ internal fun ConfiguredApp(
                     onboardingCompleted = currentPrefs.onboardingCompleted,
                     cachedMapState = currentPrefs.cachedMapState,
                     selectedWallpaperFileName = currentPrefs.selectedWallpaperFileName,
+                    seasonalEffect = currentPrefs.seasonalEffect.toDesignEffect(),
                     tileSource = tileSource
                 )
             }
         }
     }
+}
+
+private fun AppThemePreset.toDesignPreset(): SMapThemePreset = when (this) {
+    AppThemePreset.DEFAULT -> SMapThemePreset.DEFAULT
+    AppThemePreset.CHRISTMAS -> SMapThemePreset.CHRISTMAS
+    AppThemePreset.TET -> SMapThemePreset.TET
+    AppThemePreset.MIDNIGHT -> SMapThemePreset.MIDNIGHT
+}
+
+private fun SeasonalEffectMode.toDesignEffect(): SeasonalEffect = when (this) {
+    SeasonalEffectMode.NONE -> SeasonalEffect.NONE
+    SeasonalEffectMode.SNOW -> SeasonalEffect.SNOW
+    SeasonalEffectMode.PEACH_BLOSSOM -> SeasonalEffect.PEACH_BLOSSOM
+    SeasonalEffectMode.APRICOT_BLOSSOM -> SeasonalEffect.APRICOT_BLOSSOM
 }

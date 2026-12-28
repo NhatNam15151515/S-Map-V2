@@ -37,6 +37,13 @@ private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 private val LocalSMapBridgeBanner = staticCompositionLocalOf { ColorTokens.bridgeBannerLight }
 private val LocalSMapStatusBadges = staticCompositionLocalOf { ColorTokens.statusBadgeLight }
 
+enum class SMapThemePreset {
+    DEFAULT,
+    CHRISTMAS,
+    TET,
+    MIDNIGHT
+}
+
 object SMapTheme {
     val isDarkTheme: Boolean
         @Composable
@@ -94,14 +101,10 @@ object SMapTheme {
 fun SMapTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     mapOverlay: Boolean = false,
+    preset: SMapThemePreset = SMapThemePreset.DEFAULT,
     content: @Composable () -> Unit
 ) {
-    val colors = when {
-        darkTheme && mapOverlay -> ColorTokens.mapOverlayDark
-        !darkTheme && mapOverlay -> ColorTokens.mapOverlayLight
-        darkTheme -> ColorTokens.dark
-        else -> ColorTokens.light
-    }
+    val colors = ColorTokens.resolveColors(darkTheme = darkTheme, mapOverlay = mapOverlay, preset = preset)
     val glass = if (darkTheme) GlassTokenValues.dark else GlassTokenValues.light
     val bridgeBanner = if (darkTheme) ColorTokens.bridgeBannerDark else ColorTokens.bridgeBannerLight
     val statusBadges = if (darkTheme) ColorTokens.statusBadgeDark else ColorTokens.statusBadgeLight

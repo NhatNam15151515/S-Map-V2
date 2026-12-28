@@ -1,6 +1,7 @@
 package com.smap.core.designsystem.tokens
 
 import androidx.compose.ui.graphics.Color
+import com.smap.core.designsystem.theme.SMapThemePreset
 
 data class ProvinceMapPalette(
     val regionFills: List<Color>,
@@ -285,4 +286,56 @@ object ColorTokens {
         content = Color(0xFFFFFFFF),
         mutedContent = Color(0xFFBDC1C6)
     )
+
+    @Suppress("MagicNumber")
+    fun resolveColors(darkTheme: Boolean, mapOverlay: Boolean, preset: SMapThemePreset): SMapColors {
+        val base = when {
+            darkTheme && mapOverlay -> mapOverlayDark
+            mapOverlay -> mapOverlayLight
+            darkTheme -> dark
+            else -> light
+        }
+        return when (preset) {
+            SMapThemePreset.DEFAULT -> base
+            SMapThemePreset.CHRISTMAS -> if (darkTheme) {
+                base.copy(
+                    primary = Color(0xFFC62828),
+                    selectionContent = Color(0xFFA5D6A7),
+                    glassSurface = Color(0xFF1A1416).copy(alpha = 0.26f)
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFFB71C1C),
+                    selectionContent = Color(0xFF1B5E20),
+                    glassSurface = Color(0xFFFFF8F6).copy(alpha = 0.30f)
+                )
+            }
+            SMapThemePreset.TET -> if (darkTheme) {
+                base.copy(
+                    primary = Color(0xFFC62828),
+                    selectionContent = Color(0xFFFFE082),
+                    glassSurface = Color(0xFF1E1712).copy(alpha = 0.26f)
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFFC62828),
+                    selectionContent = Color(0xFF9A5700),
+                    glassSurface = Color(0xFFFFFBF2).copy(alpha = 0.30f)
+                )
+            }
+            SMapThemePreset.MIDNIGHT -> if (darkTheme) {
+                base.copy(
+                    primary = Color(0xFF3F51B5),
+                    selectionContent = Color(0xFFE8EAF6),
+                    glassSurface = Color(0xFF111626).copy(alpha = 0.26f)
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFF3949AB),
+                    selectionContent = Color(0xFF1A237E),
+                    glassSurface = Color(0xFFF3F5FF).copy(alpha = 0.30f)
+                )
+            }
+        }
+    }
 }

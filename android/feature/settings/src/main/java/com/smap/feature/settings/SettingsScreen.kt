@@ -29,10 +29,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
+import com.smap.core.database.datastore.AppThemePreset
+import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -87,6 +90,7 @@ fun SettingsScreen(
                 }
             }
         }
+        item { SeasonalThemeSection(prefs, model, backdropHaze) }
         item {
             SettingsLink(R.string.app_wallpaper_settings, onOpenWallpaper, backdropHaze)
         }
@@ -94,6 +98,40 @@ fun SettingsScreen(
             SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts, backdropHaze)
         }
         item { SettingsLink(R.string.map_contributions, onOpenMapContributions, backdropHaze) }
+    }
+}
+
+@Composable
+private fun SeasonalThemeSection(
+    prefs: UserPreferences,
+    model: SettingsViewModel,
+    hazeState: HazeState?
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
+        Text(
+            stringResource(R.string.seasonal_effect_title),
+            style = SMapTheme.typography.label,
+            color = SMapTheme.colors.mutedContent
+        )
+        SMapSegmentedTabs(
+            items = SeasonalEffectMode.entries,
+            selected = prefs.seasonalEffect,
+            onSelect = model::seasonalEffect,
+            label = { stringResource(seasonalEffectLabel(it)) },
+            hazeState = hazeState
+        )
+        Text(
+            stringResource(R.string.theme_preset_title),
+            style = SMapTheme.typography.label,
+            color = SMapTheme.colors.mutedContent
+        )
+        SMapSegmentedTabs(
+            items = AppThemePreset.entries,
+            selected = prefs.themePreset,
+            onSelect = model::themePreset,
+            label = { stringResource(themePresetLabel(it)) },
+            hazeState = hazeState
+        )
     }
 }
 
@@ -134,6 +172,20 @@ private fun themeLabel(mode: AppThemeMode): Int = when (mode) {
     AppThemeMode.SYSTEM -> R.string.system_theme
     AppThemeMode.LIGHT -> R.string.light
     AppThemeMode.DARK -> R.string.dark
+}
+
+private fun seasonalEffectLabel(effect: SeasonalEffectMode): Int = when (effect) {
+    SeasonalEffectMode.NONE -> R.string.seasonal_effect_none
+    SeasonalEffectMode.SNOW -> R.string.seasonal_effect_snow
+    SeasonalEffectMode.PEACH_BLOSSOM -> R.string.seasonal_effect_peach
+    SeasonalEffectMode.APRICOT_BLOSSOM -> R.string.seasonal_effect_apricot
+}
+
+private fun themePresetLabel(preset: AppThemePreset): Int = when (preset) {
+    AppThemePreset.DEFAULT -> R.string.theme_preset_default
+    AppThemePreset.CHRISTMAS -> R.string.theme_preset_christmas
+    AppThemePreset.TET -> R.string.theme_preset_tet
+    AppThemePreset.MIDNIGHT -> R.string.theme_preset_midnight
 }
 
 @Composable
