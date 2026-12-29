@@ -522,18 +522,20 @@ internal fun MapTabScreen(
                 activeProvince,
                 resultsSheetCollapseRequest
             )
-            RoutePreviewOverlay(
-                state = routePreview,
-                previewModel = routePreviewModel,
-                routes = routes,
-                places = places,
-                onAddStop = { home.openRouteSlotSearch(SearchTargetMode.PickStop()) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = home.bottomPadding),
-                hazeState = home.backdrop
-            )
-            if (routePreview.visible) {
+            if (!showResults && !poiOverlayOpen) {
+                RoutePreviewOverlay(
+                    state = routePreview,
+                    previewModel = routePreviewModel,
+                    routes = routes,
+                    places = places,
+                    onAddStop = { home.openRouteSlotSearch(SearchTargetMode.PickStop()) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = home.bottomPadding),
+                    hazeState = home.backdrop
+                )
+            }
+            if (routePreview.visible && !showResults) {
                 RouteStopsTopBanner(
                     state = routePreview,
                     expanded = routeBannerExpanded,
@@ -617,15 +619,17 @@ private fun MapBottomControls(
         } else {
             null
         }
-        NavigationOverlay(
-            routes = routes,
-            mapModel = hiltViewModel(),
-            state = drawing.navigation,
-            freeDrive = freeDrive,
-            speedAlerts = home.speedAlerts,
-            onStopNavigation = onStopNavigation,
-            hazeState = home.backdrop
-        )
+        if (!showResults) {
+            NavigationOverlay(
+                routes = routes,
+                mapModel = hiltViewModel(),
+                state = drawing.navigation,
+                freeDrive = freeDrive,
+                speedAlerts = home.speedAlerts,
+                onStopNavigation = onStopNavigation,
+                hazeState = home.backdrop
+            )
+        }
         drawing.navigation.waypointSkipProposal?.let { proposal ->
             WaypointSkipBanner(
                 proposal = proposal,

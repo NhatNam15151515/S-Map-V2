@@ -27,7 +27,7 @@ sealed interface VoiceRecognitionState {
     data object Listening : VoiceRecognitionState
     data class Processing(val partialText: String?) : VoiceRecognitionState
     data class PartialResult(val text: String) : VoiceRecognitionState
-    data class FinalResult(val text: String) : VoiceRecognitionState
+    data class FinalResult(val text: String, val alternatives: List<String> = emptyList()) : VoiceRecognitionState
     data class Error(val error: VoiceRecognitionError) : VoiceRecognitionState
 }
 
@@ -137,22 +137,26 @@ class AndroidSpeechRecognizerService(
 
         override fun onResults(results: Bundle?) {
             if (recognizer !== session) return
-            val text = results
-                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()
-                ?.trim()
-                .orEmpty()
-            val result = if (text.isNotEmpty()) {
-                VoiceRecognitionState.FinalResult(text)
-            } else {
-                VoiceRecognitionState.Error(VoiceRecognitionError.NO_MATCH)
-            }
-            finish(result)
+            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            finish(parseRecognitionResults(matches))
         }
     }
 
     companion object {
         const val LOCALE_VI_VN: String = "vi-VN"
+        const val MAX_RECOGNITION_RESULTS: Int = 5
+
+        internal fun parseRecognitionResults(rawMatches: List<String>?): VoiceRecognitionState {
+            val matches = rawMatches.orEmpty()
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .distinct()
+            return if (matches.isNotEmpty()) {
+                VoiceRecognitionState.FinalResult(matches.first(), matches.drop(1))
+            } else {
+                VoiceRecognitionState.Error(VoiceRecognitionError.NO_MATCH)
+            }
+        }
 
         fun buildRecognitionIntent(
             preferOffline: Boolean = true
@@ -161,6 +165,7 @@ class AndroidSpeechRecognizerService(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, LOCALE_VI_VN)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, LOCALE_VI_VN)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_RECOGNITION_RESULTS)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
         }
 
