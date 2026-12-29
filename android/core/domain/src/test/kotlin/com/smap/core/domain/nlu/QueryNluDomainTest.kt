@@ -99,7 +99,7 @@ class QueryNluDomainTest {
         val tags = 13
         val steps = 3
         val emissions = List(steps) { t -> FloatArray(tags) { k -> ((t * 7 + k * 5) % 11) * 0.25f - 1.0f } }
-        val transitions = List(tags) { prev -> List(tags) { curr -> ((prev * 3 + curr * 2) % 7) * 0.2f - 0.6f } }
+        val transitions = List(tags) { prev -> List(tags) { curr -> ((prev * 3 + curr * 2) % 7) * 0.2 - 0.6 } }
         val start = List(tags) { (it % 5) * 0.15 - 0.3 }
         val end = List(tags) { ((it + 2) % 5) * 0.15 - 0.2 }
         val crf = CrfParameters(transitions, start, end)

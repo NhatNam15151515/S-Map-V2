@@ -4,9 +4,12 @@ package com.smap.feature.map
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Path
+import android.util.DisplayMetrics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +45,7 @@ import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
+import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
@@ -59,7 +63,6 @@ import org.maplibre.android.style.layers.PropertyFactory
 @Suppress("CyclomaticComplexMethod")
 internal fun MapLibreComposition.MapPins() {
     val showSketchMarkers = (updated.drawing || uiState.replay) && uiState.sketch.isNotEmpty()
-    val showDestinationPin = uiState.isNavigating || uiState.routePreviewActive || uiState.replay
     if (camera.styleReady && showSketchMarkers) {
         val drawFrame = { camera.cameraFrame }
         uiState.sketch.forEachIndexed { index, point ->
@@ -77,31 +80,12 @@ internal fun MapLibreComposition.MapPins() {
         }
     } else if (camera.styleReady && uiState.viewportPois.isNotEmpty()) {
         ViewportPoiPins(camera.map, uiState.viewportPois, callbacks.onPoiSelected) { camera.cameraFrame }
-    } else if (camera.styleReady && showDestinationPin) {
-        if (uiState.stopPins.isNotEmpty()) {
-            StopPins(camera.map, uiState.stopPins) { camera.cameraFrame }
-        }
-        val destination = uiState.destinationPin ?: uiState.sketch.lastOrNull()
-        if (destination != null) {
-            DestinationPin(camera.map, destination) { camera.cameraFrame }
-        }
     }
 }
 
-@Composable
-internal fun MapLibreComposition.LocationPuck() {
-    if (camera.styleReady) {
-        uiState.puck?.let { point ->
-            Canvas(Modifier.fillMaxSize()) {
-                camera.cameraFrame
-                val pixel = camera.map?.projection?.toScreenLocation(LatLng(point.lat, point.lon)) ?: return@Canvas
-                val center = Offset(pixel.x, pixel.y)
-                drawCircle(ColorTokens.locationDot.copy(alpha = haloAlpha), spacing.xl.toPx(), center)
-                drawCircle(ColorTokens.light.rimHighlight, spacing.sm.toPx(), center)
-                drawCircle(ColorTokens.locationDot, spacing.xs.toPx(), center)
-            }
-        }
-    }
+internal fun relativePuckBearing(bearing: Double, cameraBearing: Double): Float {
+    val circle = NavigationConfig.FULL_CIRCLE_DEGREES
+    return (((bearing - cameraBearing) % circle + circle) % circle).toFloat()
 }
 
 @Composable
@@ -244,58 +228,6 @@ internal fun ViewportPoiPins(
     }
 }
 
-@Composable
-internal fun StopPins(
-    map: MapLibreMap?,
-    stops: List<GeoPoint>,
-    frame: () -> Int
-) {
-    val currentMap = map ?: return
-    val size = SMapTheme.spacing.lg
-    val colors = SMapTheme.colors
-    stops.forEachIndexed { index, point ->
-        Box(
-            modifier = Modifier
-                .offset {
-                    frame()
-                    val pixel = currentMap.projection.toScreenLocation(LatLng(point.lat, point.lon))
-                    val half = size.roundToPx() / 2
-                    IntOffset(pixel.x.toInt() - half, pixel.y.toInt() - half)
-                }
-                .size(size)
-                .background(colors.surface, CircleShape)
-                .border(SMapTheme.glass.borderWidth * 2, colors.primary, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(R.string.map_point_index, index + 1),
-                color = colors.primary,
-                style = SMapTheme.typography.label
-            )
-        }
-    }
-}
-
-@Composable
-internal fun DestinationPin(
-    map: MapLibreMap?,
-    point: GeoPoint,
-    frame: () -> Int
-) {
-    val currentMap = map ?: return
-    val size = SMapTheme.spacing.xxl
-    Icon(
-        imageVector = Icons.Default.LocationOn,
-        contentDescription = stringResource(R.string.map_destination),
-        tint = ColorTokens.poiPin,
-        modifier = Modifier.offset {
-            frame()
-            val pixel = currentMap.projection.toScreenLocation(LatLng(point.lat, point.lon))
-            IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
-        }.size(size)
-    )
-}
-
 internal object OfflineMapStyle {
     fun load(context: Context, pmtilesUri: String, colors: SMapColors, isDark: Boolean): String = build(
         template = context.assets.open(if (isDark) DARK_STYLE_ASSET else LIGHT_STYLE_ASSET)
@@ -335,12 +267,12 @@ internal object OfflineMapStyle {
     private fun styleReplacements(colors: SMapColors, isDark: Boolean): Map<String, String> {
         val buildings = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
         return mapOf(
-            "__MAP_BACKGROUND__" to colors.surface,
+            "__MAP_BACKGROUND__" to if (isDark) DARK_MAP_BACKGROUND else colors.surface,
             "__LAND_WOOD__" to colors.glassSurface,
             "__LAND_GRASS__" to colors.glassFallback,
             "__LAND_SCRUB__" to colors.glassSurface,
             "__LAND_WETLAND__" to colors.glassFallback,
-            "__LAND_DEFAULT__" to colors.surface,
+            "__LAND_DEFAULT__" to if (isDark) DARK_MAP_BACKGROUND else colors.surface,
             "__LAND_RESIDENTIAL__" to colors.glassFallback,
             "__LAND_COMMERCIAL__" to colors.glassSurface,
             "__LAND_INDUSTRIAL__" to colors.glassFallback,
@@ -357,8 +289,10 @@ internal object OfflineMapStyle {
             "__AEROWAY_LINE__" to colors.mutedContent,
             "__BUILDING_FILL__" to buildings.fill,
             "__BUILDING_OUTLINE__" to buildings.outline,
-            "__ROAD_CASING__" to colors.mutedContent,
-            "__ROAD_SURFACE__" to colors.surface,
+            "__ROAD_CASING__" to if (isDark) DARK_ROAD_CASING else LIGHT_ROAD_CASING,
+            "__ROAD_SURFACE__" to if (isDark) DARK_ROAD_SURFACE else LIGHT_ROAD_SURFACE,
+            "__ROAD_SURFACE_PRIMARY__" to if (isDark) DARK_ROAD_SURFACE_PRIMARY else LIGHT_ROAD_SURFACE,
+            "__ROAD_SURFACE_MAJOR__" to if (isDark) DARK_ROAD_SURFACE_MAJOR else LIGHT_ROAD_SURFACE,
             "__LABEL_PRIMARY__" to colors.content,
             "__LABEL_SECONDARY__" to colors.mutedContent,
             "__LABEL_WATER__" to colors.content,
@@ -373,9 +307,10 @@ internal object OfflineMapStyle {
         val layers = root.getJSONArray("layers")
         for (index in layers.length() - 1 downTo 0) {
             val layer = layers.getJSONObject(index)
-            val isSymbol = layer.optString("type") == SYMBOL_LAYER_TYPE
+            val needsGlyphs = layer.optString("type") == SYMBOL_LAYER_TYPE &&
+                layer.optJSONObject("layout")?.has("text-field") == true
             val isMissingSpriteLayer = layer.optString("id") == POI_SPRITE_LAYER_ID
-            if ((!hasLocalGlyphs && isSymbol) || isMissingSpriteLayer) {
+            if ((!hasLocalGlyphs && needsGlyphs) || isMissingSpriteLayer) {
                 layers.remove(index)
             }
         }
@@ -386,6 +321,14 @@ internal object OfflineMapStyle {
         HEX_COLOR_FORMAT,
         toArgb() and RGB_CHANNEL_MASK
     )
+
+    private val LIGHT_ROAD_SURFACE = Color(0xFFFFFFFF)
+    private val LIGHT_ROAD_CASING = Color(0xFF94A3B8)
+    private val DARK_MAP_BACKGROUND = Color(0xFF0F1620)
+    private val DARK_ROAD_SURFACE = Color(0xFF2F3E52)
+    private val DARK_ROAD_SURFACE_PRIMARY = Color(0xFF3E5169)
+    private val DARK_ROAD_SURFACE_MAJOR = Color(0xFF4B617D)
+    private val DARK_ROAD_CASING = Color(0xFF1A2330)
 
     private const val DARK_STYLE_ASSET = "map/dark-style.json"
     private const val LIGHT_STYLE_ASSET = "map/light-style.json"
@@ -400,10 +343,45 @@ internal object OfflineMapStyle {
     private const val LIGHT_STYLE_NAME = "S-Map Offline Light"
     private const val QUOTED_ROAD_CASING_OPACITY = "\"__ROAD_CASING_OPACITY__\""
     private const val QUOTED_ROAD_SURFACE_OPACITY = "\"__ROAD_SURFACE_OPACITY__\""
-    private const val ROAD_CASING_OPACITY = "0.78"
-    private const val ROAD_SURFACE_OPACITY = "0.92"
+    private const val ROAD_CASING_OPACITY = "0.92"
+    private const val ROAD_SURFACE_OPACITY = "1.0"
     private const val HEX_COLOR_FORMAT = "#%06X"
     private const val RGB_CHANNEL_MASK = 0xFFFFFF
+}
+
+internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
+    val bitmap = Bitmap.createBitmap(BaseMapArrow.SIDE, BaseMapArrow.SIDE, Bitmap.Config.ARGB_8888)
+    bitmap.density = DisplayMetrics.DENSITY_DEFAULT
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = (if (isDark) BaseMapArrow.DARK_COLOR else BaseMapArrow.LIGHT_COLOR).toArgb()
+        this.style = Paint.Style.STROKE
+        strokeWidth = BaseMapArrow.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    // The positive X axis follows the line; reverse oneway features rotate the icon by 180 degrees.
+    val path = Path().apply {
+        moveTo(BaseMapArrow.TAIL, BaseMapArrow.CENTER)
+        lineTo(BaseMapArrow.TIP, BaseMapArrow.CENTER)
+        moveTo(BaseMapArrow.HEAD, BaseMapArrow.TOP)
+        lineTo(BaseMapArrow.TIP, BaseMapArrow.CENTER)
+        lineTo(BaseMapArrow.HEAD, BaseMapArrow.BOTTOM)
+    }
+    android.graphics.Canvas(bitmap).drawPath(path, paint)
+    style.addImage("smap-road-oneway-arrow-icon", bitmap)
+}
+
+private object BaseMapArrow {
+    const val SIDE = 32
+    const val STROKE = 2.5f
+    const val TAIL = 6f
+    const val TIP = 26f
+    const val HEAD = 19f
+    const val CENTER = 16f
+    const val TOP = 10f
+    const val BOTTOM = 22f
+    val LIGHT_COLOR = Color(0xFF5F6368)
+    val DARK_COLOR = Color(0xFF9AA8BA)
 }
 
 internal fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {

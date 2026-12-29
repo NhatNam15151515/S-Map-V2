@@ -75,8 +75,8 @@ object ColorTokens {
         outline = Color(0xFF9DAAB7)
     )
     val buildingFootprintDark = BuildingFootprintPalette(
-        fill = Color(0xFF354252),
-        outline = Color(0xFF586D82)
+        fill = Color(0xFF1D2736),
+        outline = Color(0xFF2A3647)
     )
 
     val speedBelowLimit = Color(0xFF188038)

@@ -53,30 +53,34 @@ fun RouteStopsTopBanner(
     val destinationLabel = state.destinationName
         ?: stringResource(R.string.route_preview_destination)
 
-    AnimatedContent(
-        targetState = expanded,
+    LiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
             .animateContentSize(),
-        label = "RouteStopsTopBanner"
-    ) { isExpanded ->
-        if (isExpanded) {
-            ExpandedRouteStopsBanner(
-                originLabel = originLabel,
-                stops = state.stops,
-                destinationLabel = destinationLabel,
-                actions = actions,
-                hazeState = hazeState
-            )
-        } else {
-            CollapsedRouteStopsBanner(
-                originLabel = originLabel,
-                stopCount = state.stops.size,
-                destinationLabel = destinationLabel,
-                onExpand = actions.onToggleExpanded,
-                hazeState = hazeState
-            )
+        shape = if (expanded) SMapTheme.radius.card else SMapTheme.radius.pill,
+        tone = LiquidGlassTone.Sheet,
+        hazeState = hazeState
+    ) {
+        AnimatedContent(
+            targetState = expanded,
+            label = "RouteStopsTopBanner"
+        ) { isExpanded ->
+            if (isExpanded) {
+                ExpandedRouteStopsBanner(
+                    originLabel = originLabel,
+                    stops = state.stops,
+                    destinationLabel = destinationLabel,
+                    actions = actions
+                )
+            } else {
+                CollapsedRouteStopsBanner(
+                    originLabel = originLabel,
+                    stopCount = state.stops.size,
+                    destinationLabel = destinationLabel,
+                    onExpand = actions.onToggleExpanded
+                )
+            }
         }
     }
 }
@@ -86,43 +90,34 @@ private fun CollapsedRouteStopsBanner(
     originLabel: String,
     stopCount: Int,
     destinationLabel: String,
-    onExpand: () -> Unit,
-    hazeState: HazeState?
+    onExpand: () -> Unit
 ) {
     val summary = if (stopCount > 0) {
         stringResource(R.string.route_preview_endpoints_with_stops, originLabel, stopCount, destinationLabel)
     } else {
         stringResource(R.string.route_preview_endpoints, originLabel, destinationLabel)
     }
-    LiquidGlassSurface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm)
             .clickable(role = Role.Button, onClick = onExpand),
-        shape = SMapTheme.radius.pill,
-        tone = LiquidGlassTone.MapOverlay,
-        hazeState = hazeState
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.md, vertical = SMapTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            Text(
-                text = summary,
-                color = SMapTheme.colors.content,
-                style = SMapTheme.typography.body,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.route_banner_expand),
-                tint = SMapTheme.colors.mutedContent
-            )
-        }
+        Text(
+            text = summary,
+            color = SMapTheme.colors.content,
+            style = SMapTheme.typography.body,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.route_banner_expand),
+            tint = SMapTheme.colors.mutedContent
+        )
     }
 }
 
@@ -131,44 +126,36 @@ private fun ExpandedRouteStopsBanner(
     originLabel: String,
     stops: List<RoutePlace>,
     destinationLabel: String,
-    actions: RouteStopsBannerActions,
-    hazeState: HazeState?
+    actions: RouteStopsBannerActions
 ) {
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = SMapTheme.radius.card,
-        tone = LiquidGlassTone.MapOverlay,
-        hazeState = hazeState
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-        ) {
-            ExpandedStopsColumn(
-                originLabel = originLabel,
-                stops = stops,
-                destinationLabel = destinationLabel,
-                actions = actions,
-                modifier = Modifier.weight(1f)
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = actions.onReverse) {
-                    Icon(
-                        imageVector = Icons.Default.SwapVert,
-                        contentDescription = stringResource(R.string.route_banner_swap),
-                        tint = SMapTheme.colors.content
-                    )
-                }
-                IconButton(onClick = actions.onToggleExpanded) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.route_banner_collapse),
-                        tint = SMapTheme.colors.mutedContent
-                    )
-                }
+        ExpandedStopsColumn(
+            originLabel = originLabel,
+            stops = stops,
+            destinationLabel = destinationLabel,
+            actions = actions,
+            modifier = Modifier.weight(1f)
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(onClick = actions.onReverse) {
+                Icon(
+                    imageVector = Icons.Default.SwapVert,
+                    contentDescription = stringResource(R.string.route_banner_swap),
+                    tint = SMapTheme.colors.content
+                )
+            }
+            IconButton(onClick = actions.onToggleExpanded) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.route_banner_collapse),
+                    tint = SMapTheme.colors.mutedContent
+                )
             }
         }
     }

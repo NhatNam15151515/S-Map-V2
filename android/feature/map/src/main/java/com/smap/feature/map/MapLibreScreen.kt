@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
@@ -28,6 +30,7 @@ import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -81,7 +84,8 @@ fun MapLibreScreen(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     simulatedLocation: Boolean = false,
-    onLocationReady: () -> Unit = {}
+    onLocationReady: () -> Unit = {},
+    onCameraMovingChanged: (Boolean) -> Unit = {}
 ) {
     val callbacks = MapLibreCallbacks(
         onAddPlace,
@@ -100,6 +104,15 @@ fun MapLibreScreen(
         onLocationReady
     )
     val composition = rememberMapLibreComposition(uiState, callbacks)
+    val latestOnCameraMovingChanged = rememberUpdatedState(onCameraMovingChanged)
+    LaunchedEffect(composition.camera.cameraMovingRaw) {
+        val moving = composition.camera.cameraMovingRaw
+        if (!moving) delay(CAMERA_IDLE_DEBOUNCE_MILLIS)
+        latestOnCameraMovingChanged.value(moving)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnCameraMovingChanged.value(false) }
+    }
     composition.MapContent(centerRequest, modifier, hazeState, simulatedLocation)
 }
 
@@ -116,6 +129,7 @@ private fun MapLibreComposition.MapContent(
     MapSetupEffect()
     FitSearchResultsEffect()
     RouteLineEffect()
+    PuckAndPinEffects()
     FitRouteEffect()
     RoutePreviewFollowEffect()
     ReplayCameraEffect()
@@ -134,7 +148,6 @@ private fun MapLibreComposition.MapContent(
     Box(modifier.fillMaxSize().background(theme.surface).then(gestureModifier())) {
         NativeMapView(captureBackdrop, hazeState)
         MapPins()
-        LocationPuck()
         if (uiState.replay) return@Box
         MapControls(
             modifier = Modifier.align(Alignment.CenterEnd),
@@ -182,7 +195,12 @@ private fun MapLibreComposition.MapSetupEffect() {
             }
             readyMap.setStyle(styleBuilder) {
                 if (pmtilesUri == null) applyOnlineBuildingStyle(it, camera.isDarkMap)
+                if (pmtilesUri != null) installBaseMapOnewayArrowIcon(it, camera.isDarkMap)
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
+                MapPuckAndPinLayers.install(it, colors.primary.toArgb(), colors.surface.toArgb())
+                val latest = updated.latestUiState
+                MapPuckAndPinLayers.updatePuck(it, latest.puck, latest.headingDegrees)
+                updateNativePins(it, latest)
                 camera.styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
                 camera.positioned = true
@@ -194,15 +212,17 @@ private fun MapLibreComposition.MapSetupEffect() {
 private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
     readyMap.addOnCameraMoveListener {
         camera.cameraBearing = readyMap.cameraPosition.bearing.toFloat()
-        camera.cameraFrame++
+        if (camera.styleReady && updated.latestNeedsComposeProjection) camera.cameraFrame++
     }
     readyMap.addOnCameraMoveStartedListener { reason ->
+        camera.cameraMovingRaw = true
         tapGuard.onCameraMoveStarted(
             reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
         )
         callbacks.onCenter(null)
     }
     readyMap.addOnCameraIdleListener {
+        camera.cameraMovingRaw = false
         tapGuard.onCameraIdle(SystemClock.elapsedRealtime())
         val cam = readyMap.cameraPosition
         val target = cam.target
@@ -298,6 +318,7 @@ private fun MapLibreComposition.MapViewLifecycle(captureBackdrop: Boolean) {
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             if (!nativeMapView.isDestroyed) nativeMapView.onDestroy()
+            camera.cameraMovingRaw = false
             camera.mapView = null
             camera.map = null
             camera.styleReady = false
@@ -349,3 +370,42 @@ private class NestedScrollMapView(
         return super.dispatchTouchEvent(ev)
     }
 }
+
+@Composable
+private fun MapLibreComposition.PuckAndPinEffects() {
+    LaunchedEffect(camera.styleReady, uiState.puck, uiState.headingDegrees) {
+        if (camera.styleReady) {
+            camera.map?.style?.let { MapPuckAndPinLayers.updatePuck(it, uiState.puck, uiState.headingDegrees) }
+        }
+    }
+    LaunchedEffect(
+        camera.styleReady,
+        uiState.isNavigating,
+        uiState.routePreviewActive,
+        uiState.replay,
+        uiState.stopPins,
+        uiState.destinationPin,
+        uiState.sketch,
+        uiState.drawing,
+        uiState.viewportPois
+    ) {
+        if (camera.styleReady) camera.map?.style?.let { updateNativePins(it, uiState) }
+    }
+}
+
+private fun MapLibreComposition.updateNativePins(style: Style, state: MapUiState) {
+    val showSketchMarkers = (state.drawing || state.replay) && state.sketch.isNotEmpty()
+    val showPins = (state.isNavigating || state.routePreviewActive || state.replay) &&
+        !showSketchMarkers &&
+        state.viewportPois.isEmpty()
+    MapPuckAndPinLayers.updatePins(
+        style,
+        showPins,
+        state.stopPins,
+        state.destinationPin ?: state.sketch.lastOrNull(),
+        colors.primary.toArgb(),
+        colors.surface.toArgb()
+    )
+}
+
+private const val CAMERA_IDLE_DEBOUNCE_MILLIS = 120L

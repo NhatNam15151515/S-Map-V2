@@ -256,6 +256,18 @@ class RouteDrawingViewModel @Inject constructor(
         }
     }
 
+    fun pauseNavigation() {
+        if (!state.value.navigating) return
+        runner.stop(saveTrip = false)
+        state.update { it.copy(navigating = false, navigation = NavigationState()) }
+    }
+
+    fun resumeNavigation() {
+        if (!state.value.navigating && calculated != null) {
+            startNavigation()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeFreeDrive(province: String?) = flow {
         val speedLimit = ScopedSpeedLimit<Pair<RoadEdgeKey, Boolean>>()

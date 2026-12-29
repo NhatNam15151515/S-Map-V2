@@ -60,7 +60,8 @@ fun MapRoute(
     onMapInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    onCameraMovingChanged: (Boolean) -> Unit = {}
 ) {
     LaunchedEffect(initialCachedCamera, initialDarkMap) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
@@ -112,6 +113,7 @@ fun MapRoute(
         },
         onActiveNavSearch = onActiveNavSearch,
         onMapInteraction = onMapInteraction,
+        onCameraMovingChanged = onCameraMovingChanged,
         modifier = modifier,
         hazeState = hazeState,
         simulatedLocation = simulated,

@@ -52,6 +52,7 @@ internal class MapLibreCameraState(
     styleReadyState: MutableState<Boolean>,
     positionedState: MutableState<Boolean>,
     cameraRestoredState: MutableState<Boolean>,
+    cameraMovingRawState: MutableState<Boolean>,
     cameraFrameState: MutableState<Int>
 ) {
     var isDarkMap by isDarkMapState
@@ -65,6 +66,7 @@ internal class MapLibreCameraState(
     var styleReady by styleReadyState
     var positioned by positionedState
     var cameraRestored by cameraRestoredState
+    var cameraMovingRaw by cameraMovingRawState
     var cameraFrame by cameraFrameState
 }
 
@@ -85,6 +87,7 @@ internal fun rememberMapLibreCameraState(uiState: MapUiState): MapLibreCameraSta
     val positioned = remember(mapView.value, pmtilesUri) { mutableStateOf(false) }
     val cameraRestored = remember(mapView.value, pmtilesUri) { mutableStateOf(false) }
     val cameraFrame = remember { mutableIntStateOf(0) }
+    val cameraMovingRaw = remember { mutableStateOf(false) }
     return MapLibreCameraState(
         isDarkMapState = isDarkMap,
         isFollowingUserState = isFollowingUser,
@@ -97,6 +100,7 @@ internal fun rememberMapLibreCameraState(uiState: MapUiState): MapLibreCameraSta
         styleReadyState = styleReady,
         positionedState = positioned,
         cameraRestoredState = cameraRestored,
+        cameraMovingRawState = cameraMovingRaw,
         cameraFrameState = cameraFrame
     )
 }
@@ -121,6 +125,7 @@ internal class MapLibreCallbacks(
 
 @Suppress("LongParameterList")
 internal class MapLibreUpdatedValues(
+    latestUiStateState: State<MapUiState>,
     drawingState: State<Boolean>,
     drawingInputPausedState: State<Boolean>,
     latestSearchResultsActiveState: State<Boolean>,
@@ -152,6 +157,10 @@ internal class MapLibreUpdatedValues(
     val latestOnSearchResultsFitted by latestOnSearchResultsFittedState
     val latestIsFollowing by latestIsFollowingState
     val latestCameraRestored by latestCameraRestoredState
+    val latestUiState by latestUiStateState
+    val latestNeedsComposeProjection: Boolean
+        get() = latestUiState.viewportPois.isNotEmpty() ||
+            ((latestUiState.drawing || latestUiState.replay) && latestUiState.sketch.isNotEmpty())
 }
 
 @Composable
@@ -162,6 +171,7 @@ internal fun rememberMapLibreUpdatedValues(
 ): MapLibreUpdatedValues {
     val isMapBusy = uiState.drawing || uiState.isNavigating || uiState.routePreviewActive
     return MapLibreUpdatedValues(
+        latestUiStateState = rememberUpdatedState(uiState),
         drawingState = rememberUpdatedState(uiState.drawing),
         drawingInputPausedState = rememberUpdatedState(uiState.drawingInputPaused),
         latestSearchResultsActiveState = rememberUpdatedState(uiState.searchResultsActive),

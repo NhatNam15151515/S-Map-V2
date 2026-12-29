@@ -114,8 +114,167 @@ class OfflineMapStyleTest {
         }
     }
 
+    @Test
+    fun bundledRoadWidthsUseExponentialStopsAndWiderCasings() {
+        for (isDark in listOf(false, true)) {
+            val layers = bundledLayers(isDark).associateBy { it.getString("id") }
+            assertRoadTierWidths(layers)
+            val centerline = layers.getValue("smap-road-centerline").getJSONObject("paint")
+            assertEquals(CENTERLINE_OPACITY, centerline.getDouble("line-opacity"), 0.0)
+            assertEquals(CENTERLINE_WIDTHS, centerline.getJSONArray("line-width").toString())
+        }
+    }
+
+    @Test
+    fun bundledRoadSurfacesContrastWithBackgroundInBothThemes() {
+        for (isDark in listOf(false, true)) {
+            val layers = bundledLayers(isDark)
+            val background = layers.single { it.getString("type") == "background" }
+                .getJSONObject("paint").getString("background-color")
+            if (isDark) assertEquals("#0F1620", background)
+            for (layer in layers.filter { it.getString("id").startsWith("smap-road-surface") }) {
+                val paint = layer.getJSONObject("paint")
+                val expectedColor = if (isDark) DARK_ROAD_SURFACE_COLORS.getValue(layer.getString("id")) else "#FFFFFF"
+                assertEquals(expectedColor, paint.getString("line-color"))
+                assertFalse(background == paint.getString("line-color"))
+                assertEquals(1.0, paint.getDouble("line-opacity"), 0.0)
+            }
+            for (layer in layers.filter { it.getString("id").startsWith("smap-road-casing") }) {
+                val paint = layer.getJSONObject("paint")
+                assertEquals(if (isDark) "#1A2330" else "#94A3B8", paint.getString("line-color"))
+                assertEquals(CASING_OPACITY, paint.getDouble("line-opacity"), 0.0)
+            }
+        }
+    }
+
+    @Test
+    fun bundledOnewayArrowsUseMapAlignedIconsAndReverseRotation() {
+        for (isDark in listOf(false, true)) {
+            val arrow = bundledLayers(isDark).single { it.getString("id") == "smap-road-oneway-arrow" }
+            val layout = arrow.getJSONObject("layout")
+            assertEquals(ONEWAY_MIN_ZOOM, arrow.getDouble("minzoom"), 0.0)
+            assertEquals("smap-road-oneway-arrow-icon", layout.getString("icon-image"))
+            assertEquals("line", layout.getString("symbol-placement"))
+            assertEquals(ONEWAY_SPACING, layout.getInt("symbol-spacing"))
+            assertEquals("map", layout.getString("icon-rotation-alignment"))
+            assertEquals("map", layout.getString("icon-pitch-alignment"))
+            assertFalse(layout.getBoolean("icon-keep-upright"))
+            assertTrue(layout.getBoolean("icon-allow-overlap"))
+            assertTrue(layout.getBoolean("icon-ignore-placement"))
+            assertFalse(layout.keys().asSequence().any { it.startsWith("text-") })
+            assertEquals(ONEWAY_ROTATION, layout.getJSONArray("icon-rotate").toString())
+            assertEquals(ONEWAY_SIZES, layout.getJSONArray("icon-size").toString())
+            assertEquals(ONEWAY_OPACITY, arrow.getJSONObject("paint").getDouble("icon-opacity"), 0.0)
+            val filter = arrow.getJSONArray("filter")
+            assertEquals("all", filter.getString(0))
+            assertEquals(ONEWAY_DIRECTIONS, filter.getJSONArray(1).toString())
+            val exclusions = (2 until filter.length()).map { filter.getJSONArray(it).toString() }
+            for (roadClass in listOf("path", "pedestrian", "steps")) {
+                assertTrue(exclusions.contains("[\"!=\",[\"get\",\"class\"],\"$roadClass\"]"))
+            }
+        }
+    }
+
+    @Test
+    fun bundledRoadLayersPlaceCasingsBelowSurfacesArrowsAndLabels() {
+        for (isDark in listOf(false, true)) {
+            val ids = bundledLayers(isDark).map { it.getString("id") }
+            val casings = ids.indices.filter { ids[it].startsWith("smap-road-casing") }
+            val surfaces = ids.indices.filter { ids[it].startsWith("smap-road-surface") }
+            val arrow = ids.indexOf("smap-road-oneway-arrow")
+            val labels = ids.indexOf("smap-road-labels-alley")
+            assertEquals(ROAD_WIDTHS.size, casings.size)
+            assertEquals(ROAD_WIDTHS.size, surfaces.size)
+            assertTrue(casings.max() < surfaces.min())
+            assertTrue(surfaces.max() < arrow)
+            assertTrue(arrow < labels)
+        }
+    }
+
+    @Test
+    fun bundledBackgroundDotsStaySubtleAtCloseZoom() {
+        for (isDark in listOf(false, true)) {
+            val layers = bundledLayers(isDark).associateBy { it.getString("id") }
+            for (id in listOf("smap-places", "smap-house-number-dots")) {
+                val layer = layers.getValue(id)
+                assertTrue(layer.getInt("minzoom") >= BACKGROUND_DOT_MIN_ZOOM)
+                if (id == "smap-house-number-dots") {
+                    assertTrue(layer.getInt("minzoom") >= HOUSE_NUMBER_DOT_MIN_ZOOM)
+                }
+                val paint = layer.getJSONObject("paint")
+                assertTrue(paint.getDouble("circle-radius") in BACKGROUND_DOT_RADIUS_RANGE)
+                assertTrue(paint.getDouble("circle-opacity") in BACKGROUND_DOT_OPACITY_RANGE)
+            }
+        }
+    }
+
+    private fun assertRoadTierWidths(byId: Map<String, JSONObject>) {
+        for ((tier, widths) in ROAD_WIDTHS) {
+            val surface = byId.getValue("smap-road-surface$tier").getJSONObject("paint")
+                .getJSONArray("line-width")
+            val casing = byId.getValue("smap-road-casing$tier").getJSONObject("paint")
+                .getJSONArray("line-width")
+            for ((expression, expected) in listOf(surface to widths.first, casing to widths.second)) {
+                assertEquals("interpolate", expression.getString(0))
+                assertEquals("[\"exponential\",1.85]", expression.getJSONArray(1).toString())
+                val stops = (STOP_START until expression.length() step 2)
+                    .associate { expression.getInt(it) to expression.getDouble(it + 1) }
+                ROAD_ZOOMS.zip(expected).forEach { (zoom, width) ->
+                    assertEquals(width, stops.getValue(zoom), 0.0)
+                }
+            }
+            for (zoom in ROAD_ZOOMS.takeLast(HIGH_ZOOM_COUNT)) {
+                val index = (STOP_START until surface.length() step 2).first { surface.getInt(it) == zoom }
+                assertTrue(casing.getDouble(index + 1) > surface.getDouble(index + 1))
+            }
+        }
+    }
+
+    private fun bundledLayers(isDark: Boolean): List<JSONObject> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val colors = if (isDark) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
+        val layers = JSONObject(OfflineMapStyle.load(context, "file:/tiles.pmtiles", colors, isDark))
+            .getJSONArray("layers")
+        return (0 until layers.length()).map(layers::getJSONObject)
+    }
+
     private companion object {
-        const val BUILDING_MIN_ZOOM = 13
+        const val BACKGROUND_DOT_MIN_ZOOM = 17
+        const val HOUSE_NUMBER_DOT_MIN_ZOOM = 18
+        val BACKGROUND_DOT_RADIUS_RANGE = 2.0..2.5
+        val BACKGROUND_DOT_OPACITY_RANGE = 0.25..0.30
+        const val STOP_START = 3
+        const val HIGH_ZOOM_COUNT = 3
+        const val CENTERLINE_OPACITY = 0.38
+        const val CASING_OPACITY = 0.92
+        const val ONEWAY_MIN_ZOOM = 15.5
+        const val ONEWAY_SPACING = 120
+        const val ONEWAY_OPACITY = 0.65
+        const val CENTERLINE_WIDTHS = "[\"interpolate\",[\"linear\"],[\"zoom\"],16,0.8,18,1.3,20,1.8]"
+        const val ONEWAY_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],15.5,0.55,17,0.72,19,0.92]"
+        const val ONEWAY_ROTATION =
+            "[\"case\",[\"any\",[\"==\",[\"get\",\"oneway\"],-1],[\"==\",[\"get\",\"oneway\"],\"-1\"]],180,0]"
+        const val ONEWAY_DIRECTIONS =
+            "[\"any\",[\"==\",[\"get\",\"oneway\"],1],[\"==\",[\"get\",\"oneway\"],\"1\"]," +
+                "[\"==\",[\"get\",\"oneway\"],\"yes\"],[\"==\",[\"get\",\"oneway\"],-1]," +
+                "[\"==\",[\"get\",\"oneway\"],\"-1\"]]"
+        val DARK_ROAD_SURFACE_COLORS = mapOf(
+            "smap-road-surface" to "#2F3E52",
+            "smap-road-surface-tertiary" to "#2F3E52",
+            "smap-road-surface-primary" to "#3E5169",
+            "smap-road-surface-secondary" to "#3E5169",
+            "smap-road-surface-major" to "#4B617D"
+        )
+        val ROAD_ZOOMS = listOf(13, 14, 15, 16, 18, 20)
+        val ROAD_WIDTHS = mapOf(
+            "" to (listOf(2.0, 3.2, 5.0, 8.5, 16.0, 26.0) to listOf(3.0, 4.6, 6.8, 10.5, 19.0, 30.0)),
+            "-tertiary" to (listOf(4.0, 6.0, 8.5, 12.0, 22.0, 36.0) to listOf(5.6, 7.8, 10.8, 15.0, 26.0, 41.0)),
+            "-secondary" to (listOf(5.5, 8.0, 11.0, 15.0, 28.0, 46.0) to listOf(7.5, 10.2, 13.5, 18.0, 32.0, 52.0)),
+            "-primary" to (listOf(7.0, 10.0, 13.5, 18.0, 34.0, 56.0) to listOf(9.0, 12.5, 16.5, 21.0, 38.0, 62.0)),
+            "-major" to (listOf(8.0, 11.5, 15.0, 20.0, 38.0, 62.0) to listOf(10.2, 14.0, 18.0, 23.5, 42.5, 68.5))
+        )
+
+        const val BUILDING_MIN_ZOOM = 15
         const val MAJOR_LABEL_MIN_ZOOM = 12
         const val SECONDARY_LABEL_MIN_ZOOM = 14
         const val ALLEY_LABEL_MIN_ZOOM = 16

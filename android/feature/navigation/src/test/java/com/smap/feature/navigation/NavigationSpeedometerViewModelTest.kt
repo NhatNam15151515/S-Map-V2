@@ -5,6 +5,7 @@ import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.location.VoiceAlertPriority
 import com.smap.core.location.VoiceAlertSpeaker
+import com.smap.core.navigation.NavigationState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -80,10 +82,57 @@ class NavigationSpeedometerViewModelTest {
         assertFalse(viewModel.uiState.value.saveFailed)
     }
 
+    @Test
+    fun effectiveLimitPrefersCurrentRoadLimit() {
+        assertEquals(TEST_LIMIT_KMH, resolveEffectiveSpeedLimitKmh(TEST_LIMIT_KMH, MANUAL_LIMIT_KMH))
+    }
+
+    @Test
+    fun effectiveLimitUsesSavedManualLimitForSignAndSpeedBand() {
+        val effectiveLimit = resolveEffectiveSpeedLimitKmh(null, MANUAL_LIMIT_KMH)
+        val stoppedState = NavigationState(activeSpeedLimitKmh = effectiveLimit)
+
+        assertEquals(MANUAL_LIMIT_KMH, effectiveLimit)
+        assertEquals(0.0, stoppedState.currentSpeedKmh, ZERO_TOLERANCE)
+        assertEquals(SpeedBand.BELOW, speedBand(stoppedState))
+        assertEquals(SpeedBand.OVER, speedBand(stoppedState.copy(currentSpeedKmh = TEST_LIMIT_KMH.toDouble())))
+    }
+
+    @Test
+    fun effectiveLimitIgnoresAbsentOrNonPositiveLimits() {
+        val invalidLimits = listOf(null, 0, NEGATIVE_LIMIT_KMH)
+        invalidLimits.forEach { roadLimit ->
+            invalidLimits.forEach { savedLimit ->
+                assertNull(resolveEffectiveSpeedLimitKmh(roadLimit, savedLimit))
+            }
+            assertEquals(MANUAL_LIMIT_KMH, resolveEffectiveSpeedLimitKmh(roadLimit, MANUAL_LIMIT_KMH))
+            assertEquals(TEST_LIMIT_KMH, resolveEffectiveSpeedLimitKmh(TEST_LIMIT_KMH, roadLimit))
+        }
+    }
+
+    @Test
+    fun retainsSavedManualLimitAfterSubsequentRejectedSave() = runTest {
+        val viewModel = NavigationSpeedometerViewModel(speedLimitDao, FakeVoiceAlertSpeaker())
+        val point = GeoPoint(TEST_LATITUDE, TEST_LONGITUDE)
+        viewModel.saveManualLimit(MANUAL_LIMIT_KMH, point, TEST_HEADING_DEGREES)
+
+        assertEquals(MANUAL_LIMIT_KMH, viewModel.uiState.value.lastSavedLimitKmh)
+        assertFalse(viewModel.uiState.value.isSaving)
+        assertFalse(viewModel.uiState.value.saveFailed)
+
+        viewModel.saveManualLimit(UNSUPPORTED_LIMIT_KMH, point, TEST_HEADING_DEGREES)
+
+        assertEquals(MANUAL_LIMIT_KMH, viewModel.uiState.value.lastSavedLimitKmh)
+        assertEquals(MANUAL_LIMIT_KMH, speedLimitDao.getAll().single().speedLimitKmh)
+        assertTrue(viewModel.uiState.value.saveFailed)
+    }
+
     private companion object {
         const val TEST_LATITUDE = 10.78
         const val TEST_LONGITUDE = 106.65
         const val TEST_LIMIT_KMH = 60
+        const val MANUAL_LIMIT_KMH = 50
+        const val NEGATIVE_LIMIT_KMH = -1
         const val TEST_HEADING_DEGREES = 90.0
         const val UNSUPPORTED_LIMIT_KMH = 55
         const val ZERO_TOLERANCE = 0.0

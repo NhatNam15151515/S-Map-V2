@@ -11,6 +11,7 @@ import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.domain.poi.RoadSegment
 import com.smap.core.domain.poi.RoadVertex
 import com.smap.core.domain.poi.VietnameseAddressParser
+import com.smap.core.domain.poi.VietnameseStreetFuzzyMatcher
 
 internal class AddressIndex(private val db: SqliteQueryExecutor) {
     private data class Area(
@@ -36,6 +37,9 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
 
     private val hasLegacy by lazy { db.tableExists("legacy_area") }
     private val hasPredictions by lazy { db.tableExists("address_interpolation") }
+    private val allStreetKeys: List<String> by lazy {
+        db.query("SELECT DISTINCT street_key FROM address_areas", emptyArray()) { it.text(0) }
+    }
 
     fun lookup(
         query: ParsedVietnameseQuery,
@@ -50,15 +54,10 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
         }.orEmpty()
     }
 
-    private fun correctedStreet(key: String): String? {
-        if (key.length !in MIN_FUZZY..MAX_FUZZY || key.any(Char::isDigit)) return null
-        val prefix = key.take(2)
-        val keys = db.query(
-            "SELECT DISTINCT street_key FROM address_areas WHERE street_key >= ? AND street_key < ? LIMIT 512",
-            arrayOf(prefix, prefix + "~")
-        ) { it.text(0) }
-        return keys.singleOrNull { VietnameseAddressParser.oneTypo(key, it) }
-    }
+    private fun correctedStreet(key: String): String? = VietnameseStreetFuzzyMatcher.findBestStreetMatch(
+        queryKey = key,
+        candidates = allStreetKeys
+    )
 
     private fun find(query: ParsedVietnameseQuery, poi: (Long) -> PoiItem?): List<PoiItem> {
         val number = query.houseNumber ?: return emptyList()
@@ -178,8 +177,6 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
     private fun SqliteRow.optionalLong(i: Int) = if (isNull(i)) null else getLong(i)
 
     private companion object {
-        const val MIN_FUZZY = 6
-        const val MAX_FUZZY = 60
         const val DISTRICT = 3
         const val PROVINCE = 4
         const val LINE = 3

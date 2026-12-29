@@ -6,8 +6,7 @@
     "smap:purpose": "offline-vietnam-vector-map",
     "smap:labels": "local-font-faces"
   },
-  "font-faces": {
-  },
+  "font-faces": {},
   "sources": {
     "smap-vietnam": {
       "type": "vector",
@@ -35,7 +34,7 @@
               ]
             },
             "properties": {
-              "name": "Quần đảo Hoàng Sa\n(Việt Nam)",
+              "name": "Qu?n d?o Hoàng Sa\n(Vi?t Nam)",
               "textSize": 13,
               "textColor": "#D32F2F",
               "letterSpacing": 0
@@ -51,7 +50,7 @@
               ]
             },
             "properties": {
-              "name": "Quần đảo Trường Sa\n(Việt Nam)",
+              "name": "Qu?n d?o Tru?ng Sa\n(Vi?t Nam)",
               "textSize": 13,
               "textColor": "#D32F2F",
               "letterSpacing": 0
@@ -67,7 +66,7 @@
               ]
             },
             "properties": {
-              "name": "BIỂN ĐÔNG",
+              "name": "BI?N ÐÔNG",
               "textSize": 15,
               "textColor": "#1976D2",
               "letterSpacing": 0.2
@@ -82,7 +81,7 @@
       "id": "smap-background",
       "type": "background",
       "metadata": {
-        "comment": "Màu nền canvas đáy cùng của bản đồ"
+        "comment": "Màu n?n canvas dáy cùng c?a b?n d?"
       },
       "paint": {
         "background-color": "__MAP_BACKGROUND__"
@@ -92,7 +91,7 @@
       "id": "smap-landcover",
       "type": "fill",
       "metadata": {
-        "comment": "Thảm thực vật tự nhiên (rừng cây, đồng cỏ, bụi rậm, đầm lầy)"
+        "comment": "Th?m th?c v?t t? nhiên (r?ng cây, d?ng c?, b?i r?m, d?m l?y)"
       },
       "source": "smap-vietnam",
       "source-layer": "landcover",
@@ -123,7 +122,7 @@
       "id": "smap-landuse",
       "type": "fill",
       "metadata": {
-        "comment": "Quy hoạch sử dụng đất (khu dân cư, thương mại, công nghiệp, nghĩa trang, quân sự)"
+        "comment": "Quy ho?ch s? d?ng d?t (khu dân cu, thuong m?i, công nghi?p, nghia trang, quân s?)"
       },
       "source": "smap-vietnam",
       "source-layer": "landuse",
@@ -147,14 +146,14 @@
           "__LAND_MILITARY__",
           "__LANDUSE_DEFAULT__"
         ],
-        "fill-opacity": 0.60
+        "fill-opacity": 0.6
       }
     },
     {
       "id": "smap-parks",
       "type": "fill",
       "metadata": {
-        "comment": "Công viên, vườn hoa, mảng xanh đô thị"
+        "comment": "Công viên, vu?n hoa, m?ng xanh dô th?"
       },
       "source": "smap-vietnam",
       "source-layer": "park",
@@ -169,7 +168,7 @@
       "id": "smap-water",
       "type": "fill",
       "metadata": {
-        "comment": "Mặt nước lớn (sông, hồ, vịnh, biển)"
+        "comment": "M?t nu?c l?n (sông, h?, v?nh, bi?n)"
       },
       "source": "smap-vietnam",
       "source-layer": "water",
@@ -182,7 +181,7 @@
       "id": "smap-waterway",
       "type": "line",
       "metadata": {
-        "comment": "Kênh rạch, suối nhỏ (vẽ dạng nét line)"
+        "comment": "Kênh r?ch, su?i nh? (v? d?ng nét line)"
       },
       "source": "smap-vietnam",
       "source-layer": "waterway",
@@ -214,7 +213,7 @@
       "id": "smap-boundaries",
       "type": "line",
       "metadata": {
-        "comment": "Ranh giới hành chính, biên giới quốc gia (nét đứt)"
+        "comment": "Ranh gi?i hành chính, biên gi?i qu?c gia (nét d?t)"
       },
       "source": "smap-vietnam",
       "source-layer": "boundary",
@@ -247,7 +246,7 @@
       "id": "smap-aeroway-fill",
       "type": "fill",
       "metadata": {
-        "comment": "Mặt bằng khu vực sân bay, bãi đáp máy bay"
+        "comment": "M?t b?ng khu v?c sân bay, bãi dáp máy bay"
       },
       "source": "smap-vietnam",
       "source-layer": "aeroway",
@@ -261,7 +260,7 @@
       "id": "smap-aeroway-line",
       "type": "line",
       "metadata": {
-        "comment": "Đường kẻ tim đường băng sân bay"
+        "comment": "Ðu?ng k? tim du?ng bang sân bay"
       },
       "source": "smap-vietnam",
       "source-layer": "aeroway",
@@ -291,22 +290,22 @@
       "id": "smap-buildings",
       "type": "fill",
       "metadata": {
-        "comment": "Nóc tòa nhà, khối công trình xây dựng 2D"
+        "comment": "Nóc tòa nhà, kh?i công trình xây d?ng 2D"
       },
       "source": "smap-vietnam",
       "source-layer": "building",
-      "minzoom": 13,
+      "minzoom": 15,
       "paint": {
         "fill-color": "__BUILDING_FILL__",
         "fill-outline-color": "__BUILDING_OUTLINE__",
-        "fill-opacity": 0.90
+        "fill-opacity": 0.9
       }
     },
     {
       "id": "smap-road-casing",
       "type": "line",
       "metadata": {
-        "comment": "Viền mép đường ngõ hẻm / dân sinh nội bộ (casing)"
+        "comment": "Vi?n mép du?ng ngõ h?m / dân sinh n?i b? (casing)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -321,23 +320,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.5,
+          1.05,
           8,
-          1.1,
+          1.61,
           12,
-          2.4,
+          2.38,
+          13,
+          3,
           14,
-          4.0,
+          4.6,
+          15,
+          6.8,
           16,
-          5.2,
-          19,
-          7.5
+          10.5,
+          18,
+          19.0,
+          20,
+          30.0
         ]
       }
     },
@@ -345,7 +351,7 @@
       "id": "smap-road-casing-major",
       "type": "line",
       "metadata": {
-        "comment": "Viền mép đường cao tốc & quốc lộ chính (motorway, trunk)"
+        "comment": "Vi?n mép du?ng cao t?c & qu?c l? chính (motorway, trunk)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -379,23 +385,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.9,
+          3.57,
           8,
-          2.0,
+          4.9,
           12,
-          5.2,
+          6.3,
+          13,
+          10.2,
           14,
-          8.5,
+          14,
+          15,
+          18,
           16,
-          11.0,
-          19,
-          14.0
+          23.5,
+          18,
+          42.5,
+          20,
+          68.5
         ]
       }
     },
@@ -403,7 +416,7 @@
       "id": "smap-road-casing-primary",
       "type": "line",
       "metadata": {
-        "comment": "Viền mép đường trục chính / tỉnh lộ lớn (primary)"
+        "comment": "Vi?n mép du?ng tr?c chính / t?nh l? l?n (primary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -426,23 +439,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.8,
+          3.15,
           8,
-          1.8,
+          4.375,
           12,
-          4.4,
+          5.775,
+          13,
+          9,
           14,
-          7.4,
+          12.5,
+          15,
+          16.5,
           16,
-          9.5,
-          19,
-          12.5
+          21.0,
+          18,
+          38.0,
+          20,
+          62.0
         ]
       }
     },
@@ -450,7 +470,7 @@
       "id": "smap-road-casing-secondary",
       "type": "line",
       "metadata": {
-        "comment": "Viền mép đường nhánh cấp 2 / liên huyện (secondary)"
+        "comment": "Vi?n mép du?ng nhánh c?p 2 / liên huy?n (secondary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -473,23 +493,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.7,
+          2.625,
           8,
-          1.5,
+          3.57,
           12,
-          3.8,
+          4.725,
+          13,
+          7.5,
           14,
-          6.3,
+          10.2,
+          15,
+          13.5,
           16,
-          8.2,
-          19,
-          11.0
+          18.0,
+          18,
+          32.0,
+          20,
+          52.0
         ]
       }
     },
@@ -497,7 +524,7 @@
       "id": "smap-road-casing-tertiary",
       "type": "line",
       "metadata": {
-        "comment": "Viền mép đường liên xã / đô thị nhỏ (tertiary)"
+        "comment": "Vi?n mép du?ng liên xã / dô th? nh? (tertiary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -520,23 +547,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.6,
+          1.96,
           8,
-          1.3,
+          2.73,
           12,
-          3.2,
+          3.78,
+          13,
+          5.6,
           14,
-          5.4,
+          7.8,
+          15,
+          10.8,
           16,
-          7.0,
-          19,
-          9.2
+          15.0,
+          18,
+          26.0,
+          20,
+          41.0
         ]
       }
     },
@@ -544,7 +578,7 @@
       "id": "smap-road-surface",
       "type": "line",
       "metadata": {
-        "comment": "Mặt lòng đường ngõ hẻm / dân sinh nội bộ (surface)"
+        "comment": "M?t lòng du?ng ngõ h?m / dân sinh n?i b? (surface)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -559,23 +593,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.3,
+          0.7,
           8,
-          0.8,
+          1.12,
           12,
-          1.7,
+          1.75,
+          13,
+          2,
           14,
-          3.0,
+          3.2,
+          15,
+          5,
           16,
-          4.2,
-          19,
-          6.0
+          8.5,
+          18,
+          16.0,
+          20,
+          26.0
         ]
       }
     },
@@ -583,7 +624,7 @@
       "id": "smap-road-surface-major",
       "type": "line",
       "metadata": {
-        "comment": "Mặt lòng đường cao tốc & quốc lộ chính (motorway, trunk)"
+        "comment": "M?t lòng du?ng cao t?c & qu?c l? chính (motorway, trunk)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -612,28 +653,35 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "__ROAD_SURFACE__",
+        "line-color": "__ROAD_SURFACE_MAJOR__",
         "line-opacity": "__ROAD_SURFACE_OPACITY__",
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.5,
+          2.8,
           8,
-          1.5,
+          4.025,
           12,
-          4.0,
+          5.25,
+          13,
+          8,
           14,
-          7.2,
+          11.5,
+          15,
+          15,
           16,
-          9.5,
-          19,
-          12.5
+          20.0,
+          18,
+          38.0,
+          20,
+          62.0
         ]
       }
     },
@@ -641,7 +689,7 @@
       "id": "smap-road-surface-primary",
       "type": "line",
       "metadata": {
-        "comment": "Mặt lòng đường trục chính / tỉnh lộ lớn (primary)"
+        "comment": "M?t lòng du?ng tr?c chính / t?nh l? l?n (primary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -659,28 +707,35 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "__ROAD_SURFACE__",
+        "line-color": "__ROAD_SURFACE_PRIMARY__",
         "line-opacity": "__ROAD_SURFACE_OPACITY__",
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.45,
+          2.45,
           8,
-          1.35,
+          3.5,
           12,
-          3.4,
+          4.725,
+          13,
+          7,
           14,
-          6.1,
+          10,
+          15,
+          13.5,
           16,
-          8.2,
-          19,
-          11.0
+          18.0,
+          18,
+          34.0,
+          20,
+          56.0
         ]
       }
     },
@@ -688,7 +743,7 @@
       "id": "smap-road-surface-secondary",
       "type": "line",
       "metadata": {
-        "comment": "Mặt lòng đường nhánh cấp 2 / liên huyện (secondary)"
+        "comment": "M?t lòng du?ng nhánh c?p 2 / liên huy?n (secondary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -706,28 +761,35 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "__ROAD_SURFACE__",
+        "line-color": "__ROAD_SURFACE_PRIMARY__",
         "line-opacity": "__ROAD_SURFACE_OPACITY__",
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.4,
+          1.925,
           8,
-          1.1,
-          12,
           2.8,
+          12,
+          3.85,
+          13,
+          5.5,
           14,
-          5.0,
+          8,
+          15,
+          11,
           16,
-          6.9,
-          19,
-          9.0
+          15.0,
+          18,
+          28.0,
+          20,
+          46.0
         ]
       }
     },
@@ -735,7 +797,7 @@
       "id": "smap-road-surface-tertiary",
       "type": "line",
       "metadata": {
-        "comment": "Mặt lòng đường liên xã / đô thị nhỏ (tertiary)"
+        "comment": "M?t lòng du?ng liên xã / dô th? nh? (tertiary)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -758,23 +820,30 @@
         "line-width": [
           "interpolate",
           [
-            "linear"
+            "exponential",
+            1.85
           ],
           [
             "zoom"
           ],
           4,
-          0.35,
+          1.4,
           8,
-          1.0,
+          2.1,
           12,
-          2.4,
+          2.975,
+          13,
+          4,
           14,
-          4.2,
+          6,
+          15,
+          8.5,
           16,
-          5.8,
-          19,
-          7.5
+          12.0,
+          18,
+          22.0,
+          20,
+          36.0
         ]
       }
     },
@@ -782,7 +851,7 @@
       "id": "smap-road-centerline",
       "type": "line",
       "metadata": {
-        "comment": "Vạch kẻ tim đường phân làn nét đứt (Centerline)"
+        "comment": "V?ch k? tim du?ng phân làn nét d?t (Centerline)"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
@@ -835,7 +904,7 @@
       },
       "paint": {
         "line-color": "__LABEL_PRIMARY__",
-        "line-opacity": 0.75,
+        "line-opacity": 0.38,
         "line-dasharray": [
           3,
           4
@@ -849,11 +918,11 @@
             "zoom"
           ],
           16,
-          0.5,
-          18,
           0.8,
-          19,
-          1.1
+          18,
+          1.3,
+          20,
+          1.8
         ]
       }
     },
@@ -861,11 +930,11 @@
       "id": "smap-road-oneway-arrow",
       "type": "symbol",
       "metadata": {
-        "comment": "Mũi tên chỉ hướng đường 1 chiều như Google Maps"
+        "comment": "Mui tên ch? hu?ng du?ng 1 chi?u nhu Google Maps"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation",
-      "minzoom": 16,
+      "minzoom": 15.5,
       "filter": [
         "all",
         [
@@ -938,8 +1007,14 @@
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 95,
-        "text-field": [
+        "symbol-spacing": 120,
+        "icon-image": "smap-road-oneway-arrow-icon",
+        "icon-rotation-alignment": "map",
+        "icon-pitch-alignment": "map",
+        "icon-keep-upright": false,
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-rotate": [
           "case",
           [
             "any",
@@ -960,12 +1035,10 @@
               "-1"
             ]
           ],
-          "←",
-          "→"
+          180,
+          0
         ],
-        "text-font": [
-        ],
-        "text-size": [
+        "icon-size": [
           "interpolate",
           [
             "linear"
@@ -973,33 +1046,22 @@
           [
             "zoom"
           ],
-          16,
-          13.0,
-          18,
-          16.0,
+          15.5,
+          0.55,
+          17,
+          0.72,
           19,
-          19.0
-        ],
-        "text-offset": [
-          0,
-          -0.09
-        ],
-        "text-keep-upright": false,
-        "text-allow-overlap": true,
-        "text-ignore-placement": true
+          0.92
+        ]
       },
       "paint": {
-        "text-color": "__LABEL_PRIMARY__",
-        "text-halo-color": "__ROAD_SURFACE__",
-        "text-halo-width": 1.0,
-        "text-opacity": 0.95
+        "icon-opacity": 0.65
       }
     },
     {
       "id": "smap-road-labels-alley",
       "type": "symbol",
-      "metadata": {
-      },
+      "metadata": {},
       "source": "smap-vietnam",
       "source-layer": "transportation_name",
       "minzoom": 16,
@@ -1059,7 +1121,7 @@
             [
               "literal",
               [
-                "hẻm ",
+                "h?m ",
                 "hem ",
                 "ngõ ",
                 "ngo "
@@ -1088,7 +1150,7 @@
               0,
               8
             ],
-            "đường số"
+            "du?ng s?"
           ],
           [
             "==",
@@ -1131,8 +1193,7 @@
             "name"
           ]
         ],
-        "text-font": [
-        ],
+        "text-font": [],
         "text-size": [
           "interpolate",
           [
@@ -1164,7 +1225,7 @@
       "id": "smap-road-labels-secondary",
       "type": "symbol",
       "metadata": {
-        "comment": "Nhãn đường khu vực và đường nhánh (tertiary, residential, unclassified, minor) hiện từ zoom 14+"
+        "comment": "Nhãn du?ng khu v?c và du?ng nhánh (tertiary, residential, unclassified, minor) hi?n t? zoom 14+"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation_name",
@@ -1225,7 +1286,7 @@
             [
               "literal",
               [
-                "hẻm ",
+                "h?m ",
                 "hem ",
                 "ngõ ",
                 "ngo "
@@ -1283,7 +1344,7 @@
       "id": "smap-road-labels-major",
       "type": "symbol",
       "metadata": {
-        "comment": "Nhãn đường lớn và trục chính (motorway, trunk, primary, secondary) hiện từ zoom 12+"
+        "comment": "Nhãn du?ng l?n và tr?c chính (motorway, trunk, primary, secondary) hi?n t? zoom 12+"
       },
       "source": "smap-vietnam",
       "source-layer": "transportation_name",
@@ -1367,38 +1428,25 @@
       "id": "smap-places",
       "type": "circle",
       "metadata": {
-        "comment": "Chấm tròn đánh dấu vị trí địa danh (thị trấn, làng xóm, đô thị)"
+        "comment": "Ch?m tròn dánh d?u v? trí d?a danh (th? tr?n, làng xóm, dô th?)"
       },
       "source": "smap-vietnam",
       "source-layer": "place",
-      "minzoom": 5,
+      "minzoom": 17,
       "paint": {
         "circle-color": "__PLACE_DOT__",
-        "circle-opacity": 0.82,
-        "circle-radius": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          5,
-          1.2,
-          9,
-          2.2,
-          14,
-          3.2
-        ],
+        "circle-opacity": 0.30,
+        "circle-radius": 2.5,
         "circle-stroke-color": "__PLACE_STROKE__",
-        "circle-stroke-width": 1
+        "circle-stroke-width": 1,
+        "circle-stroke-opacity": 0.30
       }
     },
     {
       "id": "smap-place-labels",
       "type": "symbol",
       "metadata": {
-        "comment": "Chữ tên địa danh (tỉnh/thành phố, quận huyện, xã phường)"
+        "comment": "Ch? tên d?a danh (t?nh/thành ph?, qu?n huy?n, xã phu?ng)"
       },
       "source": "smap-vietnam",
       "source-layer": "place",
@@ -1419,8 +1467,7 @@
             "name"
           ]
         ],
-        "text-font": [
-        ],
+        "text-font": [],
         "text-size": [
           "step",
           [
@@ -1452,7 +1499,7 @@
       "id": "smap-water-labels",
       "type": "symbol",
       "metadata": {
-        "comment": "Chữ tên sông ngòi, hồ nước, vùng biển"
+        "comment": "Ch? tên sông ngòi, h? nu?c, vùng bi?n"
       },
       "source": "smap-vietnam",
       "source-layer": "water_name",
@@ -1473,8 +1520,7 @@
             "name"
           ]
         ],
-        "text-font": [
-        ],
+        "text-font": [],
         "text-size": [
           "interpolate",
           [
@@ -1500,7 +1546,7 @@
       "id": "smap-poi-markers",
       "type": "symbol",
       "metadata": {
-        "comment": "Biểu tượng và tên địa điểm POI badges theo category khi zoom 17-22"
+        "comment": "Bi?u tu?ng và tên d?a di?m POI badges theo category khi zoom 17-22"
       },
       "source": "smap-vietnam",
       "source-layer": "poi",
@@ -1607,8 +1653,7 @@
             "name"
           ]
         ],
-        "text-font": [
-        ],
+        "text-font": [],
         "text-size": [
           "interpolate",
           [
@@ -1671,11 +1716,11 @@
       "type": "circle",
       "source": "smap-vietnam",
       "source-layer": "housenumber",
-      "minzoom": 14,
+      "minzoom": 18,
       "paint": {
         "circle-color": "__HOUSE_NUMBER_DOT__",
-        "circle-opacity": 0.56,
-        "circle-radius": 1.25
+        "circle-opacity": 0.25,
+        "circle-radius": 2.0
       }
     },
     {
@@ -1693,8 +1738,7 @@
           "get",
           "housenumber"
         ],
-        "text-font": [
-        ],
+        "text-font": [],
         "text-size": 8,
         "text-padding": 1,
         "text-allow-overlap": false

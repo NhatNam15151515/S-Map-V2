@@ -26,6 +26,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<HazeState?> { null }
+
+val LocalMapCameraMoving = compositionLocalOf { false }
 
 enum class LiquidGlassTone {
     Surface,
@@ -121,7 +124,8 @@ fun LiquidGlassSurface(
     val colors = SMapTheme.colors
     val glass = SMapTheme.glass
     val backdrop = hazeState ?: LocalLiquidGlassBackdrop.current
-    val blurEnabled = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isCameraMovingFast
+    val movingFast = isCameraMovingFast || LocalMapCameraMoving.current
+    val blurEnabled = backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !movingFast
     val fill = when {
         tone == LiquidGlassTone.Sheet && !blurEnabled -> colors.glassFallback.copy(alpha = glass.sheetTintAlpha)
         tone == LiquidGlassTone.MapOverlay && !blurEnabled -> colors.glassFallback.copy(alpha = glass.mapFallbackAlpha)

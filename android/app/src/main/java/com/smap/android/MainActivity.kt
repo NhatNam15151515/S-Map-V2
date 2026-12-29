@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -47,12 +48,14 @@ import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
+import com.smap.core.designsystem.component.LocalMapCameraMoving
 import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.BridgeSegment
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.navigation.GpsTick
 import com.smap.feature.activity.ActivityScreen
 import com.smap.feature.contribution.PoiContributionDraft
 import com.smap.feature.contribution.PoiContributionRoute
@@ -64,6 +67,7 @@ import com.smap.feature.map.MapViewModel
 import com.smap.feature.map.SMapMiniMapCard
 import com.smap.feature.map.SMapMiniMapMode
 import com.smap.feature.map.SavedCameraState
+import com.smap.feature.map.stablePuckBearing
 import com.smap.feature.navigation.NavigationSpeedometerViewModel
 import com.smap.feature.routing.DrawingControls
 import com.smap.feature.routing.DrawingTarget
@@ -192,6 +196,17 @@ internal fun MapTabScreen(
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
     val drawing by routes.ui.collectAsState()
+    val navigationBearing = stablePuckBearing(
+        drawing.bearing,
+        drawing.navigation.currentSpeedKmh / GpsTick.MPS_TO_KMH,
+        location.headingDegrees
+    )
+    // MapRoute pauses fused updates during guidance. Keep the last fix for the handoff to preview.
+    LaunchedEffect(drawing.position, navigationBearing, drawing.navigating) {
+        if (drawing.navigating) {
+            drawing.position?.let { mapModel.updateNavigationFix(it, navigationBearing) }
+        }
+    }
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -272,13 +287,15 @@ internal fun MapTabScreen(
         }
     }
     val dismissMapResults: () -> Unit = {
-        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal &&
-            !home.searchTargetMode.fromActiveNavigation
+        val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
+        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal && !wasFromActiveNav
         selectedCategory = SearchCategoryId.ALL
         resultsSheetCollapseRequest = 0
         home.onResetSearchTargetMode()
         home.onDismissMapResults()
-        if (wasPickingRouteSlot && routePreviewModel.uiState.value.hasActivePlan && !drawing.navigating) {
+        if (wasFromActiveNav) {
+            routes.resumeNavigation()
+        } else if (wasPickingRouteSlot && routePreviewModel.uiState.value.hasActivePlan && !drawing.navigating) {
             routePreviewModel.reopenPreview()
         }
     }
@@ -331,220 +348,236 @@ internal fun MapTabScreen(
         origin = simulatedPosition ?: location.location ?: drawing.position,
         activeProvince = activeProvince
     )
-    Box(modifier = Modifier.fillMaxSize()) {
-        val focus = placeState.selected
-        MapRoute(
-            pmtilesUri = pmtilesUri,
-            onAddPlace = {
-                if (pmtilesUri == null) {
-                    home.requestMap()
-                } else {
-                    places.select(null)
-                    pendingCreateAtCenter = true
-                    isPickingPoiLocation = true
-                }
-            },
-            onMapTap = { point, hint ->
-                if (!isPickingCenterPoint) {
-                    home.onProvinceFocusConsumed()
-                    places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
-                }
-            },
-            hazeState = home.backdrop,
-            onPoiSelected = selectPoi,
-            searchResultsActive = showResults,
-            onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
-            fitSearchResults = showResults && searchUiState.fitResults,
-            onViewportChanged = home.search::onViewportChanged,
-            onSearchResultsFitted = home.search::consumeFitResults,
-            viewportPois = if (drawing.navigating || routePreview.visible) {
-                emptyList()
-            } else {
-                (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
-            },
-            focus = when {
-                isPickingPoiLocation && !pendingCreateAtCenter -> placeState.draft?.point
-                editSession != null -> editSession.primaryPoint
-                else -> placeState.selected?.point ?: drawing.focus ?: home.provinceFocusPoint
-            },
-            initialCenter = home.tiles?.initialFocus(location.location, home.preferredProvince),
-            destinationPin = when {
-                editSession != null -> editSession.destinationPinPoint()
-                routePreview.visible -> routePreview.destination
-                else -> drawing.markers.lastOrNull()
-            },
-            stopPins = when {
-                editSession != null -> editSession.secondaryPinPoints()
-                routePreview.visible || drawing.navigating -> routePreview.stops.map(RoutePlace::point)
-                else -> emptyList()
-            },
-            initialCachedCamera = home.initialCachedCamera,
-            initialDarkMap = home.initialDarkMap,
-            onCameraPersisted = home.onCameraPersisted,
-            onDarkMapPersisted = home.onDarkMapPersisted,
-            onActiveNavSearch = {
-                home.openRouteSlotSearch(SearchTargetMode.PickStop(fromActiveNavigation = true))
-            },
-            onMapInteraction = {
-                if (routePreview.visible && routeBannerExpanded) {
-                    routeBannerExpanded = false
-                }
-            },
-            sketch = drawing.markers,
-            navigationPosition = simulatedPosition ?: drawing.position,
-            simulated = simulatedPosition != null,
-            navigationBearing = drawing.bearing,
-            line = if (routePreview.visible) emptyList() else drawing.line,
-            routeLines = when {
-                editSession != null -> editSession.toOverlayRouteLines()
-                routePreview.visible -> routePreview.mapLines()
-                drawing.line.isNotEmpty() -> listOf(
-                    MapRouteLine(
-                        points = drawing.line,
-                        selected = true,
-                        bridgeHighlights = drawing.navigation.activeRoute?.bridgeSegments
-                            .orEmpty()
-                            .map(BridgeSegment::approachAndBridgePoints)
-                    )
-                )
-                else -> emptyList()
-            },
-            routePreviewActive = routePreview.visible,
-            routeFitRequest = routePreview.requestId,
-            drawing = drawing.active,
-            drawingInputPaused = isPickingCenterPoint,
-            navigating = drawing.navigating,
-            onCenter = { center = it },
-            centerRequest = centerRequest,
-            onCenterPicked = { point ->
-                when {
-                    isPickingPoiLocation -> {
-                        val province = home.tiles?.provinceFor(point, activeProvince)
-                        if (pendingCreateAtCenter) {
-                            places.create(point, province)
-                            pendingCreateAtCenter = false
-                        } else {
-                            places.updateDraftPoint(point, province)
-                        }
-                        isPickingPoiLocation = false
-                    }
-                    home.isPickingRoutePointOnMap -> {
-                        val province = home.tiles?.provinceFor(point, activeProvince)
-                        home.onCancelRouteMapPick()
-                        scope.launch {
-                            val resolved = places.resolvePointLabel(point, province)
-                            val label = resolved?.takeIf(String::isNotBlank) ?: formatCoordLabel(point)
-                            applyRouteSlotPlace(RoutePlace(point = point, name = label))
-                        }
-                    }
-                    else -> routes.append(point)
-                }
-            },
-            onSketchPoint = routes::append,
-            viewModel = mapModel
-        )
-        PoiContributionOverlay(
-            places,
-            location.location,
-            routePreviewModel,
-            routes,
-            poiInteraction,
-            home.searchTargetMode,
-            applyRouteSlotPlace,
-            home.backdrop,
-            dismissMapResults,
-            isPickingCenterPoint,
-            onChangeLocation = { draft ->
-                places.updateDraft(draft)
-                pendingCreateAtCenter = false
-                isPickingPoiLocation = true
-            }
-        )
-        if (!isPickingCenterPoint) {
-            DrawingTarget(
-                center = center,
-                model = routes,
-                onPickCenter = { centerRequest++ },
-                hazeState = home.backdrop
-            )
-        } else {
-            MapCenterPickerTarget(
-                center = center,
-                enabled = center != null,
-                action = MapCenterPickerAction(
-                    com.smap.feature.contribution.R.string.poi_form_confirm_location
-                ) { centerRequest++ },
-                cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel) {
-                    pendingCreateAtCenter = false
-                    isPickingPoiLocation = false
-                    if (home.isPickingRoutePointOnMap) {
-                        home.onCancelRouteMapPick()
-                        val reopen = !home.searchTargetMode.fromActiveNavigation &&
-                            routePreviewModel.uiState.value.hasActivePlan &&
-                            !drawing.navigating
-                        home.onResetSearchTargetMode()
-                        if (reopen) routePreviewModel.reopenPreview()
+    var isMapCameraMoving by remember { mutableStateOf(false) }
+    CompositionLocalProvider(LocalMapCameraMoving provides isMapCameraMoving) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val focus = placeState.selected
+            MapRoute(
+                pmtilesUri = pmtilesUri,
+                onCameraMovingChanged = { isMapCameraMoving = it },
+                onAddPlace = {
+                    if (pmtilesUri == null) {
+                        home.requestMap()
+                    } else {
+                        places.select(null)
+                        pendingCreateAtCenter = true
+                        isPickingPoiLocation = true
                     }
                 },
-                hazeState = home.backdrop
+                onMapTap = { point, hint ->
+                    if (!isPickingCenterPoint) {
+                        home.onProvinceFocusConsumed()
+                        places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
+                    }
+                },
+                hazeState = home.backdrop,
+                onPoiSelected = selectPoi,
+                searchResultsActive = showResults,
+                onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
+                fitSearchResults = showResults && searchUiState.fitResults,
+                onViewportChanged = home.search::onViewportChanged,
+                onSearchResultsFitted = home.search::consumeFitResults,
+                viewportPois = if (drawing.navigating || routePreview.visible) {
+                    emptyList()
+                } else {
+                    (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
+                },
+                focus = when {
+                    isPickingPoiLocation && !pendingCreateAtCenter -> placeState.draft?.point
+                    editSession != null -> editSession.primaryPoint
+                    else -> placeState.selected?.point ?: drawing.focus ?: home.provinceFocusPoint
+                },
+                initialCenter = home.tiles?.initialFocus(location.location, home.preferredProvince),
+                destinationPin = when {
+                    editSession != null -> editSession.destinationPinPoint()
+                    routePreview.visible -> routePreview.destination
+                    else -> drawing.markers.lastOrNull()
+                },
+                stopPins = when {
+                    editSession != null -> editSession.secondaryPinPoints()
+                    routePreview.visible || drawing.navigating -> routePreview.stops.map(RoutePlace::point)
+                    else -> emptyList()
+                },
+                initialCachedCamera = home.initialCachedCamera,
+                initialDarkMap = home.initialDarkMap,
+                onCameraPersisted = home.onCameraPersisted,
+                onDarkMapPersisted = home.onDarkMapPersisted,
+                onActiveNavSearch = {
+                    routes.pauseNavigation()
+                    home.openRouteSlotSearch(SearchTargetMode.PickStop(fromActiveNavigation = true))
+                },
+                onMapInteraction = {
+                    if (routePreview.visible && routeBannerExpanded) {
+                        routeBannerExpanded = false
+                    }
+                },
+                sketch = drawing.markers,
+                navigationPosition = simulatedPosition ?: drawing.position,
+                simulated = simulatedPosition != null,
+                navigationBearing = navigationBearing,
+                line = if (routePreview.visible) emptyList() else drawing.line,
+                routeLines = when {
+                    editSession != null -> editSession.toOverlayRouteLines()
+                    routePreview.visible -> routePreview.mapLines()
+                    drawing.line.isNotEmpty() -> listOf(
+                        MapRouteLine(
+                            points = drawing.line,
+                            selected = true,
+                            bridgeHighlights = drawing.navigation.activeRoute?.bridgeSegments
+                                .orEmpty()
+                                .map(BridgeSegment::approachAndBridgePoints)
+                        )
+                    )
+                    else -> emptyList()
+                },
+                routePreviewActive = routePreview.visible,
+                routeFitRequest = routePreview.requestId,
+                drawing = drawing.active,
+                drawingInputPaused = isPickingCenterPoint,
+                navigating = drawing.navigating,
+                onCenter = { center = it },
+                centerRequest = centerRequest,
+                onCenterPicked = { point ->
+                    when {
+                        isPickingPoiLocation -> {
+                            val province = home.tiles?.provinceFor(point, activeProvince)
+                            if (pendingCreateAtCenter) {
+                                places.create(point, province)
+                                pendingCreateAtCenter = false
+                            } else {
+                                places.updateDraftPoint(point, province)
+                            }
+                            isPickingPoiLocation = false
+                        }
+                        home.isPickingRoutePointOnMap -> {
+                            val province = home.tiles?.provinceFor(point, activeProvince)
+                            home.onCancelRouteMapPick()
+                            scope.launch {
+                                val resolved = places.resolvePointLabel(point, province)
+                                val label = resolved?.takeIf(String::isNotBlank) ?: formatCoordLabel(point)
+                                applyRouteSlotPlace(RoutePlace(point = point, name = label))
+                            }
+                        }
+                        else -> routes.append(point)
+                    }
+                },
+                onSketchPoint = routes::append,
+                viewModel = mapModel
             )
-        }
-        MapBottomControls(
-            home,
-            routes,
-            routePreviewModel,
-            showResults,
-            selectPoi,
-            dismissMapResults,
-            location.location != null,
-            activeProvince,
-            resultsSheetCollapseRequest
-        )
-        RoutePreviewOverlay(
-            state = routePreview,
-            previewModel = routePreviewModel,
-            routes = routes,
-            places = places,
-            onAddStop = { home.openRouteSlotSearch(SearchTargetMode.PickStop()) },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = home.bottomPadding),
-            hazeState = home.backdrop
-        )
-        if (routePreview.visible) {
-            RouteStopsTopBanner(
-                state = routePreview,
-                expanded = routeBannerExpanded,
-                actions = RouteStopsBannerActions(
-                    onToggleExpanded = { routeBannerExpanded = !routeBannerExpanded },
-                    onEditOrigin = { home.openRouteSlotSearch(SearchTargetMode.PickOrigin()) },
-                    onEditStop = { index -> home.openRouteSlotSearch(SearchTargetMode.PickStop(index)) },
-                    onRemoveStop = routePreviewModel::removeStop,
-                    onEditDestination = { home.openRouteSlotSearch(SearchTargetMode.PickDestination()) },
-                    onReverse = routePreviewModel::reverseRoute
-                ),
-                modifier = Modifier.align(Alignment.TopCenter),
-                hazeState = home.backdrop
+            PoiContributionOverlay(
+                places,
+                location.location,
+                routePreviewModel,
+                routes,
+                poiInteraction,
+                home.searchTargetMode,
+                applyRouteSlotPlace,
+                home.backdrop,
+                dismissMapResults,
+                isPickingCenterPoint,
+                onChangeLocation = { draft ->
+                    places.updateDraft(draft)
+                    pendingCreateAtCenter = false
+                    isPickingPoiLocation = true
+                }
             )
-        }
-        if (canSearch) {
-            MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
-        }
-        val editCallbacks = home.contributionEditCallbacks
-        val showEditOverlay = editSession != null && editCallbacks != null
-        if (showEditOverlay && !isPickingCenterPoint && !poiOverlayOpen) {
-            ContributionEditTopBanner(
-                session = editSession,
-                callbacks = editCallbacks,
-                modifier = Modifier.align(Alignment.TopCenter)
+            if (!isPickingCenterPoint) {
+                DrawingTarget(
+                    center = center,
+                    model = routes,
+                    onPickCenter = { centerRequest++ },
+                    hazeState = home.backdrop
+                )
+            } else {
+                MapCenterPickerTarget(
+                    center = center,
+                    enabled = center != null,
+                    action = MapCenterPickerAction(
+                        com.smap.feature.contribution.R.string.poi_form_confirm_location
+                    ) { centerRequest++ },
+                    cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel) {
+                        pendingCreateAtCenter = false
+                        isPickingPoiLocation = false
+                        if (home.isPickingRoutePointOnMap) {
+                            home.onCancelRouteMapPick()
+                            val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
+                            val reopen = !wasFromActiveNav &&
+                                routePreviewModel.uiState.value.hasActivePlan &&
+                                !drawing.navigating
+                            home.onResetSearchTargetMode()
+                            if (wasFromActiveNav) {
+                                routes.resumeNavigation()
+                            } else if (reopen) {
+                                routePreviewModel.reopenPreview()
+                            }
+                        }
+                    },
+                    hazeState = home.backdrop
+                )
+            }
+            MapBottomControls(
+                home,
+                routes,
+                onStopNavigation = {
+                    val latest = simulatedPosition ?: location.location ?: routes.ui.value.position
+                    routes.exit()
+                    routePreviewModel.reopenPreview(latestLocation = latest)
+                },
+                showResults,
+                selectPoi,
+                dismissMapResults,
+                location.location != null,
+                activeProvince,
+                resultsSheetCollapseRequest
             )
-            ContributionEditDockedSheet(
-                session = editSession,
-                callbacks = editCallbacks,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = home.bottomPadding)
-            )
+            if (!showResults && !poiOverlayOpen) {
+                RoutePreviewOverlay(
+                    state = routePreview,
+                    previewModel = routePreviewModel,
+                    routes = routes,
+                    places = places,
+                    onAddStop = { home.openRouteSlotSearch(SearchTargetMode.PickStop()) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = home.bottomPadding),
+                    hazeState = home.backdrop
+                )
+            }
+            if (routePreview.visible && !showResults) {
+                RouteStopsTopBanner(
+                    state = routePreview,
+                    expanded = routeBannerExpanded,
+                    actions = RouteStopsBannerActions(
+                        onToggleExpanded = { routeBannerExpanded = !routeBannerExpanded },
+                        onEditOrigin = { home.openRouteSlotSearch(SearchTargetMode.PickOrigin()) },
+                        onEditStop = { index -> home.openRouteSlotSearch(SearchTargetMode.PickStop(index)) },
+                        onRemoveStop = routePreviewModel::removeStop,
+                        onEditDestination = { home.openRouteSlotSearch(SearchTargetMode.PickDestination()) },
+                        onReverse = routePreviewModel::reverseRoute
+                    ),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    hazeState = home.backdrop
+                )
+            }
+            if (canSearch) {
+                MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
+            }
+            val editCallbacks = home.contributionEditCallbacks
+            val showEditOverlay = editSession != null && editCallbacks != null
+            if (showEditOverlay && !isPickingCenterPoint && !poiOverlayOpen) {
+                ContributionEditTopBanner(
+                    session = editSession,
+                    callbacks = editCallbacks,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+                ContributionEditDockedSheet(
+                    session = editSession,
+                    callbacks = editCallbacks,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = home.bottomPadding)
+                )
+            }
         }
     }
 }
@@ -554,7 +587,7 @@ internal fun MapTabScreen(
 private fun MapBottomControls(
     home: HomeMapUi,
     routes: RouteDrawingViewModel,
-    routePreviewModel: RoutePreviewViewModel,
+    onStopNavigation: () -> Unit,
     showResults: Boolean,
     selectPoi: (PoiItem) -> Unit,
     onDismissMapResults: () -> Unit,
@@ -600,10 +633,7 @@ private fun MapBottomControls(
             state = drawing.navigation,
             freeDrive = freeDrive,
             speedAlerts = home.speedAlerts,
-            onStopNavigation = {
-                routes.exit()
-                routePreviewModel.reopenPreview()
-            },
+            onStopNavigation = onStopNavigation,
             hazeState = home.backdrop
         )
         drawing.navigation.waypointSkipProposal?.let { proposal ->

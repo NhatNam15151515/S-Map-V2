@@ -74,7 +74,13 @@ fun BoxScope.NavigationHud(
         }
     }
     val speedometerPlacement = rememberSaveableStateHolder()
-    val speedState = (if (guiding) state else freeDrive) ?: return
+    val currentSpeedState = (if (guiding) state else freeDrive) ?: return
+    val speedState = currentSpeedState.copy(
+        activeSpeedLimitKmh = resolveEffectiveSpeedLimitKmh(
+            currentSpeedState.activeSpeedLimitKmh,
+            actions.speedometerState.lastSavedLimitKmh
+        )
+    )
     if (actions.speedAlertsEnabled) {
         SpeedAlertEffect(speedBand(speedState), actions.speedAlerts, actions.speakOverspeed)
     }

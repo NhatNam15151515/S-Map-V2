@@ -1,7 +1,5 @@
 package com.smap.feature.routing
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.domain.model.GeoPoint
@@ -24,22 +22,26 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.rules.TemporaryFolder
 
-@RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePreviewViewModelTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val adapter = TestAdapter()
     private val engine = ThreadSafeRoutingEngine { adapter }
-    private val layout = ProvinceStorageLayout(context.filesDir)
-    private val viewModel = RoutePreviewViewModel(MultiProvinceRoutingManager(layout, engine))
+    private lateinit var viewModel: RoutePreviewViewModel
 
     @Before
     fun setup() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        val layout = ProvinceStorageLayout(folder.root)
+        viewModel = RoutePreviewViewModel(MultiProvinceRoutingManager(layout, engine))
+        val graph = layout.nationalGraphFile()
+        assertTrue(graph.mkdirs())
     }
 
     @After
@@ -50,8 +52,6 @@ class RoutePreviewViewModelTest {
 
     @Test
     fun previewIncludesAlternativesUsingMotorcycleProfile() = runTest {
-        val nationalGraph = layout.nationalGraphFile()
-        assertTrue(nationalGraph.isDirectory || nationalGraph.mkdirs())
         viewModel.requestRoute(ORIGIN, DESTINATION, DESTINATION_NAME, null)
 
         val motorcycleRoutes = viewModel.uiState.first { it.status == RoutePreviewStatus.READY }
@@ -62,6 +62,40 @@ class RoutePreviewViewModelTest {
         viewModel.selectAlternative(ALTERNATIVE_INDEX)
         assertEquals(ALTERNATIVE_DISTANCE_METERS, viewModel.uiState.value.selectedRoute?.distanceMeters)
 
+        assertEquals(listOf(VehicleProfile.MOTORCYCLE), adapter.requestedProfiles)
+    }
+
+    @Test
+    fun exitingNavigationWithNewLocationRecomputesCurrentLocationRoute() = runTest {
+        viewModel.requestRoute(ORIGIN, DESTINATION, DESTINATION_NAME, null)
+        val before = viewModel.uiState.first { it.status == RoutePreviewStatus.READY }
+        viewModel.hideForNavigation()
+
+        viewModel.reopenPreview(latestLocation = VIA)
+
+        val preview = viewModel.uiState.first { it.status == RoutePreviewStatus.READY }
+        assertTrue(preview.visible)
+        assertEquals(RoutePlace(VIA, isCurrentLocation = true), preview.originPlace)
+        assertEquals(before.destinationPlace, preview.destinationPlace)
+        assertEquals(listOf(VIA, DESTINATION), preview.selectedRoute?.polyline)
+        assertTrue(preview.requestId > before.requestId)
+        assertEquals(listOf(VehicleProfile.MOTORCYCLE, VehicleProfile.MOTORCYCLE), adapter.requestedProfiles)
+    }
+
+    @Test
+    fun exitingNavigationKeepsCustomOriginAndSelectedAlternative() = runTest {
+        val origin = RoutePlace(ORIGIN, name = "Home")
+        viewModel.requestMultiStopRoute(
+            MultiStopRouteRequest(origin, emptyList(), RoutePlace(DESTINATION, DESTINATION_NAME))
+        )
+        viewModel.uiState.first { it.status == RoutePreviewStatus.READY }
+        viewModel.selectAlternative(ALTERNATIVE_INDEX)
+        val before = viewModel.uiState.value
+        viewModel.hideForNavigation()
+
+        viewModel.reopenPreview(latestLocation = VIA)
+
+        assertEquals(before, viewModel.uiState.value)
         assertEquals(listOf(VehicleProfile.MOTORCYCLE), adapter.requestedProfiles)
     }
 

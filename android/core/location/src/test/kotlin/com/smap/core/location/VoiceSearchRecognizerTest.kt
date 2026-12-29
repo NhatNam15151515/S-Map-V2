@@ -19,6 +19,39 @@ class VoiceSearchRecognizerTest {
         assertEquals("vi-VN", intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
         assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
+        assertEquals(5, intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0))
+    }
+
+    @Test
+    fun finalResultDefaultsToNoAlternatives() {
+        assertEquals(emptyList<String>(), VoiceRecognitionState.FinalResult("Nguyễn Xí").alternatives)
+    }
+
+    @Test
+    fun resultsTrimSkipBlanksAndKeepDistinctAlternativesInOrder() {
+        val parsed = AndroidSpeechRecognizerService.parseRecognitionResults(
+            listOf(
+                " ",
+                " 142 nguyễn xúy ",
+                "142 Nguyễn Xí",
+                "142 nguyễn xúy",
+                "",
+                " 142 Nguyễn Xí ",
+                "142 Nguyễn Súy"
+            )
+        )
+        assertEquals(
+            VoiceRecognitionState.FinalResult("142 nguyễn xúy", listOf("142 Nguyễn Xí", "142 Nguyễn Súy")),
+            parsed
+        )
+    }
+
+    @Test
+    fun blankResultsReportNoMatch() {
+        assertEquals(
+            VoiceRecognitionState.Error(VoiceRecognitionError.NO_MATCH),
+            AndroidSpeechRecognizerService.parseRecognitionResults(listOf("", "  "))
+        )
     }
 
     @Test
