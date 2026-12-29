@@ -2,6 +2,8 @@ package com.smap.core.data.search
 
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.province.MultiProvincePoiRepository
+import com.smap.core.data.util.NANOS_PER_MILLISECOND
+import com.smap.core.data.util.logSMapPerf
 import com.smap.core.database.sqlite.OfflineSqliteSchema
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
@@ -37,8 +39,9 @@ class OfflineSearchService(
         val parsed = VietnameseAddressParser.parse(rawQuery)
         if (parsed.normalizedAscii.isEmpty()) return@withContext emptyList()
 
+        val startNs = System.nanoTime()
         val plan = parseWithEngine(queryNluEngine, rawQuery)
-        if (plan != null && !plan.fallbackRecommended) {
+        val results = if (plan != null && !plan.fallbackRecommended) {
             searchWithPlan(rawQuery, parsed, plan, userLocation, limit)
         } else {
             val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
@@ -46,6 +49,12 @@ class OfflineSearchService(
             val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed))
             rankWithAddresses(addresses, merged, parsed, userLocation, plan = null).take(limit)
         }
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+        logSMapPerf(
+            "search.total len=${rawQuery.length} intent=${plan?.intent?.wireName ?: "fallback"} " +
+                "results=${results.size} ms=$elapsedMs"
+        )
+        results
     }
 
     suspend fun findStreets(prefix: String, limit: Int = 50): List<String> = withContext(Dispatchers.IO) {

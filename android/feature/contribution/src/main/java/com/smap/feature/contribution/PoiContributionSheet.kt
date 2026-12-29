@@ -113,7 +113,7 @@ fun PoiContributionSheet(
         ) {
             PoiSheetHeader(action)
             PoiSheetFormFields(fields, streetOptions, alleyOptions, onStreetQueryChange)
-            PoiSheetLocation(initialDraft.point) { onChangeLocation(fields.toDraft(initialDraft.point)) }
+            PoiSheetLocation(initialDraft.point) { onChangeLocation(fields.toDraft(initialDraft)) }
             if (coordinateError) {
                 Text(
                     stringResource(R.string.poi_form_invalid_coordinates),
@@ -130,7 +130,7 @@ fun PoiContributionSheet(
                     val validationError = validatePoiContributionForm(initialDraft.point.lat, initialDraft.point.lon)
                     coordinateError = validationError == PoiContributionFormError.INVALID_COORDINATES
                     if (validationError == null) {
-                        onSubmit(fields.toDraft(initialDraft.point, trimName = true))
+                        onSubmit(fields.toDraft(initialDraft, trimName = true))
                     }
                 }
             )
@@ -148,7 +148,7 @@ private class PoiSheetFields(
     val openingHours: MutableState<String>,
     val note: MutableState<String>
 ) {
-    fun toDraft(point: GeoPoint, trimName: Boolean = false) = PoiContributionDraft(
+    fun toDraft(initialDraft: PoiContributionDraft, trimName: Boolean = false) = PoiContributionDraft(
         name = if (trimName) name.value.trim() else name.value,
         category = category.value,
         houseNumber = houseNumber.value,
@@ -157,7 +157,9 @@ private class PoiSheetFields(
         phone = phone.value,
         openingHours = openingHours.value,
         note = note.value,
-        point = point
+        point = initialDraft.point,
+        editingClientId = initialDraft.editingClientId,
+        editingTargetPoiKey = initialDraft.editingTargetPoiKey
     )
 }
 

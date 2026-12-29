@@ -1,11 +1,14 @@
 package com.smap.core.data.search
 
 import com.smap.core.data.province.MultiProvincePoiRepository
+import com.smap.core.data.util.NANOS_PER_MILLISECOND
+import com.smap.core.data.util.logSMapPerf
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.nlu.NoOpQueryNluEngine
 import com.smap.core.domain.nlu.QueryNluEngine
 import com.smap.core.domain.nlu.QueryNluNormalizer
 import com.smap.core.domain.nlu.StructuredSearchPlan
@@ -271,12 +274,24 @@ internal fun buildStructuredParsedQuery(
     )
 }
 
-internal fun parseWithEngine(engine: QueryNluEngine, rawQuery: String): StructuredSearchPlan? = try {
-    engine.parse(rawQuery)
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (_: IllegalArgumentException) {
-    null
-} catch (_: IllegalStateException) {
-    null
+internal fun parseWithEngine(engine: QueryNluEngine, rawQuery: String): StructuredSearchPlan? {
+    val coldStart = !engine.isLoaded
+    val startNs = System.nanoTime()
+    val plan = try {
+        engine.parse(rawQuery)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
+    }
+    val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+    if (engine !== NoOpQueryNluEngine) {
+        logSMapPerf(
+            "nlu.parse coldStart=$coldStart intent=${plan?.intent?.wireName ?: "null"} " +
+                "fallback=${plan?.fallbackRecommended ?: true} len=${rawQuery.length} ms=$elapsedMs"
+        )
+    }
+    return plan
 }
