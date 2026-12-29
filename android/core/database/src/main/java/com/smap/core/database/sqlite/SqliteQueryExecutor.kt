@@ -1,8 +1,43 @@
 package com.smap.core.database.sqlite
 
+import androidx.core.os.CancellationSignal
+import androidx.core.os.OperationCanceledException
 import io.requery.android.database.sqlite.SQLiteDatabase
 import java.io.Closeable
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.withContext
+
+object SqliteQueryCancellation {
+    private val activeSignal = ThreadLocal<CancellationSignal?>()
+
+    fun currentSignal(): CancellationSignal? = activeSignal.get()
+
+    suspend fun <T> withCancellableSqlite(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        block: suspend () -> T
+    ): T {
+        val signal = CancellationSignal()
+        return withContext(dispatcher + activeSignal.asContextElement(signal)) {
+            val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) signal.cancel()
+            }
+            try {
+                block()
+            } catch (canceled: OperationCanceledException) {
+                throw CancellationException("SQLite query cancelled", canceled)
+            } catch (canceled: android.os.OperationCanceledException) {
+                throw CancellationException("SQLite query cancelled", canceled)
+            } finally {
+                handle?.dispose()
+            }
+        }
+    }
+}
 
 interface SqliteRow {
     fun getString(index: Int): String?
@@ -29,6 +64,7 @@ class RequerySqliteQueryExecutor(
 
     override fun isAvailable(): Boolean = dbFile.exists() && dbFile.length() > 0L
 
+    @Synchronized
     private fun openReadOnly(): SQLiteDatabase? {
         if (!isAvailable()) return null
         val existing = database
@@ -43,11 +79,14 @@ class RequerySqliteQueryExecutor(
     }
 
     override fun <T> query(sql: String, args: Array<String>, mapper: (SqliteRow) -> T): List<T> {
+        val signal = SqliteQueryCancellation.currentSignal()
+        signal?.throwIfCanceled()
         val db = openReadOnly() ?: return emptyList()
         val out = mutableListOf<T>()
-        db.rawQuery(sql, args).use { cursor ->
+        db.rawQuery(sql, args, signal).use { cursor ->
             val row = CursorSqliteRow(cursor)
             while (cursor.moveToNext()) {
+                signal?.throwIfCanceled()
                 out.add(mapper(row))
             }
         }
@@ -59,6 +98,7 @@ class RequerySqliteQueryExecutor(
         args = arrayOf(tableName)
     ) { true }.isNotEmpty()
 
+    @Synchronized
     override fun close() {
         database?.close()
         database = null

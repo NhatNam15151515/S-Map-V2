@@ -34,6 +34,7 @@ class SearchViewModel @Inject constructor(
 
     private var mapJob: Job? = null
     private var searchJob: Job? = null
+    private var warmUpStarted: Boolean = false
     private var lastViewportBounds: GeoBounds? = null
     private var searchedViewportBounds: GeoBounds? = null
     private var lastUserLocation: GeoPoint? = null
@@ -53,6 +54,14 @@ class SearchViewModel @Inject constructor(
 
     fun updateUserLocation(location: GeoPoint?) {
         lastUserLocation = location
+    }
+
+    fun warmUp() {
+        if (warmUpStarted) return
+        warmUpStarted = true
+        viewModelScope.launch {
+            runCatching { offlineSearchService.warmUp() }
+        }
     }
 
     fun onQueryChanged(query: String) {
@@ -77,7 +86,15 @@ class SearchViewModel @Inject constructor(
 
     fun search(query: String) {
         val normalizedQuery = query.trim()
-        if (normalizedQuery.isEmpty()) {
+        if (normalizedQuery.length < MIN_LIVE_SEARCH_LENGTH) {
+            searchJob?.cancel()
+            mutableUiState.update {
+                it.copy(
+                    isLoading = false,
+                    isError = false,
+                    results = emptyList()
+                )
+            }
             return
         }
         searchJob?.cancel()
@@ -334,6 +351,7 @@ class SearchViewModel @Inject constructor(
 
     companion object {
         private const val RECENT_SEARCH_LIMIT = 8
+        private const val MIN_LIVE_SEARCH_LENGTH = 2
     }
 }
 

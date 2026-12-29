@@ -93,6 +93,8 @@ import dev.chrisbanes.haze.HazeState
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+private const val NLU_PREWARM_DELAY_MS = 1_000L
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject
@@ -207,6 +209,17 @@ internal fun MapTabScreen(
             drawing.position?.let { mapModel.updateNavigationFix(it, navigationBearing) }
         }
     }
+    var wasNavigating by remember { mutableStateOf(false) }
+    LaunchedEffect(drawing.navigating) {
+        if (wasNavigating && !drawing.navigating && !home.searchTargetMode.fromActiveNavigation) {
+            speedometerModel.clearSessionLimit()
+        }
+        wasNavigating = drawing.navigating
+    }
+    LaunchedEffect(home.search) {
+        kotlinx.coroutines.delay(NLU_PREWARM_DELAY_MS)
+        home.search.warmUp()
+    }
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -286,9 +299,10 @@ internal fun MapTabScreen(
             selectedCategory = SearchCategoryId.ALL
         }
     }
-    val dismissMapResults: () -> Unit = {
-        val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
-        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal && !wasFromActiveNav
+    val dismissMapResults: (Boolean) -> Unit = { restorePreviousMode ->
+        val wasFromActiveNav = restorePreviousMode && home.searchTargetMode.fromActiveNavigation
+        val wasPickingRouteSlot =
+            restorePreviousMode && home.searchTargetMode != SearchTargetMode.Normal && !wasFromActiveNav
         selectedCategory = SearchCategoryId.ALL
         resultsSheetCollapseRequest = 0
         home.onResetSearchTargetMode()
@@ -349,7 +363,7 @@ internal fun MapTabScreen(
         activeProvince = activeProvince
     )
     var isMapCameraMoving by remember { mutableStateOf(false) }
-    CompositionLocalProvider(LocalMapCameraMoving provides isMapCameraMoving) {
+    CompositionLocalProvider(LocalMapCameraMoving provides (isMapCameraMoving || drawing.navigating)) {
         Box(modifier = Modifier.fillMaxSize()) {
             val focus = placeState.selected
             MapRoute(
@@ -473,7 +487,7 @@ internal fun MapTabScreen(
                 home.searchTargetMode,
                 applyRouteSlotPlace,
                 home.backdrop,
-                dismissMapResults,
+                { dismissMapResults(false) },
                 isPickingCenterPoint,
                 onChangeLocation = { draft ->
                     places.updateDraft(draft)
@@ -525,7 +539,7 @@ internal fun MapTabScreen(
                 },
                 showResults,
                 selectPoi,
-                dismissMapResults,
+                { dismissMapResults(true) },
                 location.location != null,
                 activeProvince,
                 resultsSheetCollapseRequest
@@ -681,8 +695,8 @@ private fun PoiContributionOverlay(
             if (searchTargetMode != SearchTargetMode.Normal) {
                 val label = poi.name.ifBlank { poi.address }
                 places.select(null)
-                onDismissMapResults()
                 onApplyRouteSlot(RoutePlace(point = poi.point, name = label))
+                onDismissMapResults()
             } else if (!interaction.offlineMapAvailable) {
                 interaction.requestMap()
             } else if (interaction.origin == null) {

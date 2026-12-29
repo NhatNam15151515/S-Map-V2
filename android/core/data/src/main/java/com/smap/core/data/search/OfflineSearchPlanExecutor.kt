@@ -1,11 +1,14 @@
 package com.smap.core.data.search
 
 import com.smap.core.data.province.MultiProvincePoiRepository
+import com.smap.core.data.util.NANOS_PER_MILLISECOND
+import com.smap.core.data.util.logSMapPerf
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.nlu.NoOpQueryNluEngine
 import com.smap.core.domain.nlu.QueryNluEngine
 import com.smap.core.domain.nlu.QueryNluNormalizer
 import com.smap.core.domain.nlu.StructuredSearchPlan
@@ -16,6 +19,8 @@ import com.smap.core.domain.poi.RankedPoiResult
 import com.smap.core.domain.poi.VietnameseAddressParser
 import kotlin.math.cos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal const val VIEWPORT_QUERY_SCAN_LIMIT = 500
 internal const val FTS_VIEWPORT_SCAN_LIMIT = 200
@@ -44,6 +49,7 @@ internal suspend fun executeAddressSearch(
 ): List<RankedPoiResult> {
     val addrQuery = buildStructuredParsedQuery(req.rawQuery, req.parsed, req.plan)
     val addresses = poiRepository.addresses(addrQuery)
+    currentCoroutineContext().ensureActive()
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     val expandedQuery = listOfNotNull(
         addrQuery.houseNumber,
@@ -91,6 +97,7 @@ internal suspend fun executeHybridSearch(
     val addrQuery = buildStructuredParsedQuery(req.rawQuery, req.parsed, req.plan)
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     var hits = poiRepository.searchByFts(primaryQuery, req.limit)
+    currentCoroutineContext().ensureActive()
     if (hits.size < NavigationConfig.QUERY_NLU_RELAXED_FTS_THRESHOLD) {
         val relaxed = listOf(req.plan.poiName, req.plan.street).filter(String::isNotBlank).joinToString(" ")
         if (relaxed.isNotBlank() && relaxed != primaryQuery) {
@@ -109,6 +116,7 @@ internal suspend fun executePoiSearch(
 ): List<RankedPoiResult> {
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     var hits = poiRepository.searchByFts(primaryQuery, req.limit)
+    currentCoroutineContext().ensureActive()
     if (hits.size < NavigationConfig.QUERY_NLU_RELAXED_FTS_THRESHOLD &&
         req.plan.poiName.isNotBlank() &&
         req.plan.poiName != primaryQuery
@@ -271,12 +279,24 @@ internal fun buildStructuredParsedQuery(
     )
 }
 
-internal fun parseWithEngine(engine: QueryNluEngine, rawQuery: String): StructuredSearchPlan? = try {
-    engine.parse(rawQuery)
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (_: IllegalArgumentException) {
-    null
-} catch (_: IllegalStateException) {
-    null
+internal fun parseWithEngine(engine: QueryNluEngine, rawQuery: String): StructuredSearchPlan? {
+    val coldStart = !engine.isLoaded
+    val startNs = System.nanoTime()
+    val plan = try {
+        engine.parse(rawQuery)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
+    }
+    val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+    if (engine !== NoOpQueryNluEngine) {
+        logSMapPerf {
+            "nlu.parse coldStart=$coldStart intent=${plan?.intent?.wireName ?: "null"} " +
+                "fallback=${plan?.fallbackRecommended ?: true} len=${rawQuery.length} ms=$elapsedMs"
+        }
+    }
+    return plan
 }

@@ -1,5 +1,7 @@
 package com.smap.core.data.province
 
+import com.smap.core.data.util.NANOS_PER_MILLISECOND
+import com.smap.core.data.util.logSMapPerf
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingErrorCode
@@ -43,14 +45,30 @@ class MultiProvinceRoutingManager(
      * Ensures a GraphHopper graph is loaded in [routingEngine].
      * Priority: [preferredProvinceCode] -> first installed province with `graph.ghz` -> national `vietnam.ghz`.
      */
-    suspend fun ensureGraphLoaded(preferredProvinceCode: String? = null): Boolean = loadMutex.withLock {
-        val normalizedPref = preferredProvinceCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
-        if (routingEngine.isInitialized() && (normalizedPref == null || loadedProvinceCode == normalizedPref)) {
-            return@withLock true
-        }
+    suspend fun ensureGraphLoaded(
+        preferredProvinceCode: String? = null,
+        caller: String = "direct"
+    ): Boolean {
+        val startNs = System.nanoTime()
+        var cacheHit = false
+        val ok = loadMutex.withLock {
+            val normalizedPref = preferredProvinceCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            if (routingEngine.isInitialized() && (normalizedPref == null || loadedProvinceCode == normalizedPref)) {
+                cacheHit = true
+                return@withLock true
+            }
 
-        val candidate = findGraphCandidate(normalizedPref) ?: return@withLock false
-        initializeFromFile(candidate.second, candidate.first)
+            val candidate = findGraphCandidate(normalizedPref) ?: return@withLock false
+            initializeFromFile(candidate.second, candidate.first)
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+        if (!cacheHit || elapsedMs >= SLOW_LOCK_WAIT_MS) {
+            logSMapPerf {
+                "ensureGraphLoaded caller=$caller pref=${preferredProvinceCode ?: "auto"} " +
+                    "loaded=${loadedProvinceCode ?: "none"} hit=$cacheHit ok=$ok ms=$elapsedMs"
+            }
+        }
+        return ok
     }
 
     suspend fun calculateRoute(
@@ -59,21 +77,42 @@ class MultiProvinceRoutingManager(
         includeAlternatives: Boolean = true,
         preferredProvinceCode: String? = null
     ): RoutingOutcome {
-        if (!ensureGraphLoaded(preferredProvinceCode)) {
+        if (!ensureGraphLoaded(preferredProvinceCode, caller = "calculateRoute(alt=$includeAlternatives)")) {
             return RoutingOutcome.Failure(
                 code = RoutingErrorCode.NOT_INITIALIZED,
                 detail = "No offline routing graph (.ghz) installed"
             )
         }
-        return routingEngine.calculateRoute(waypoints, profile, includeAlternatives)
+        val startNs = System.nanoTime()
+        val outcome = routingEngine.calculateRoute(waypoints, profile, includeAlternatives)
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+        logSMapPerf {
+            "route(alt=$includeAlternatives) province=${loadedProvinceCode ?: "none"} " +
+                "waypoints=${waypoints.size} ok=${outcome is RoutingOutcome.Success} ms=$elapsedMs"
+        }
+        return outcome
     }
 
     suspend fun snapToRoad(
         point: GeoPoint,
         preferredProvinceCode: String? = null
     ): SnappedRoadPoint? {
-        if (!ensureGraphLoaded(preferredProvinceCode)) return null
+        if (!ensureGraphLoaded(preferredProvinceCode, caller = "snapToRoad")) return null
         return routingEngine.snapToRoad(point)
+    }
+
+    suspend fun snapToRoadIfLoaded(
+        point: GeoPoint,
+        preferredProvinceCode: String? = null
+    ): SnappedRoadPoint? {
+        val normalizedPref = preferredProvinceCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val loaded = loadedProvinceCode
+        val provinceMatches = normalizedPref == null || loaded == normalizedPref || loaded == NATIONAL_GRAPH_CODE
+        return if (loadMutex.isLocked || !routingEngine.isInitialized() || !provinceMatches) {
+            null
+        } else {
+            routingEngine.trySnapToRoad(point)
+        }
     }
 
     fun dispose() {
@@ -103,5 +142,6 @@ class MultiProvinceRoutingManager(
 
     companion object {
         const val NATIONAL_GRAPH_CODE: String = "NATIONAL"
+        private const val SLOW_LOCK_WAIT_MS: Long = 5L
     }
 }

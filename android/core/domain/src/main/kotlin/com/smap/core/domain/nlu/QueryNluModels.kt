@@ -97,6 +97,12 @@ data class StructuredSearchPlan(
 
 interface QueryNluEngine {
     val isAvailable: Boolean
+    val isLoaded: Boolean
+        get() = true
+
+    fun warmUp() {
+        isAvailable
+    }
 
     fun parse(rawQuery: String): StructuredSearchPlan?
 }

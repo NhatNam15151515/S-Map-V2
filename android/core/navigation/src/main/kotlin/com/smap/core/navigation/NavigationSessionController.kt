@@ -184,6 +184,10 @@ class NavigationSessionController(
     fun stopNavigation() {
         sessionVersion++
         requestedSkips = emptySet()
+        routeWaypoints = emptyList()
+        pendingWaypointIndices = emptyList()
+        lastOfferedWaypoints = emptyList()
+        _speedLimitChoices.value = emptyMap()
         offRouteDetector.reset()
         speedAlertEvaluator.reset()
         scopedSpeedLimit.clear()

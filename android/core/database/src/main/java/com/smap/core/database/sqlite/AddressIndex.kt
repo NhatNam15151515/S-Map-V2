@@ -45,9 +45,12 @@ internal class AddressIndex(private val db: SqliteQueryExecutor) {
         query: ParsedVietnameseQuery,
         poi: (Long) -> PoiItem?
     ): List<PoiItem> {
-        val queries = VietnameseAddressParser.streetCandidates(query).toList()
-        val direct = queries.firstNotNullOfOrNull { find(it, poi).ifEmpty { null } }
-        return direct ?: queries.firstNotNullOfOrNull { candidate ->
+        val houseQueries = VietnameseAddressParser.streetCandidates(query)
+            .filter { it.houseNumber != null }
+            .toList()
+        if (houseQueries.isEmpty()) return emptyList()
+        val direct = houseQueries.firstNotNullOfOrNull { find(it, poi).ifEmpty { null } }
+        return direct ?: houseQueries.firstNotNullOfOrNull { candidate ->
             correctedStreet(candidate.streetQuery)?.let { street ->
                 find(candidate.copy(streetQuery = street), poi).ifEmpty { null }
             }

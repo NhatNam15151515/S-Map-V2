@@ -122,7 +122,7 @@ class OfflineMapPointResolver(
         point: GeoPoint,
         preferredProvinceCode: String?
     ): MapPointAddressSuggestions {
-        val snappedStreet = runCatching { routingManager.snapToRoad(point, preferredProvinceCode) }
+        val snappedStreet = runCatching { routingManager.snapToRoadIfLoaded(point, preferredProvinceCode) }
             .getOrNull()
             ?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
             ?.streetName
@@ -176,7 +176,7 @@ class OfflineMapPointResolver(
     override suspend fun suggestStreets(prefix: String, point: GeoPoint?, limit: Int): List<String> {
         val localStreets = searchService.findStreets(prefix, limit).toMutableList()
         if (prefix.isBlank() && point != null) {
-            val nearest = runCatching { routingManager.snapToRoad(point, null) }
+            val nearest = runCatching { routingManager.snapToRoadIfLoaded(point, null) }
                 .getOrNull()
                 ?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
                 ?.streetName
@@ -208,7 +208,7 @@ class OfflineMapPointResolver(
         }
 
         val snapped = runCatching {
-            routingManager.snapToRoad(point, preferredProvinceCode)
+            routingManager.snapToRoadIfLoaded(point, preferredProvinceCode)
         }.getOrNull()?.takeIf { it.distanceMeters <= NavigationConfig.MAP_TAP_ROAD_SNAP_MAX_METERS }
 
         val nearbyLabel = snapped?.streetName?.trim().orEmpty().ifBlank {

@@ -36,6 +36,9 @@ class OnnxQueryNluEngine(
     override val isAvailable: Boolean
         get() = ensureLoaded() != null
 
+    override val isLoaded: Boolean
+        get() = initAttempted
+
     override fun parse(rawQuery: String): StructuredSearchPlan? {
         val loaded = if (rawQuery.isBlank()) null else ensureLoaded()
         val rich = loaded?.let {

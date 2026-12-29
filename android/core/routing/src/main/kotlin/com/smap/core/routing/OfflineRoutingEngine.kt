@@ -28,6 +28,7 @@ interface OfflineRoutingEngine {
         includeAlternatives: Boolean = true
     ): RoutingOutcome
     suspend fun snapToRoad(point: GeoPoint): SnappedRoadPoint?
+    suspend fun trySnapToRoad(point: GeoPoint): SnappedRoadPoint? = snapToRoad(point)
     fun dispose()
 }
 
@@ -95,6 +96,20 @@ class ThreadSafeRoutingEngine(
         rwLock.read {
             val current = adapter
             if (!initialized || current == null) null else current.snap(point)
+        }
+    }
+
+    override suspend fun trySnapToRoad(point: GeoPoint): SnappedRoadPoint? = withContext(Dispatchers.Default) {
+        val readLock = rwLock.readLock()
+        if (!readLock.tryLock()) {
+            null
+        } else {
+            try {
+                val current = adapter
+                if (!initialized || current == null) null else current.snap(point)
+            } finally {
+                readLock.unlock()
+            }
         }
     }
 

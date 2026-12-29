@@ -2,7 +2,10 @@ package com.smap.core.data.search
 
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.province.MultiProvincePoiRepository
+import com.smap.core.data.util.NANOS_PER_MILLISECOND
+import com.smap.core.data.util.logSMapPerf
 import com.smap.core.database.sqlite.OfflineSqliteSchema
+import com.smap.core.database.sqlite.SqliteQueryCancellation
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
@@ -16,6 +19,8 @@ import com.smap.core.domain.poi.PoiSearchRanker
 import com.smap.core.domain.poi.RankedPoiResult
 import com.smap.core.domain.poi.VietnameseAddressParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -29,23 +34,40 @@ class OfflineSearchService(
     private val contributionRepository: PoiContributionRepository? = null,
     private val queryNluEngine: QueryNluEngine = NoOpQueryNluEngine
 ) {
+    suspend fun warmUp() = withContext(Dispatchers.IO) {
+        if (queryNluEngine === NoOpQueryNluEngine || queryNluEngine.isLoaded) return@withContext
+        val startNs = System.nanoTime()
+        queryNluEngine.warmUp()
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+        logSMapPerf { "nlu.prewarm loaded=${queryNluEngine.isLoaded} ms=$elapsedMs" }
+    }
+
     suspend fun search(
         rawQuery: String,
         userLocation: GeoPoint? = null,
         limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT
-    ): List<RankedPoiResult> = withContext(Dispatchers.IO) {
+    ): List<RankedPoiResult> = SqliteQueryCancellation.withCancellableSqlite(Dispatchers.IO) {
         val parsed = VietnameseAddressParser.parse(rawQuery)
-        if (parsed.normalizedAscii.isEmpty()) return@withContext emptyList()
+        if (parsed.normalizedAscii.isEmpty()) return@withCancellableSqlite emptyList()
 
+        val startNs = System.nanoTime()
         val plan = parseWithEngine(queryNluEngine, rawQuery)
-        if (plan != null && !plan.fallbackRecommended) {
+        currentCoroutineContext().ensureActive()
+        val results = if (plan != null && !plan.fallbackRecommended) {
             searchWithPlan(rawQuery, parsed, plan, userLocation, limit)
         } else {
             val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
+            currentCoroutineContext().ensureActive()
             val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
             val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed))
             rankWithAddresses(addresses, merged, parsed, userLocation, plan = null).take(limit)
         }
+        val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
+        logSMapPerf {
+            "search.total len=${rawQuery.length} intent=${plan?.intent?.wireName ?: "fallback"} " +
+                "results=${results.size} ms=$elapsedMs"
+        }
+        results
     }
 
     suspend fun findStreets(prefix: String, limit: Int = 50): List<String> = withContext(Dispatchers.IO) {
@@ -71,15 +93,16 @@ class OfflineSearchService(
         rawQuery: String,
         bounds: GeoBounds,
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
-    ): List<PoiItem> = withContext(Dispatchers.IO) {
+    ): List<PoiItem> = SqliteQueryCancellation.withCancellableSqlite(Dispatchers.IO) {
         val parsed = VietnameseAddressParser.parse(rawQuery)
-        if (parsed.normalizedAscii.isEmpty()) return@withContext emptyList()
+        if (parsed.normalizedAscii.isEmpty()) return@withCancellableSqlite emptyList()
 
         val viewportCenter = GeoPoint(
             lat = (bounds.minLat + bounds.maxLat) / 2.0,
             lon = (bounds.minLon + bounds.maxLon) / 2.0
         )
         val plan = parseWithEngine(queryNluEngine, rawQuery)
+        currentCoroutineContext().ensureActive()
         val ranked = if (plan != null && !plan.fallbackRecommended) {
             searchViewportWithPlan(rawQuery, parsed, plan, bounds, viewportCenter)
         } else {

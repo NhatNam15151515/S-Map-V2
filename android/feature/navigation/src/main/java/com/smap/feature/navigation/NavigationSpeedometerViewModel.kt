@@ -85,6 +85,10 @@ class NavigationSpeedometerViewModel @Inject constructor(
         }
     }
 
+    fun clearSessionLimit() {
+        state.update { it.copy(lastSavedLimitKmh = null, saveFailed = false) }
+    }
+
     fun speakTurnInstruction(message: String) {
         voiceAlertSpeaker.speak(message, VoiceAlertPriority.NORMAL)
     }
