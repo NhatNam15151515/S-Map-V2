@@ -277,19 +277,29 @@ class RoutePreviewViewModel @Inject constructor(
         state.update { it.copy(visible = false) }
     }
 
-    fun reopenPreview() {
+    fun reopenPreview(latestLocation: GeoPoint? = null) {
         val current = state.value
-        if (!current.hasActivePlan) return
-        if (current.alternatives.isNotEmpty() && current.status == RoutePreviewStatus.READY) {
+        val destination = current.destinationPlace ?: return
+        if (current.originPlace?.isCurrentLocation == false) {
+            state.update { it.copy(visible = true) }
+            return
+        }
+        val origin = when {
+            latestLocation == null || current.originPlace?.isCurrentLocation == false -> current.originPlace ?: return
+            else -> current.originPlace?.copy(point = latestLocation)
+                ?: RoutePlace(latestLocation, isCurrentLocation = true)
+        }
+        val refresh = origin != current.originPlace
+        if (!refresh && current.selectedRoute != null && current.status == RoutePreviewStatus.READY) {
             state.update { it.copy(visible = true) }
         } else {
             requestMultiStopRoute(
                 MultiStopRouteRequest(
-                    origin = current.originPlace,
+                    origin = origin,
                     stops = current.stops,
-                    destination = current.destinationPlace,
+                    destination = destination,
                     preferredProvinceCode = current.preferredProvinceCode,
-                    fitCamera = false
+                    fitCamera = refresh
                 )
             )
         }

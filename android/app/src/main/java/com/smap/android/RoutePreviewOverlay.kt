@@ -121,7 +121,7 @@ private fun applyStopSelection(
             showPreview = false
         )
     ) { calculatedRoute, waypoints ->
-        context.routes.startNavigation(calculatedRoute, waypoints)
+        context.routes.startNavigation(calculatedRoute, waypoints, replaceActive = true)
     }
 }
 

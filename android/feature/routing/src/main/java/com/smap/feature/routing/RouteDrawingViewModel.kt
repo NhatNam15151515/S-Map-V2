@@ -204,9 +204,13 @@ class RouteDrawingViewModel @Inject constructor(
         }
     }
 
-    fun startNavigation(route: CalculatedRoute? = null, routePoints: List<GeoPoint> = state.value.points) {
+    fun startNavigation(
+        route: CalculatedRoute? = null,
+        routePoints: List<GeoPoint> = state.value.points,
+        replaceActive: Boolean = false
+    ) {
         if (route != null) {
-            if (state.value.navigating) return
+            if (state.value.navigating && !replaceActive) return
             calculated = route
             routeProfile = VehicleProfile.MOTORCYCLE
             state.update {

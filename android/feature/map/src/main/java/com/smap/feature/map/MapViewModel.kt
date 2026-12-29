@@ -2,6 +2,7 @@ package com.smap.feature.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.location.LocationSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,19 @@ data class MapLocationUiState(
     val savedCamera: SavedCameraState? = null,
     val isDarkMapOverride: Boolean? = null
 )
+
+fun stablePuckBearing(
+    bearing: Double?,
+    speedMps: Double,
+    previous: Double?
+): Double? {
+    val moving = speedMps.isFinite() && speedMps >= NavigationConfig.STATIONARY_SPEED_MPS
+    return if (moving && bearing?.isFinite() == true) {
+        bearing
+    } else {
+        previous?.takeIf { it.isFinite() }
+    }
+}
 
 @HiltViewModel
 class MapViewModel @Inject constructor(
@@ -64,12 +78,19 @@ class MapViewModel @Inject constructor(
         locationJob = null
     }
 
+    fun updateNavigationFix(point: GeoPoint, headingDegrees: Double?) {
+        mutableUiState.update { it.copy(location = point, headingDegrees = headingDegrees) }
+    }
+
     fun startLocationUpdates() {
         if (locationJob?.isActive == true) return
         locationJob = viewModelScope.launch {
             locationSource.ticks.collect { tick ->
-                mutableUiState.update {
-                    it.copy(location = tick.point, headingDegrees = tick.bearingDeg)
+                mutableUiState.update { current ->
+                    current.copy(
+                        location = tick.point,
+                        headingDegrees = stablePuckBearing(tick.bearingDeg, tick.speedMps, current.headingDegrees)
+                    )
                 }
             }
         }

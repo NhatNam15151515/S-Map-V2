@@ -28,6 +28,12 @@ data class SpeedometerUiState(
     val saveFailed: Boolean = false
 )
 
+/** Prefer the current segment limit; use the session's saved manual limit when it is unavailable. */
+internal fun resolveEffectiveSpeedLimitKmh(
+    roadLimitKmh: Int?,
+    savedPersonalLimitKmh: Int?
+): Int? = roadLimitKmh?.takeIf { it > 0 } ?: savedPersonalLimitKmh?.takeIf { it > 0 }
+
 @HiltViewModel
 class NavigationSpeedometerViewModel @Inject constructor(
     private val speedLimitDao: SpeedLimitContributionDao,
