@@ -63,10 +63,10 @@ class MultiProvinceRoutingManager(
         }
         val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
         if (!cacheHit || elapsedMs >= SLOW_LOCK_WAIT_MS) {
-            logSMapPerf(
+            logSMapPerf {
                 "ensureGraphLoaded caller=$caller pref=${preferredProvinceCode ?: "auto"} " +
                     "loaded=${loadedProvinceCode ?: "none"} hit=$cacheHit ok=$ok ms=$elapsedMs"
-            )
+            }
         }
         return ok
     }
@@ -86,10 +86,10 @@ class MultiProvinceRoutingManager(
         val startNs = System.nanoTime()
         val outcome = routingEngine.calculateRoute(waypoints, profile, includeAlternatives)
         val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
-        logSMapPerf(
+        logSMapPerf {
             "route(alt=$includeAlternatives) province=${loadedProvinceCode ?: "none"} " +
                 "waypoints=${waypoints.size} ok=${outcome is RoutingOutcome.Success} ms=$elapsedMs"
-        )
+        }
         return outcome
     }
 

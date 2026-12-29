@@ -114,7 +114,7 @@ class PmTilesArchive(file: File) : Closeable {
     private companion object {
         const val HEADER_BYTES = 127
         const val MAX_DIRECTORY_DEPTH = 4
-        const val LEAF_CACHE_CAPACITY = 32
+        const val LEAF_CACHE_CAPACITY = 128
         const val LEAF_CACHE_LOAD_FACTOR = 0.75f
     }
 }

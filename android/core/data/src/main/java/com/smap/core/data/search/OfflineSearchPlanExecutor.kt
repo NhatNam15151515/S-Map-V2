@@ -293,10 +293,10 @@ internal fun parseWithEngine(engine: QueryNluEngine, rawQuery: String): Structur
     }
     val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
     if (engine !== NoOpQueryNluEngine) {
-        logSMapPerf(
+        logSMapPerf {
             "nlu.parse coldStart=$coldStart intent=${plan?.intent?.wireName ?: "null"} " +
                 "fallback=${plan?.fallbackRecommended ?: true} len=${rawQuery.length} ms=$elapsedMs"
-        )
+        }
     }
     return plan
 }

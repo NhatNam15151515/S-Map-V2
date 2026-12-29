@@ -39,7 +39,7 @@ class OfflineSearchService(
         val startNs = System.nanoTime()
         queryNluEngine.warmUp()
         val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
-        logSMapPerf("nlu.prewarm loaded=${queryNluEngine.isLoaded} ms=$elapsedMs")
+        logSMapPerf { "nlu.prewarm loaded=${queryNluEngine.isLoaded} ms=$elapsedMs" }
     }
 
     suspend fun search(
@@ -63,10 +63,10 @@ class OfflineSearchService(
             rankWithAddresses(addresses, merged, parsed, userLocation, plan = null).take(limit)
         }
         val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
-        logSMapPerf(
+        logSMapPerf {
             "search.total len=${rawQuery.length} intent=${plan?.intent?.wireName ?: "fallback"} " +
                 "results=${results.size} ms=$elapsedMs"
-        )
+        }
         results
     }
 

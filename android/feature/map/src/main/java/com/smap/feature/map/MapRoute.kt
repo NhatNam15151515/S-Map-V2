@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -125,12 +126,20 @@ fun MapRoute(
 private fun LocationUpdates(viewModel: MapViewModel, navigating: Boolean, simulated: Boolean) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, navigating, simulated) {
+    val latestNavigating by rememberUpdatedState(navigating)
+    val latestSimulated by rememberUpdatedState(simulated)
+    DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            val canResumeUpdates = !navigating && !simulated
-            val hasPermission = AndroidFusedLocationSource.hasLocationPermission(context)
-            if (event == Lifecycle.Event.ON_RESUME && canResumeUpdates && hasPermission) {
-                viewModel.startLocationUpdates()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    val canResumeUpdates = !latestNavigating && !latestSimulated
+                    val hasPermission = AndroidFusedLocationSource.hasLocationPermission(context)
+                    if (canResumeUpdates && hasPermission) {
+                        viewModel.startLocationUpdates()
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> viewModel.stopLocationUpdates()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
