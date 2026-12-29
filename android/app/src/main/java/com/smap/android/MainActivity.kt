@@ -93,6 +93,8 @@ import dev.chrisbanes.haze.HazeState
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+private const val NLU_PREWARM_DELAY_MS = 1_000L
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject
@@ -206,6 +208,17 @@ internal fun MapTabScreen(
         if (drawing.navigating) {
             drawing.position?.let { mapModel.updateNavigationFix(it, navigationBearing) }
         }
+    }
+    var wasNavigating by remember { mutableStateOf(false) }
+    LaunchedEffect(drawing.navigating) {
+        if (wasNavigating && !drawing.navigating && !home.searchTargetMode.fromActiveNavigation) {
+            speedometerModel.clearSessionLimit()
+        }
+        wasNavigating = drawing.navigating
+    }
+    LaunchedEffect(home.search) {
+        kotlinx.coroutines.delay(NLU_PREWARM_DELAY_MS)
+        home.search.warmUp()
     }
     val routePreviewModel: RoutePreviewViewModel = hiltViewModel()
     val routePreview by routePreviewModel.uiState.collectAsState()
@@ -350,7 +363,7 @@ internal fun MapTabScreen(
         activeProvince = activeProvince
     )
     var isMapCameraMoving by remember { mutableStateOf(false) }
-    CompositionLocalProvider(LocalMapCameraMoving provides isMapCameraMoving) {
+    CompositionLocalProvider(LocalMapCameraMoving provides (isMapCameraMoving || drawing.navigating)) {
         Box(modifier = Modifier.fillMaxSize()) {
             val focus = placeState.selected
             MapRoute(

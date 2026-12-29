@@ -19,6 +19,8 @@ import com.smap.core.domain.poi.RankedPoiResult
 import com.smap.core.domain.poi.VietnameseAddressParser
 import kotlin.math.cos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal const val VIEWPORT_QUERY_SCAN_LIMIT = 500
 internal const val FTS_VIEWPORT_SCAN_LIMIT = 200
@@ -47,6 +49,7 @@ internal suspend fun executeAddressSearch(
 ): List<RankedPoiResult> {
     val addrQuery = buildStructuredParsedQuery(req.rawQuery, req.parsed, req.plan)
     val addresses = poiRepository.addresses(addrQuery)
+    currentCoroutineContext().ensureActive()
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     val expandedQuery = listOfNotNull(
         addrQuery.houseNumber,
@@ -94,6 +97,7 @@ internal suspend fun executeHybridSearch(
     val addrQuery = buildStructuredParsedQuery(req.rawQuery, req.parsed, req.plan)
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     var hits = poiRepository.searchByFts(primaryQuery, req.limit)
+    currentCoroutineContext().ensureActive()
     if (hits.size < NavigationConfig.QUERY_NLU_RELAXED_FTS_THRESHOLD) {
         val relaxed = listOf(req.plan.poiName, req.plan.street).filter(String::isNotBlank).joinToString(" ")
         if (relaxed.isNotBlank() && relaxed != primaryQuery) {
@@ -112,6 +116,7 @@ internal suspend fun executePoiSearch(
 ): List<RankedPoiResult> {
     val primaryQuery = req.plan.ftsKeywords.ifBlank { req.parsed.normalizedAscii }
     var hits = poiRepository.searchByFts(primaryQuery, req.limit)
+    currentCoroutineContext().ensureActive()
     if (hits.size < NavigationConfig.QUERY_NLU_RELAXED_FTS_THRESHOLD &&
         req.plan.poiName.isNotBlank() &&
         req.plan.poiName != primaryQuery

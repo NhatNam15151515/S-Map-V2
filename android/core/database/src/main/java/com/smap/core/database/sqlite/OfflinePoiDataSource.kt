@@ -53,6 +53,14 @@ class SqliteOfflinePoiDataSource(
         if ("ward_id" in columns) "poi_display" else OfflineSqliteSchema.TABLE_POIS
     }
 
+    private val usesDisplayView by lazy {
+        table != OfflineSqliteSchema.TABLE_POIS
+    }
+
+    private val prominenceExpr by lazy {
+        if ("prominence" in columns) "p.prominence" else "0"
+    }
+
     private val projection by lazy {
         val street = if ("street_id" in columns && executor.tableExists("street")) {
             "coalesce(nullif(p.street,''),(SELECT name FROM street WHERE id=p.street_id))"
@@ -63,8 +71,7 @@ class SqliteOfflinePoiDataSource(
         val admin = listOf("ward", "district", "province").joinToString {
             if ("ward_id" in columns || it in columns) "p.$it" else "NULL"
         }
-        val prominence = if ("prominence" in columns) "p.prominence" else "0"
-        "p.osm_id,p.name,p.name_ascii,p.category,p.lat,p.lon,p.address,$street,$house,$admin,$prominence"
+        "p.osm_id,p.name,p.name_ascii,p.category,p.lat,p.lon,p.address,$street,$house,$admin,$prominenceExpr"
     }
 
     private val addressIndex by lazy { AddressIndex(executor) }
@@ -81,14 +88,17 @@ class SqliteOfflinePoiDataSource(
         val ftsMatch = buildFtsPrefixQuery(query)
         if (!isAvailable() || ftsMatch.isEmpty()) return emptyList()
 
-        val sql = """
-            SELECT $projection
-            FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
-            JOIN $table p ON p.id = f.rowid
-            WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
-            ORDER BY p.prominence DESC
-            LIMIT ?
-        """.trimIndent()
+        val sql = buildTwoTierSelect(
+            usesDisplayView = usesDisplayView,
+            table = table,
+            projection = projection,
+            prominenceExpr = prominenceExpr,
+            innerFromAndWhere = """
+                FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
+                JOIN ${OfflineSqliteSchema.TABLE_POIS} p ON p.id = f.rowid
+                WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
+            """.trimIndent()
+        )
         return executor.query(sql, arrayOf(ftsMatch, limit.toString()), ::mapPoiRow)
     }
 
@@ -106,15 +116,18 @@ class SqliteOfflinePoiDataSource(
             addAll(lowerCats)
             add(limit.toString())
         }
-        val sql = """
-            SELECT $projection
-            FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
-            JOIN $table p ON p.id = f.rowid
-            WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
-              AND LOWER(p.category) IN ($placeholders)
-            ORDER BY p.prominence DESC
-            LIMIT ?
-        """.trimIndent()
+        val sql = buildTwoTierSelect(
+            usesDisplayView = usesDisplayView,
+            table = table,
+            projection = projection,
+            prominenceExpr = prominenceExpr,
+            innerFromAndWhere = """
+                FROM ${OfflineSqliteSchema.TABLE_POI_FTS} f
+                JOIN ${OfflineSqliteSchema.TABLE_POIS} p ON p.id = f.rowid
+                WHERE ${OfflineSqliteSchema.TABLE_POI_FTS} MATCH ?
+                  AND LOWER(p.category) IN ($placeholders)
+            """.trimIndent()
+        )
         return executor.query(sql, args.toTypedArray(), ::mapPoiRow)
     }
 
@@ -145,16 +158,19 @@ class SqliteOfflinePoiDataSource(
         }
         args.add(limit.toString())
 
-        val sql = """
-            SELECT $projection
-            FROM $table p
-            JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
-            WHERE r.min_lat >= ? AND r.max_lat <= ?
-              AND r.min_lon >= ? AND r.max_lon <= ?
-              $categoryClause
-            ORDER BY p.prominence DESC
-            LIMIT ?
-        """.trimIndent()
+        val sql = buildTwoTierSelect(
+            usesDisplayView = usesDisplayView,
+            table = table,
+            projection = projection,
+            prominenceExpr = prominenceExpr,
+            innerFromAndWhere = """
+                FROM ${OfflineSqliteSchema.TABLE_POIS} p
+                JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
+                WHERE r.min_lat >= ? AND r.max_lat <= ?
+                  AND r.min_lon >= ? AND r.max_lon <= ?
+                  $categoryClause
+            """.trimIndent()
+        )
         return executor.query(sql, args.toTypedArray(), ::mapPoiRow)
     }
 
@@ -259,4 +275,32 @@ class SqliteOfflinePoiDataSource(
             }
         }
     }
+}
+
+private fun buildTwoTierSelect(
+    usesDisplayView: Boolean,
+    table: String,
+    projection: String,
+    prominenceExpr: String,
+    innerFromAndWhere: String
+): String = if (usesDisplayView) {
+    """
+    WITH top_ids AS MATERIALIZED (
+        SELECT p.id, $prominenceExpr AS prominence
+        $innerFromAndWhere
+        ORDER BY prominence DESC
+        LIMIT ?
+    )
+    SELECT $projection
+    FROM top_ids t
+    JOIN $table p ON p.id = t.id
+    ORDER BY t.prominence DESC
+    """.trimIndent()
+} else {
+    """
+    SELECT $projection
+    $innerFromAndWhere
+    ORDER BY $prominenceExpr DESC
+    LIMIT ?
+    """.trimIndent()
 }
