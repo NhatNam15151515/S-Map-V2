@@ -54,7 +54,11 @@ internal fun ContributionEditTopBanner(
             is ContributionMapEditSession.Lane -> TwoPointSegmentBanner(
                 startLabel = session.startLabel.ifBlank { stringResource(R.string.contribution_edit_start_slot) },
                 endLabel = session.endLabel.ifBlank { stringResource(R.string.contribution_edit_end_slot) },
-                hintText = stringResource(R.string.contribution_edit_lane_hint),
+                hintText = if (session.isDirectFallback) {
+                    stringResource(R.string.contribution_edit_segment_reverse_hint)
+                } else {
+                    stringResource(R.string.contribution_edit_lane_hint)
+                },
                 onPickStart = { callbacks.onPickSlot(ContributionEditSlot.PRIMARY) },
                 onPickEnd = { callbacks.onPickSlot(ContributionEditSlot.SECONDARY) },
                 onReverse = { callbacks.onUpdateSession(session.reversed()) }
@@ -62,7 +66,11 @@ internal fun ContributionEditTopBanner(
             is ContributionMapEditSession.Speed -> TwoPointSegmentBanner(
                 startLabel = session.startLabel.ifBlank { stringResource(R.string.contribution_edit_start_slot) },
                 endLabel = session.endLabel.ifBlank { stringResource(R.string.contribution_edit_end_slot) },
-                hintText = null,
+                hintText = when {
+                    session.endPoint == null -> stringResource(R.string.contribution_edit_speed_pick_end_hint)
+                    session.isDirectFallback -> stringResource(R.string.contribution_edit_segment_reverse_hint)
+                    else -> null
+                },
                 onPickStart = { callbacks.onPickSlot(ContributionEditSlot.PRIMARY) },
                 onPickEnd = { callbacks.onPickSlot(ContributionEditSlot.SECONDARY) },
                 onReverse = { callbacks.onUpdateSession(session.reversed()) }

@@ -10,6 +10,8 @@ import com.smap.feature.map.MapRouteLine
 import com.smap.feature.settings.ContributionEditRequest
 import java.util.Locale
 
+private const val DEFAULT_SPEED_SEGMENT_METERS = 120.0
+
 internal sealed interface ContributionMapEditSession {
     val clientId: String
     val primaryPoint: GeoPoint
@@ -32,7 +34,9 @@ internal sealed interface ContributionMapEditSession {
         val speedLimitKmh: Int,
         val vehicleType: String,
         val isBridge: Boolean,
-        val headingDeg: Double?
+        val headingDeg: Double?,
+        val segmentPolyline: List<GeoPoint> = emptyList(),
+        val isDirectFallback: Boolean = false
     ) : ContributionMapEditSession {
         override val clientId: String get() = entity.clientId
         override val primaryPoint: GeoPoint get() = startPoint
@@ -47,10 +51,79 @@ internal sealed interface ContributionMapEditSession {
         val headingDeg: Double,
         val lanesSpec: String,
         val vehicleFilter: String,
-        val isBridge: Boolean
+        val isBridge: Boolean,
+        val segmentPolyline: List<GeoPoint> = emptyList(),
+        val isDirectFallback: Boolean = false
     ) : ContributionMapEditSession {
         override val clientId: String get() = entity.clientId
         override val primaryPoint: GeoPoint get() = startPoint
+    }
+
+    companion object {
+        fun fromPoi(entity: PoiContributionEntity): Poi {
+            val pt = GeoPoint(entity.lat, entity.lon)
+            return Poi(
+                entity = entity,
+                point = pt,
+                label = entity.address.ifBlank { entity.name.ifBlank { formatEditCoord(pt) } }
+            )
+        }
+
+        fun fromSpeed(entity: SpeedLimitContributionEntity): Speed {
+            val start = GeoPoint(entity.lat, entity.lon)
+            val end = resolveSpeedEndPoint(entity, start)
+            val heading = entity.headingDeg ?: end?.let { SegmentBearingCalculator.computeBearingDeg(start, it) }
+            return Speed(
+                entity = entity,
+                startPoint = start,
+                startLabel = formatEditCoord(start),
+                endPoint = end,
+                endLabel = end?.let(::formatEditCoord).orEmpty(),
+                speedLimitKmh = entity.speedLimitKmh,
+                vehicleType = entity.vehicleType,
+                isBridge = entity.isBridge,
+                headingDeg = heading
+            )
+        }
+
+        fun fromLane(entity: LaneContributionEntity): Lane {
+            val start = GeoPoint(entity.lat, entity.lon)
+            val endLat = entity.endLat
+            val endLon = entity.endLon
+            val end = if (endLat != null && endLon != null) {
+                GeoPoint(endLat, endLon)
+            } else {
+                SegmentBearingCalculator.projectEndpoint(start, entity.headingDeg)
+            }
+            val heading = entity.headingDeg ?: SegmentBearingCalculator.computeBearingDeg(start, end)
+            return Lane(
+                entity = entity,
+                startPoint = start,
+                startLabel = formatEditCoord(start),
+                endPoint = end,
+                endLabel = formatEditCoord(end),
+                headingDeg = heading,
+                lanesSpec = entity.lanesSpec,
+                vehicleFilter = entity.vehicleFilter,
+                isBridge = entity.isBridge
+            )
+        }
+
+        private fun resolveSpeedEndPoint(entity: SpeedLimitContributionEntity, start: GeoPoint): GeoPoint? {
+            val endLat = entity.endLat
+            val endLon = entity.endLon
+            val rawHeading = entity.headingDeg
+            val hasValidBearing = rawHeading != null && rawHeading.isFinite() && rawHeading != 0.0
+            return when {
+                endLat != null && endLon != null -> GeoPoint(endLat, endLon)
+                hasValidBearing -> SegmentBearingCalculator.projectEndpoint(
+                    start = start,
+                    headingDeg = rawHeading,
+                    distanceMeters = DEFAULT_SPEED_SEGMENT_METERS
+                )
+                else -> null
+            }
+        }
     }
 }
 
@@ -68,82 +141,60 @@ internal data class ContributionMapEditCallbacks(
 )
 
 internal fun ContributionEditRequest.toMapEditSession(): ContributionMapEditSession = when (this) {
-    is ContributionEditRequest.PoiEdit -> {
-        val pt = GeoPoint(entity.lat, entity.lon)
-        ContributionMapEditSession.Poi(
-            entity = entity,
-            point = pt,
-            label = entity.address.ifBlank { entity.name.ifBlank { formatEditCoord(pt) } }
-        )
-    }
-    is ContributionEditRequest.SpeedEdit -> {
-        val start = GeoPoint(entity.lat, entity.lon)
-        val endLat = entity.endLat
-        val endLon = entity.endLon
-        val end = if (endLat != null && endLon != null) {
-            GeoPoint(endLat, endLon)
-        } else {
-            null
-        }
-        val heading = entity.headingDeg ?: end?.let { SegmentBearingCalculator.computeBearingDeg(start, it) }
-        ContributionMapEditSession.Speed(
-            entity = entity,
-            startPoint = start,
-            startLabel = formatEditCoord(start),
-            endPoint = end,
-            endLabel = end?.let(::formatEditCoord).orEmpty(),
-            speedLimitKmh = entity.speedLimitKmh,
-            vehicleType = entity.vehicleType,
-            isBridge = entity.isBridge,
-            headingDeg = heading
-        )
-    }
-    is ContributionEditRequest.LaneEdit -> {
-        val start = GeoPoint(entity.lat, entity.lon)
-        val endLat = entity.endLat
-        val endLon = entity.endLon
-        val end = if (endLat != null && endLon != null) {
-            GeoPoint(endLat, endLon)
-        } else {
-            SegmentBearingCalculator.projectEndpoint(start, entity.headingDeg)
-        }
-        val heading = entity.headingDeg ?: SegmentBearingCalculator.computeBearingDeg(start, end)
-        ContributionMapEditSession.Lane(
-            entity = entity,
-            startPoint = start,
-            startLabel = formatEditCoord(start),
-            endPoint = end,
-            endLabel = formatEditCoord(end),
-            headingDeg = heading,
-            lanesSpec = entity.lanesSpec,
-            vehicleFilter = entity.vehicleFilter,
-            isBridge = entity.isBridge
-        )
-    }
+    is ContributionEditRequest.PoiEdit -> ContributionMapEditSession.fromPoi(entity)
+    is ContributionEditRequest.SpeedEdit -> ContributionMapEditSession.fromSpeed(entity)
+    is ContributionEditRequest.LaneEdit -> ContributionMapEditSession.fromLane(entity)
 }
 
 internal fun ContributionMapEditSession.applyPickedPoint(
     slot: ContributionEditSlot,
     point: GeoPoint,
     label: String
-): ContributionMapEditSession = when (this) {
-    is ContributionMapEditSession.Poi -> copy(point = point, label = label)
-    is ContributionMapEditSession.Lane -> {
-        if (slot == ContributionEditSlot.PRIMARY) {
-            val nextHeading = SegmentBearingCalculator.computeBearingDeg(point, endPoint)
-            copy(startPoint = point, startLabel = label, headingDeg = nextHeading)
-        } else {
-            val nextHeading = SegmentBearingCalculator.computeBearingDeg(startPoint, point)
-            copy(endPoint = point, endLabel = label, headingDeg = nextHeading)
+): ContributionMapEditSession {
+    val resolvedLabel = label.trim().ifBlank { formatEditCoord(point) }
+    return when (this) {
+        is ContributionMapEditSession.Poi -> copy(point = point, label = resolvedLabel)
+        is ContributionMapEditSession.Lane -> {
+            if (slot == ContributionEditSlot.PRIMARY) {
+                val nextHeading = SegmentBearingCalculator.computeBearingDeg(point, endPoint)
+                copy(
+                    startPoint = point,
+                    startLabel = resolvedLabel,
+                    headingDeg = nextHeading,
+                    segmentPolyline = emptyList(),
+                    isDirectFallback = false
+                )
+            } else {
+                val nextHeading = SegmentBearingCalculator.computeBearingDeg(startPoint, point)
+                copy(
+                    endPoint = point,
+                    endLabel = resolvedLabel,
+                    headingDeg = nextHeading,
+                    segmentPolyline = emptyList(),
+                    isDirectFallback = false
+                )
+            }
         }
-    }
-    is ContributionMapEditSession.Speed -> {
-        if (slot == ContributionEditSlot.PRIMARY) {
-            val nextHeading = endPoint?.let { SegmentBearingCalculator.computeBearingDeg(point, it) } ?: headingDeg
-            copy(startPoint = point, startLabel = label, headingDeg = nextHeading)
-        } else {
-            val nextHeading = SegmentBearingCalculator.computeBearingDeg(startPoint, point)
-            copy(endPoint = point, endLabel = label, headingDeg = nextHeading)
+        is ContributionMapEditSession.Speed -> {
+            if (slot == ContributionEditSlot.PRIMARY) {
+                val nextHeading = endPoint?.let { SegmentBearingCalculator.computeBearingDeg(point, it) } ?: headingDeg
+                copy(
+                    startPoint = point,
+                    startLabel = resolvedLabel,
+                    headingDeg = nextHeading,
+                    segmentPolyline = emptyList(),
+                    isDirectFallback = false
+                )
+            } else {
+                val nextHeading = SegmentBearingCalculator.computeBearingDeg(startPoint, point)
+                copy(
+                    endPoint = point,
+                    endLabel = resolvedLabel,
+                    headingDeg = nextHeading,
+                    segmentPolyline = emptyList(),
+                    isDirectFallback = false
+                )
+            }
         }
     }
 }
@@ -167,7 +218,7 @@ internal fun ContributionMapEditSession.toOverlayRouteLines(): List<MapRouteLine
     is ContributionMapEditSession.Speed -> {
         val end = endPoint
         if (end != null) {
-            val pts = listOf(startPoint, end)
+            val pts = if (segmentPolyline.size >= 2) segmentPolyline else listOf(startPoint, end)
             listOf(
                 MapRouteLine(
                     points = pts,
@@ -180,7 +231,7 @@ internal fun ContributionMapEditSession.toOverlayRouteLines(): List<MapRouteLine
         }
     }
     is ContributionMapEditSession.Lane -> {
-        val pts = listOf(startPoint, endPoint)
+        val pts = if (segmentPolyline.size >= 2) segmentPolyline else listOf(startPoint, endPoint)
         listOf(
             MapRouteLine(
                 points = pts,
@@ -190,6 +241,14 @@ internal fun ContributionMapEditSession.toOverlayRouteLines(): List<MapRouteLine
         )
     }
     else -> emptyList()
+}
+
+internal fun ContributionMapEditSession.fitTargetPoints(): List<GeoPoint> = when (this) {
+    is ContributionMapEditSession.Poi -> listOf(point)
+    is ContributionMapEditSession.Speed ->
+        if (segmentPolyline.size >= 2) segmentPolyline else listOfNotNull(startPoint, endPoint)
+    is ContributionMapEditSession.Lane ->
+        if (segmentPolyline.size >= 2) segmentPolyline else listOf(startPoint, endPoint)
 }
 
 internal fun ContributionMapEditSession.destinationPinPoint(): GeoPoint? = when (this) {
@@ -211,7 +270,9 @@ internal fun ContributionMapEditSession.Lane.reversed(): ContributionMapEditSess
         startLabel = endLabel.ifBlank { formatEditCoord(newStart) },
         endPoint = newEnd,
         endLabel = startLabel.ifBlank { formatEditCoord(newEnd) },
-        headingDeg = newHeading
+        headingDeg = newHeading,
+        segmentPolyline = emptyList(),
+        isDirectFallback = false
     )
 }
 
@@ -224,7 +285,9 @@ internal fun ContributionMapEditSession.Speed.reversed(): ContributionMapEditSes
             startLabel = endLabel.ifBlank { formatEditCoord(newStart) },
             endPoint = newEnd,
             endLabel = startLabel.ifBlank { formatEditCoord(newEnd) },
-            headingDeg = newHeading
+            headingDeg = newHeading,
+            segmentPolyline = emptyList(),
+            isDirectFallback = false
         )
     } else {
         copy(headingDeg = SegmentBearingCalculator.reverseHeadingDeg(headingDeg ?: 0.0))

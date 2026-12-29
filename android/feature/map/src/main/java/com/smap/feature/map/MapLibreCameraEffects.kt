@@ -27,6 +27,7 @@ import com.smap.core.designsystem.tokens.RouteLineTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.designsystem.tokens.SpacingTokens
 import com.smap.core.domain.config.NavigationConfig
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
@@ -245,10 +246,18 @@ internal fun rememberMapLibreComposition(uiState: MapUiState, callbacks: MapLibr
 internal fun MapLibreComposition.RestoreCameraEffect() {
     LaunchedEffect(camera.positioned, uiState.initialCenter, uiState.savedCamera) {
         if (!camera.positioned || camera.cameraRestored) return@LaunchedEffect
+        val blockedByExplicitTarget = uiState.isNavigating ||
+            uiState.fitSearchResults ||
+            uiState.focus != null ||
+            uiState.routePreviewActive ||
+            uiState.fitBoundsPoints.isNotEmpty()
+        if (blockedByExplicitTarget) {
+            camera.cameraRestored = true
+            return@LaunchedEffect
+        }
         val saved = uiState.savedCamera
         val currentMap = camera.map ?: return@LaunchedEffect
-        val canRestoreSaved = !uiState.isNavigating && !uiState.fitSearchResults
-        if (saved != null && canRestoreSaved) {
+        if (saved != null) {
             currentMap.moveCamera(
                 CameraUpdateFactory.newCameraPosition(
                     CameraPosition.Builder()
@@ -260,7 +269,7 @@ internal fun MapLibreComposition.RestoreCameraEffect() {
                 )
             )
             camera.cameraRestored = true
-        } else if (uiState.initialCenter != null && camera.isFollowingUser && uiState.focus == null) {
+        } else if (uiState.initialCenter != null && camera.isFollowingUser) {
             val target = LatLng(uiState.initialCenter.lat, uiState.initialCenter.lon)
             currentMap.moveCamera(CameraUpdateFactory.newLatLngZoom(target, NavigationConfig.HOME_DEFAULT_ZOOM))
             camera.cameraRestored = true
@@ -283,7 +292,8 @@ internal fun MapLibreComposition.CenterPickedEffect(centerRequest: Int) {
 
 @Composable
 internal fun MapLibreComposition.FocusCameraEffect() {
-    LaunchedEffect(camera.positioned, uiState.focus) {
+    LaunchedEffect(camera.positioned, uiState.focus, uiState.fitBoundsPoints.isNotEmpty()) {
+        if (uiState.fitBoundsPoints.isNotEmpty()) return@LaunchedEffect
         val point = uiState.focus ?: return@LaunchedEffect
         val currentMap = camera.map ?: return@LaunchedEffect
         if (camera.positioned) {
@@ -341,6 +351,34 @@ internal fun MapLibreComposition.FitRouteEffect() {
                 motion.mapCameraMillis
             )
         }
+    }
+}
+
+@Composable
+internal fun MapLibreComposition.FitBoundsEffect() {
+    var lastFittedBoundsRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(camera.styleReady, camera.positioned, uiState.fitBoundsRequest, uiState.fitBoundsPoints) {
+        if (!camera.styleReady || !camera.positioned || uiState.fitBoundsRequest <= 0) return@LaunchedEffect
+        if (uiState.fitBoundsRequest <= lastFittedBoundsRequest) return@LaunchedEffect
+        val distinct = uiState.fitBoundsPoints.distinct()
+        val first = distinct.firstOrNull() ?: return@LaunchedEffect
+        val currentMap = camera.map ?: return@LaunchedEffect
+        lastFittedBoundsRequest = uiState.fitBoundsRequest
+        camera.isFollowingUser = false
+        camera.cameraRestored = true
+        val spanMeters = distinct.maxOf { MapGeometryUtils.haversineMeters(first, it) }
+        val update = if (distinct.size >= MIN_ROUTE_LINE_POINTS && spanMeters >= MIN_FIT_BOUNDS_SPAN_METERS) {
+            val bounds = LatLngBounds.Builder()
+                .includes(distinct.map { LatLng(it.lat, it.lon) })
+                .build()
+            val sidePadding = with(density) { spacing.xl.roundToPx() }
+            val topPadding = with(density) { EDIT_FIT_TOP_PADDING_DP.dp.roundToPx() }
+            val bottomPadding = with(density) { EDIT_FIT_BOTTOM_PADDING_DP.dp.roundToPx() }
+            CameraUpdateFactory.newLatLngBounds(bounds, sidePadding, topPadding, sidePadding, bottomPadding)
+        } else {
+            CameraUpdateFactory.newLatLngZoom(LatLng(first.lat, first.lon), EDIT_SINGLE_POINT_ZOOM)
+        }
+        currentMap.animateCamera(update, motion.mapCameraMillis)
     }
 }
 
@@ -449,6 +487,7 @@ internal fun MapLibreComposition.FollowLocationEffect() {
         if (!uiState.isNavigating && uiState.initialCenter != null) return@LaunchedEffect
         if (!uiState.isNavigating && updated.drawing) return@LaunchedEffect
         if (!uiState.isNavigating && (uiState.focus != null || uiState.fitSearchResults)) return@LaunchedEffect
+        if (!uiState.isNavigating && uiState.fitBoundsPoints.isNotEmpty()) return@LaunchedEffect
         if (!uiState.isNavigating && uiState.routePreviewActive) return@LaunchedEffect
         if (camera.positioned && camera.isFollowingUser) {
             camera.cameraRestored = true
@@ -509,3 +548,7 @@ internal object MapCameraDefaults {
 
 private const val MILLIS_PER_SECOND = 1_000L
 internal const val MIN_ROUTE_LINE_POINTS = 2
+private const val MIN_FIT_BOUNDS_SPAN_METERS = 5.0
+private const val EDIT_SINGLE_POINT_ZOOM = 17.5
+private const val EDIT_FIT_TOP_PADDING_DP = 156
+private const val EDIT_FIT_BOTTOM_PADDING_DP = 280

@@ -52,6 +52,8 @@ data class MapUiState(
     val routeLines: List<MapRouteLine> = emptyList(),
     val routePreviewActive: Boolean = false,
     val routeFitRequest: Int = 0,
+    val fitBoundsPoints: List<GeoPoint> = emptyList(),
+    val fitBoundsRequest: Int = 0,
     val drawing: Boolean = false,
     val drawingInputPaused: Boolean = false,
     val sketch: List<GeoPoint> = emptyList(),
@@ -131,6 +133,7 @@ private fun MapLibreComposition.MapContent(
     RouteLineEffect()
     PuckAndPinEffects()
     FitRouteEffect()
+    FitBoundsEffect()
     RoutePreviewFollowEffect()
     ReplayCameraEffect()
     NavigationCameraEffect()

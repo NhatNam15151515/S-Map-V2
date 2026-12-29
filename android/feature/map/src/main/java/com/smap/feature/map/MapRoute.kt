@@ -22,7 +22,7 @@ import com.smap.core.location.AndroidFusedLocationSource
 import dev.chrisbanes.haze.HazeState
 
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 fun MapRoute(
     pmtilesUri: String?,
     onAddPlace: (GeoPoint) -> Unit,
@@ -36,6 +36,8 @@ fun MapRoute(
     routeLines: List<MapRouteLine> = emptyList(),
     routePreviewActive: Boolean = false,
     routeFitRequest: Int = 0,
+    fitBoundsPoints: List<GeoPoint> = emptyList(),
+    fitBoundsRequest: Int = 0,
     drawing: Boolean,
     drawingInputPaused: Boolean = false,
     navigating: Boolean,
@@ -89,6 +91,8 @@ fun MapRoute(
             routeLines = routeLines,
             routePreviewActive = routePreviewActive,
             routeFitRequest = routeFitRequest,
+            fitBoundsPoints = fitBoundsPoints,
+            fitBoundsRequest = fitBoundsRequest,
             drawing = drawing,
             drawingInputPaused = drawingInputPaused,
             isNavigating = navigating,

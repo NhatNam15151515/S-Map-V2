@@ -2,6 +2,7 @@ package com.smap.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smap.core.data.poi.MapPointResolver
 import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
@@ -20,6 +21,7 @@ import com.smap.core.sync.AuthSyncManager
 import com.smap.core.sync.FirestoreSyncEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class ContributionKind {
@@ -63,6 +66,19 @@ data class ContributionDetailTarget(
     val clientId: String
 )
 
+data class ContributionAddressKey(
+    val clientId: String,
+    val lat: Double,
+    val lon: Double,
+    val endLat: Double?,
+    val endLon: Double?
+)
+
+data class SegmentAddressLabels(
+    val startLabel: String,
+    val endLabel: String? = null
+)
+
 internal sealed interface MapContributionsState {
     data object Loading : MapContributionsState
     data object Unavailable : MapContributionsState
@@ -80,7 +96,8 @@ class MapContributionsViewModel @Inject constructor(
     private val speedDao: SpeedLimitContributionDao,
     private val poiDao: PoiContributionDao,
     private val laneDao: LaneContributionDao,
-    private val authSyncManager: AuthSyncManager
+    private val authSyncManager: AuthSyncManager,
+    private val pointResolver: MapPointResolver
 ) : ViewModel() {
     private val contributions: Flow<MapContributionsState> =
         combine(speedDao.observeAll(), poiDao.observeAll(), laneDao.observeAll(), ::groupContributions)
@@ -95,8 +112,35 @@ class MapContributionsViewModel @Inject constructor(
     private val selectedTargetFlow = MutableStateFlow<ContributionDetailTarget?>(null)
     val selectedTarget = selectedTargetFlow.asStateFlow()
 
+    private val resolvedAddressesFlow =
+        MutableStateFlow<Map<ContributionAddressKey, SegmentAddressLabels>>(emptyMap())
+    val resolvedAddresses = resolvedAddressesFlow.asStateFlow()
+    private val inFlightKeys = ConcurrentHashMap.newKeySet<ContributionAddressKey>()
+
     var activeProvinceId: String = ""
     var activeBaseDataVersion: String = ""
+
+    fun ensureAddressResolved(key: ContributionAddressKey) {
+        if (resolvedAddressesFlow.value.containsKey(key) || !inFlightKeys.add(key)) return
+        val province = activeProvinceId.takeIf(String::isNotBlank)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val startLabel = pointResolver.resolveRoadAddressLabel(GeoPoint(key.lat, key.lon), province).orEmpty()
+                val endLabel = if (key.endLat != null && key.endLon != null) {
+                    pointResolver.resolveRoadAddressLabel(GeoPoint(key.endLat, key.endLon), province)
+                } else {
+                    null
+                }
+                if (startLabel.isNotBlank() || !endLabel.isNullOrBlank()) {
+                    resolvedAddressesFlow.update { current ->
+                        current + (key to SegmentAddressLabels(startLabel = startLabel, endLabel = endLabel))
+                    }
+                }
+            } finally {
+                inFlightKeys.remove(key)
+            }
+        }
+    }
 
     fun openDetail(kind: ContributionKind, clientId: String) {
         selectedTargetFlow.value = ContributionDetailTarget(kind, clientId)

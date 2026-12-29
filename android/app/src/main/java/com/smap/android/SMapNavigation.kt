@@ -187,7 +187,10 @@ internal fun SMapNavigation(
     }
     val returnToContributions: () -> Unit = {
         if (!navController.popBackStack(AppRoute.MAP_CONTRIBUTIONS, inclusive = false)) {
-            navController.navigate(AppRoute.MAP_CONTRIBUTIONS) { launchSingleTop = true }
+            navController.selectTab(AppRoute.SETTINGS)
+            if (navController.currentDestination?.route != AppRoute.MAP_CONTRIBUTIONS) {
+                navController.navigate(AppRoute.MAP_CONTRIBUTIONS) { launchSingleTop = true }
+            }
         }
     }
     val homeMap = HomeMapUi(
@@ -343,7 +346,11 @@ internal fun SMapNavigation(
             contributionEditSession = request.toMapEditSession()
             contributionEditSlot = null
             places.select(null)
-            navController.selectTab(AppRoute.HOME)
+            restoreMapResultsAfterPoiClose = false
+            search.dismissMapResults()
+            if (!navController.popBackStack(AppRoute.HOME, inclusive = false)) {
+                navController.navigate(AppRoute.HOME) { launchSingleTop = true }
+            }
         }
     )
     MapDownloadOverlay(showMapNotice && tiles == null, navController) { showMapNotice = false }
@@ -708,10 +715,7 @@ private fun SMapNavHost(
                     awaitingLocationPick = false
                     homeMap.search.clearSearchInput()
                     if (homeMap.contributionEditSession != null && homeMap.onApplyContributionMapPick != null) {
-                        homeMap.onApplyContributionMapPick.invoke(
-                            loc,
-                            activity.getString(com.smap.feature.search.R.string.search_use_current_location)
-                        )
+                        homeMap.onApplyContributionMapPick.invoke(loc, "")
                     } else {
                         val province = homeMap.tiles?.provinceFor(loc, homeMap.preferredProvince)
                         applySearchTargetPlace(
