@@ -247,6 +247,11 @@ suspend fun PoiContributionViewModel.resolvePointLabel(
     preferredProvinceCode: String? = null
 ): String? = pointResolver.resolveDisplayLabel(point, preferredProvinceCode)
 
+suspend fun PoiContributionViewModel.resolveRoadAddressLabel(
+    point: GeoPoint,
+    preferredProvinceCode: String? = null
+): String? = pointResolver.resolveRoadAddressLabel(point, preferredProvinceCode)
+
 internal fun PoiContributionViewModel.loadStreetOptions(prefix: String = "", point: GeoPoint? = null) {
     viewModelScope.launch {
         val streets = runCatching { pointResolver.suggestStreets(prefix, point) }.getOrDefault(emptyList())

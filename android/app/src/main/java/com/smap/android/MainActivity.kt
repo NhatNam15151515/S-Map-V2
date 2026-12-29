@@ -362,6 +362,16 @@ internal fun MapTabScreen(
         origin = simulatedPosition ?: location.location ?: drawing.position,
         activeProvince = activeProvince
     )
+    var editFitRequest by remember { mutableIntStateOf(0) }
+    ContributionEditEffects(
+        session = editSession,
+        tiles = home.tiles,
+        activeProvince = activeProvince,
+        places = places,
+        routes = routes,
+        onUpdateSession = home.contributionEditCallbacks?.onUpdateSession,
+        onRequestFit = { editFitRequest++ }
+    )
     var isMapCameraMoving by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMapCameraMoving provides (isMapCameraMoving || drawing.navigating)) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -379,7 +389,7 @@ internal fun MapTabScreen(
                     }
                 },
                 onMapTap = { point, hint ->
-                    if (!isPickingCenterPoint) {
+                    if (!isPickingCenterPoint && editSession == null) {
                         home.onProvinceFocusConsumed()
                         places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
                     }
@@ -429,7 +439,7 @@ internal fun MapTabScreen(
                 navigationPosition = simulatedPosition ?: drawing.position,
                 simulated = simulatedPosition != null,
                 navigationBearing = navigationBearing,
-                line = if (routePreview.visible) emptyList() else drawing.line,
+                line = if (routePreview.visible || editSession != null) emptyList() else drawing.line,
                 routeLines = when {
                     editSession != null -> editSession.toOverlayRouteLines()
                     routePreview.visible -> routePreview.mapLines()
@@ -444,8 +454,10 @@ internal fun MapTabScreen(
                     )
                     else -> emptyList()
                 },
-                routePreviewActive = routePreview.visible,
+                routePreviewActive = routePreview.visible && editSession == null,
                 routeFitRequest = routePreview.requestId,
+                fitBoundsPoints = editSession?.fitTargetPoints().orEmpty(),
+                fitBoundsRequest = editFitRequest,
                 drawing = drawing.active,
                 drawingInputPaused = isPickingCenterPoint,
                 navigating = drawing.navigating,
@@ -466,10 +478,14 @@ internal fun MapTabScreen(
                         home.isPickingRoutePointOnMap -> {
                             val province = home.tiles?.provinceFor(point, activeProvince)
                             home.onCancelRouteMapPick()
-                            scope.launch {
-                                val resolved = places.resolvePointLabel(point, province)
-                                val label = resolved?.takeIf(String::isNotBlank) ?: formatCoordLabel(point)
-                                applyRouteSlotPlace(RoutePlace(point = point, name = label))
+                            if (editSession != null) {
+                                applyRouteSlotPlace(RoutePlace(point = point, name = ""))
+                            } else {
+                                scope.launch {
+                                    val resolved = places.resolvePointLabel(point, province)
+                                    val label = resolved?.takeIf(String::isNotBlank) ?: formatCoordLabel(point)
+                                    applyRouteSlotPlace(RoutePlace(point = point, name = label))
+                                }
                             }
                         }
                         else -> routes.append(point)
@@ -544,7 +560,7 @@ internal fun MapTabScreen(
                 activeProvince,
                 resultsSheetCollapseRequest
             )
-            if (!showResults && !poiOverlayOpen) {
+            if (!showResults && !poiOverlayOpen && editSession == null) {
                 RoutePreviewOverlay(
                     state = routePreview,
                     previewModel = routePreviewModel,
@@ -557,7 +573,7 @@ internal fun MapTabScreen(
                     hazeState = home.backdrop
                 )
             }
-            if (routePreview.visible && !showResults) {
+            if (routePreview.visible && !showResults && editSession == null) {
                 RouteStopsTopBanner(
                     state = routePreview,
                     expanded = routeBannerExpanded,

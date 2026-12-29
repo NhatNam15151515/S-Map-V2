@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,15 +93,25 @@ private val SPEED_SIGN_BORDER = 4.dp
 private const val BADGE_BG_ALPHA = 0.16f
 
 @Composable
+@Suppress("LongParameterList")
 internal fun ContributionDetailScreen(
     snapshot: MapContributionsState.Loaded,
     target: ContributionDetailTarget,
+    resolvedAddresses: Map<ContributionAddressKey, SegmentAddressLabels> = emptyMap(),
+    onRequestAddress: (ContributionAddressKey) -> Unit = {},
     miniMap: @Composable (ContributionMiniMapSpec) -> Unit,
     actions: ContributionDetailActions,
     bottomContentPadding: Dp
 ) {
     BackHandler(onBack = actions.onBack)
-    val detail = remember(snapshot, target) { resolveDetailData(snapshot, target) }
+    val addressKey = remember(snapshot, target) { resolveDetailAddressKey(snapshot, target) }
+    LaunchedEffect(addressKey) {
+        if (addressKey != null) onRequestAddress(addressKey)
+    }
+    val addressLabels = addressKey?.let { resolvedAddresses[it] }
+    val detail = remember(snapshot, target, addressLabels) {
+        resolveDetailData(snapshot, target, addressLabels)
+    }
     if (detail == null) {
         actions.onBack()
         return
@@ -376,13 +387,23 @@ private fun eventTitleRes(type: ContributionTimelineEventType): Int = when (type
     ContributionTimelineEventType.REJECTED -> R.string.contribution_event_rejected
 }
 
-private fun resolveDetailData(
+private fun resolveDetailAddressKey(
     snapshot: MapContributionsState.Loaded,
     target: ContributionDetailTarget
+): ContributionAddressKey? = when (target.kind) {
+    ContributionKind.SPEED -> snapshot.speeds.firstOrNull { it.clientId == target.clientId }?.toAddressKey()
+    ContributionKind.LANE -> snapshot.lanes.firstOrNull { it.clientId == target.clientId }?.toAddressKey()
+    ContributionKind.POI_ADDED, ContributionKind.POI_EDITED -> null
+}
+
+private fun resolveDetailData(
+    snapshot: MapContributionsState.Loaded,
+    target: ContributionDetailTarget,
+    addressLabels: SegmentAddressLabels?
 ): ResolvedDetail? = when (target.kind) {
     ContributionKind.POI_ADDED, ContributionKind.POI_EDITED -> resolvePoiDetail(snapshot, target)
-    ContributionKind.SPEED -> resolveSpeedDetail(snapshot, target.clientId)
-    ContributionKind.LANE -> resolveLaneDetail(snapshot, target.clientId)
+    ContributionKind.SPEED -> resolveSpeedDetail(snapshot, target.clientId, addressLabels)
+    ContributionKind.LANE -> resolveLaneDetail(snapshot, target.clientId, addressLabels)
 }
 
 private fun resolvePoiDetail(
@@ -436,7 +457,8 @@ private fun buildPoiDetailLines(
 
 private fun resolveSpeedDetail(
     snapshot: MapContributionsState.Loaded,
-    clientId: String
+    clientId: String,
+    addressLabels: SegmentAddressLabels?
 ): ResolvedDetail? {
     val item = snapshot.speeds.firstOrNull { it.clientId == clientId } ?: return null
     val start = GeoPoint(item.lat, item.lon)
@@ -445,6 +467,13 @@ private fun resolveSpeedDetail(
     val end = if (endLat != null && endLon != null) GeoPoint(endLat, endLon) else null
     val lengthM = end?.let { MapGeometryUtils.haversineMeters(start, it).roundToInt() }
     val lines = buildList {
+        val startAddr = addressLabels?.startLabel?.trim().orEmpty()
+        val endAddr = addressLabels?.endLabel?.trim().orEmpty()
+        if (startAddr.isNotBlank() && endAddr.isNotBlank()) {
+            add("Đoạn đường: $startAddr → $endAddr")
+        } else if (startAddr.isNotBlank()) {
+            add("Vị trí đường: $startAddr")
+        }
         if (lengthM != null) add("Độ dài đoạn: $lengthM m")
         add("Phương tiện: ${item.vehicleType}")
         add("Vị trí: ${if (item.isBridge) "Trên cầu / cầu vượt" else "Đường bằng"}")
@@ -471,7 +500,8 @@ private fun resolveSpeedDetail(
 
 private fun resolveLaneDetail(
     snapshot: MapContributionsState.Loaded,
-    clientId: String
+    clientId: String,
+    addressLabels: SegmentAddressLabels?
 ): ResolvedDetail? {
     val item = snapshot.lanes.firstOrNull { it.clientId == clientId } ?: return null
     val start = GeoPoint(item.lat, item.lon)
@@ -484,6 +514,13 @@ private fun resolveLaneDetail(
     }
     val lengthM = MapGeometryUtils.haversineMeters(start, end).roundToInt()
     val lines = buildList {
+        val startAddr = addressLabels?.startLabel?.trim().orEmpty()
+        val endAddr = addressLabels?.endLabel?.trim().orEmpty()
+        if (startAddr.isNotBlank() && endAddr.isNotBlank()) {
+            add("Đoạn đường: $startAddr → $endAddr")
+        } else if (startAddr.isNotBlank()) {
+            add("Vị trí đường: $startAddr")
+        }
         add("Đoạn dẫn vào: Trước nút giao ($lengthM m)")
         add("Phương tiện: ${item.vehicleFilter}")
         add("Vị trí: ${if (item.isBridge) "Trên cầu / cầu vượt" else "Đường bằng"}")

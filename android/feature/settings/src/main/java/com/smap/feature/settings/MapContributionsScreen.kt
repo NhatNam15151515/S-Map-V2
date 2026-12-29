@@ -61,6 +61,7 @@ fun MapContributionsScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val noticeRes by model.notice.collectAsStateWithLifecycle()
     val activeTarget by model.selectedTarget.collectAsStateWithLifecycle()
+    val resolvedAddresses by model.resolvedAddresses.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ContributionTab.SPEED) }
 
     LaunchedEffect(Unit) { model.refreshReviews() }
@@ -71,6 +72,8 @@ fun MapContributionsScreen(
         ContributionDetailScreen(
             snapshot = loaded,
             target = target,
+            resolvedAddresses = resolvedAddresses,
+            onRequestAddress = model::ensureAddressResolved,
             miniMap = miniMap,
             actions = ContributionDetailActions(
                 onBack = model::closeDetail,
@@ -134,6 +137,8 @@ fun MapContributionsScreen(
                 ContributionList(
                     snapshot = snapshot,
                     tab = tab,
+                    resolvedAddresses = resolvedAddresses,
+                    onRequestAddress = model::ensureAddressResolved,
                     onOpenDetail = model::openDetail,
                     onQuickSubmit = model::submitContribution
                 )
@@ -143,9 +148,12 @@ fun MapContributionsScreen(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun ContributionList(
     snapshot: MapContributionsState.Loaded,
     tab: ContributionTab,
+    resolvedAddresses: Map<ContributionAddressKey, SegmentAddressLabels>,
+    onRequestAddress: (ContributionAddressKey) -> Unit,
     onOpenDetail: (ContributionKind, String) -> Unit,
     onQuickSubmit: (ContributionKind, String) -> Unit
 ) {
@@ -155,8 +163,11 @@ private fun ContributionList(
                 SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.speeds.forEach { speed ->
+                    val key = speed.toAddressKey()
+                    LaunchedEffect(key) { onRequestAddress(key) }
                     SpeedContributionItem(
                         item = speed,
+                        addressLabels = resolvedAddresses[key],
                         onOpen = { onOpenDetail(ContributionKind.SPEED, speed.clientId) },
                         onSubmit = { onQuickSubmit(ContributionKind.SPEED, speed.clientId) }
                     )
@@ -188,8 +199,11 @@ private fun ContributionList(
                 SMapEmptyState(message = stringResource(tab.emptyMessage))
             } else {
                 snapshot.lanes.forEach { lane ->
+                    val key = lane.toAddressKey()
+                    LaunchedEffect(key) { onRequestAddress(key) }
                     LaneContributionItem(
                         item = lane,
+                        addressLabels = resolvedAddresses[key],
                         onOpen = { onOpenDetail(ContributionKind.LANE, lane.clientId) },
                         onSubmit = { onQuickSubmit(ContributionKind.LANE, lane.clientId) }
                     )
@@ -221,6 +235,7 @@ private fun PoiContributionItem(
 @Composable
 private fun SpeedContributionItem(
     item: SpeedLimitContributionEntity,
+    addressLabels: SegmentAddressLabels?,
     onOpen: () -> Unit,
     onSubmit: () -> Unit
 ) {
@@ -228,9 +243,13 @@ private fun SpeedContributionItem(
     val surface = stringResource(
         if (item.isBridge) R.string.contribution_surface_bridge else R.string.contribution_surface_ground
     )
+    val locationText = formatSegmentAddressSummary(
+        labels = addressLabels,
+        fallback = stringResource(R.string.contribution_coordinates, item.lat, item.lon)
+    )
     ContributionListCard(
         title = stringResource(R.string.contribution_speed_title, item.speedLimitKmh),
-        subtitle = "${stringResource(R.string.contribution_coordinates, item.lat, item.lon)} · $surface",
+        subtitle = "$locationText · $surface",
         status = status,
         onOpen = onOpen,
         onSubmit = onSubmit
@@ -240,17 +259,49 @@ private fun SpeedContributionItem(
 @Composable
 private fun LaneContributionItem(
     item: LaneContributionEntity,
+    addressLabels: SegmentAddressLabels?,
     onOpen: () -> Unit,
     onSubmit: () -> Unit
 ) {
     val status = ContributionLifecycleStatus.fromRaw(item.lifecycleStatus)
+    val locationText = formatSegmentAddressSummary(
+        labels = addressLabels,
+        fallback = stringResource(R.string.contribution_coordinates, item.lat, item.lon)
+    )
     ContributionListCard(
         title = stringResource(R.string.contribution_lane_title),
-        subtitle = "${item.lanesSpec} · ${stringResource(R.string.contribution_coordinates, item.lat, item.lon)}",
+        subtitle = "${item.lanesSpec} · $locationText",
         status = status,
         onOpen = onOpen,
         onSubmit = onSubmit
     )
+}
+
+internal fun SpeedLimitContributionEntity.toAddressKey(): ContributionAddressKey = ContributionAddressKey(
+    clientId = clientId,
+    lat = lat,
+    lon = lon,
+    endLat = endLat,
+    endLon = endLon
+)
+
+internal fun LaneContributionEntity.toAddressKey(): ContributionAddressKey = ContributionAddressKey(
+    clientId = clientId,
+    lat = lat,
+    lon = lon,
+    endLat = endLat,
+    endLon = endLon
+)
+
+private fun formatSegmentAddressSummary(labels: SegmentAddressLabels?, fallback: String): String {
+    val start = labels?.startLabel?.trim().orEmpty()
+    val end = labels?.endLabel?.trim().orEmpty()
+    return when {
+        start.isNotBlank() && end.isNotBlank() && !start.equals(end, ignoreCase = true) -> "$start → $end"
+        start.isNotBlank() -> start
+        end.isNotBlank() -> end
+        else -> fallback
+    }
 }
 
 @Composable

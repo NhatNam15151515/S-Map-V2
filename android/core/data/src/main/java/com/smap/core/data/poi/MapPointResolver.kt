@@ -106,6 +106,33 @@ interface MapPointResolver {
             suggested?.primaryStreet?.takeIf(String::isNotBlank)
         ).joinToString(" ").takeIf(String::isNotBlank)
     }
+
+    suspend fun resolveRoadAddressLabel(
+        point: GeoPoint,
+        preferredProvinceCode: String? = null
+    ): String? {
+        val resolved = runCatching { resolve(point, null, preferredProvinceCode) }.getOrNull()
+        val fromResolved = when (resolved) {
+            is ResolvedMapPoint.ExistingPlace -> formatRoadAddress(resolved.poi)
+            is ResolvedMapPoint.DroppedPin -> resolved.nearbyStreet
+            null -> ""
+        }.trim()
+        if (fromResolved.isNotBlank()) return fromResolved
+        val suggested = runCatching { suggestAddress(point, preferredProvinceCode) }.getOrNull()
+        return listOfNotNull(
+            suggested?.primaryAlley?.takeIf(String::isNotBlank),
+            suggested?.primaryStreet?.takeIf(String::isNotBlank)
+        ).joinToString(" ").takeIf(String::isNotBlank)
+    }
+}
+
+private fun formatRoadAddress(poi: PoiItem): String {
+    val houseAndStreet = listOf(poi.houseNumber.trim(), poi.street.trim())
+        .filter(String::isNotBlank)
+        .joinToString(" ")
+    return houseAndStreet
+        .ifBlank { poi.address.trim() }
+        .ifBlank { poi.name.trim() }
 }
 
 /**

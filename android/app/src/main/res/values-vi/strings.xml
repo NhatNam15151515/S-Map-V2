@@ -44,6 +44,8 @@
     <string name="contribution_edit_end_slot">Điểm cuối</string>
     <string name="contribution_edit_anchor_slot">Đoạn dẫn vào</string>
     <string name="contribution_edit_lane_hint">Đặt điểm cuối sát trước nút giao</string>
+    <string name="contribution_edit_speed_pick_end_hint">Chọn điểm cuối để tô màu đoạn đường tốc độ</string>
+    <string name="contribution_edit_segment_reverse_hint">Chưa bám được hướng đường — thử đảo chiều A ↔ B hoặc chỉnh lại điểm</string>
     <string name="contribution_edit_reverse">Đảo chiều đoạn đường</string>
     <string name="contribution_edit_details">Chỉnh thông tin</string>
     <string name="contribution_edit_save">Lưu thay đổi</string>

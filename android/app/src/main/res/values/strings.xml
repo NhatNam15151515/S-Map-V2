@@ -44,6 +44,8 @@
     <string name="contribution_edit_end_slot">End point</string>
     <string name="contribution_edit_anchor_slot">Approach segment</string>
     <string name="contribution_edit_lane_hint">Place end point right before the intersection</string>
+    <string name="contribution_edit_speed_pick_end_hint">Pick an end point to highlight the speed road segment</string>
+    <string name="contribution_edit_segment_reverse_hint">Could not follow road direction — try reversing A ↔ B or adjusting points</string>
     <string name="contribution_edit_reverse">Reverse segment</string>
     <string name="contribution_edit_details">Edit details</string>
     <string name="contribution_edit_save">Save changes</string>
