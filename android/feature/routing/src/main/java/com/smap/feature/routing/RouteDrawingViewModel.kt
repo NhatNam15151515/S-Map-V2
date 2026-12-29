@@ -204,13 +204,9 @@ class RouteDrawingViewModel @Inject constructor(
         }
     }
 
-    fun startNavigation(
-        route: CalculatedRoute? = null,
-        routePoints: List<GeoPoint> = state.value.points,
-        replaceActive: Boolean = false
-    ) {
+    fun startNavigation(route: CalculatedRoute? = null, routePoints: List<GeoPoint> = state.value.points) {
         if (route != null) {
-            if (state.value.navigating && !replaceActive) return
+            if (state.value.navigating) return
             calculated = route
             routeProfile = VehicleProfile.MOTORCYCLE
             state.update {
@@ -257,6 +253,18 @@ class RouteDrawingViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun pauseNavigation() {
+        if (!state.value.navigating) return
+        runner.stop(saveTrip = false)
+        state.update { it.copy(navigating = false, navigation = NavigationState()) }
+    }
+
+    fun resumeNavigation() {
+        if (!state.value.navigating && calculated != null) {
+            startNavigation()
         }
     }
 

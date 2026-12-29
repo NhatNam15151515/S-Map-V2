@@ -775,6 +775,7 @@ private fun SMapNavHost(
                             awaitingLocationPick = false
                             homeMap.search.clearSearchInput()
                             homeMap.onResetSearchTargetMode()
+                            if (mode.fromActiveNavigation) routes.resumeNavigation()
                             navController.popBackStack()
                         }
                     )

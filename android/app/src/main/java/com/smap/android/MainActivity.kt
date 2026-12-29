@@ -287,13 +287,15 @@ internal fun MapTabScreen(
         }
     }
     val dismissMapResults: () -> Unit = {
-        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal &&
-            !home.searchTargetMode.fromActiveNavigation
+        val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
+        val wasPickingRouteSlot = home.searchTargetMode != SearchTargetMode.Normal && !wasFromActiveNav
         selectedCategory = SearchCategoryId.ALL
         resultsSheetCollapseRequest = 0
         home.onResetSearchTargetMode()
         home.onDismissMapResults()
-        if (wasPickingRouteSlot && routePreviewModel.uiState.value.hasActivePlan && !drawing.navigating) {
+        if (wasFromActiveNav) {
+            routes.resumeNavigation()
+        } else if (wasPickingRouteSlot && routePreviewModel.uiState.value.hasActivePlan && !drawing.navigating) {
             routePreviewModel.reopenPreview()
         }
     }
@@ -401,6 +403,7 @@ internal fun MapTabScreen(
                 onCameraPersisted = home.onCameraPersisted,
                 onDarkMapPersisted = home.onDarkMapPersisted,
                 onActiveNavSearch = {
+                    routes.pauseNavigation()
                     home.openRouteSlotSearch(SearchTargetMode.PickStop(fromActiveNavigation = true))
                 },
                 onMapInteraction = {
@@ -497,11 +500,16 @@ internal fun MapTabScreen(
                         isPickingPoiLocation = false
                         if (home.isPickingRoutePointOnMap) {
                             home.onCancelRouteMapPick()
-                            val reopen = !home.searchTargetMode.fromActiveNavigation &&
+                            val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
+                            val reopen = !wasFromActiveNav &&
                                 routePreviewModel.uiState.value.hasActivePlan &&
                                 !drawing.navigating
                             home.onResetSearchTargetMode()
-                            if (reopen) routePreviewModel.reopenPreview()
+                            if (wasFromActiveNav) {
+                                routes.resumeNavigation()
+                            } else if (reopen) {
+                                routePreviewModel.reopenPreview()
+                            }
                         }
                     },
                     hazeState = home.backdrop
@@ -619,17 +627,15 @@ private fun MapBottomControls(
         } else {
             null
         }
-        if (!showResults) {
-            NavigationOverlay(
-                routes = routes,
-                mapModel = hiltViewModel(),
-                state = drawing.navigation,
-                freeDrive = freeDrive,
-                speedAlerts = home.speedAlerts,
-                onStopNavigation = onStopNavigation,
-                hazeState = home.backdrop
-            )
-        }
+        NavigationOverlay(
+            routes = routes,
+            mapModel = hiltViewModel(),
+            state = drawing.navigation,
+            freeDrive = freeDrive,
+            speedAlerts = home.speedAlerts,
+            onStopNavigation = onStopNavigation,
+            hazeState = home.backdrop
+        )
         drawing.navigation.waypointSkipProposal?.let { proposal ->
             WaypointSkipBanner(
                 proposal = proposal,
