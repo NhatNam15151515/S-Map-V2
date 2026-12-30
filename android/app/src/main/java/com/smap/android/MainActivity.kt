@@ -511,6 +511,31 @@ internal fun MapTabScreen(
                     isPickingPoiLocation = true
                 }
             )
+            val cancelCenterPicker: () -> Unit = {
+                pendingCreateAtCenter = false
+                isPickingPoiLocation = false
+                if (home.isPickingRoutePointOnMap) {
+                    home.onCancelRouteMapPick()
+                    val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
+                    val reopen = !wasFromActiveNav &&
+                        routePreviewModel.uiState.value.hasActivePlan &&
+                        !drawing.navigating
+                    home.onResetSearchTargetMode()
+                    if (wasFromActiveNav) {
+                        routes.resumeNavigation()
+                    } else if (reopen) {
+                        routePreviewModel.reopenPreview()
+                    }
+                }
+            }
+            val editCallbacks = home.contributionEditCallbacks
+            val showEditOverlay = editSession != null && editCallbacks != null
+            BackHandler(enabled = showEditOverlay && !isPickingCenterPoint && !poiOverlayOpen) {
+                editCallbacks?.onCancel?.invoke()
+            }
+            BackHandler(enabled = isPickingCenterPoint) {
+                cancelCenterPicker()
+            }
             if (!isPickingCenterPoint) {
                 DrawingTarget(
                     center = center,
@@ -525,23 +550,7 @@ internal fun MapTabScreen(
                     action = MapCenterPickerAction(
                         com.smap.feature.contribution.R.string.poi_form_confirm_location
                     ) { centerRequest++ },
-                    cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel) {
-                        pendingCreateAtCenter = false
-                        isPickingPoiLocation = false
-                        if (home.isPickingRoutePointOnMap) {
-                            home.onCancelRouteMapPick()
-                            val wasFromActiveNav = home.searchTargetMode.fromActiveNavigation
-                            val reopen = !wasFromActiveNav &&
-                                routePreviewModel.uiState.value.hasActivePlan &&
-                                !drawing.navigating
-                            home.onResetSearchTargetMode()
-                            if (wasFromActiveNav) {
-                                routes.resumeNavigation()
-                            } else if (reopen) {
-                                routePreviewModel.reopenPreview()
-                            }
-                        }
-                    },
+                    cancelAction = MapCenterPickerAction(DesignSystemR.string.common_cancel, cancelCenterPicker),
                     hazeState = home.backdrop
                 )
             }
@@ -592,8 +601,6 @@ internal fun MapTabScreen(
             if (canSearch) {
                 MapSearchControls(home, home.search, selectedCategory) { selectedCategory = it }
             }
-            val editCallbacks = home.contributionEditCallbacks
-            val showEditOverlay = editSession != null && editCallbacks != null
             if (showEditOverlay && !isPickingCenterPoint && !poiOverlayOpen) {
                 ContributionEditTopBanner(
                     session = editSession,

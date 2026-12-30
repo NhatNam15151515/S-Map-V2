@@ -57,6 +57,7 @@ private const val DASH_OFF_PX = 10f
 private const val DASH_STROKE_PX = 6f
 private const val ARROW_LENGTH_PX = 26f
 private const val ARROW_WING_RAD = 0.52f
+private const val MIN_ARROW_SEGMENT_PX_SQ = 16f
 private const val MIN_ROUTE_POINTS = 2
 
 enum class SMapMiniMapMode {
@@ -213,7 +214,7 @@ private fun rememberMiniMapView(
 ): MapView? {
     var mapView by remember { mutableStateOf<MapView?>(null) }
     DisposableEffect(lifecycleOwner) {
-        val options = MapLibreMapOptions.createFromAttributes(context)
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(true)
         val nativeMapView = MapView(context, options).apply {
             onCreate(Bundle())
             isClickable = false
@@ -311,7 +312,7 @@ private fun MiniMapOverlayContent(
             val start = linePoints.firstOrNull() ?: primaryPoint
             val end = resolveSegmentEnd(linePoints, secondaryPoint)
             if (start != null && end != null) {
-                SegmentDirectionOverlay(currentMap, start, end, routeMainColor, isBridge, frame)
+                SegmentDirectionOverlay(currentMap, start, end, linePoints, routeMainColor, isBridge, frame)
             } else {
                 start?.let { MiniMapPin(currentMap, it, routeMainColor, frame) }
             }
@@ -420,6 +421,7 @@ private fun SegmentDirectionOverlay(
     map: MapLibreMap,
     start: GeoPoint,
     end: GeoPoint,
+    linePoints: List<GeoPoint>,
     color: Color,
     isBridge: Boolean,
     frame: () -> Int
@@ -435,8 +437,9 @@ private fun SegmentDirectionOverlay(
         drawCircle(ColorTokens.light.rimHighlight, dotOuter.toPx(), startOffset)
         drawCircle(color, dotInner.toPx(), startOffset)
 
-        val dx = endOffset.x - startOffset.x
-        val dy = endOffset.y - startOffset.y
+        val tailOffset = resolveArrowTailOffset(map, linePoints, startOffset, endOffset)
+        val dx = endOffset.x - tailOffset.x
+        val dy = endOffset.y - tailOffset.y
         if (dx * dx + dy * dy > 1f) {
             val angle = atan2(dy, dx)
             val leftWing = Offset(
@@ -456,4 +459,22 @@ private fun SegmentDirectionOverlay(
             drawPath(path = arrowPath, color = if (isBridge) color else ColorTokens.poiPin)
         }
     }
+}
+
+private fun resolveArrowTailOffset(
+    map: MapLibreMap,
+    linePoints: List<GeoPoint>,
+    startOffset: Offset,
+    endOffset: Offset
+): Offset {
+    for (index in linePoints.lastIndex - 1 downTo 0) {
+        val candidate = linePoints[index]
+        val projected = map.projection.toScreenLocation(LatLng(candidate.lat, candidate.lon))
+        val dx = endOffset.x - projected.x
+        val dy = endOffset.y - projected.y
+        if (dx * dx + dy * dy >= MIN_ARROW_SEGMENT_PX_SQ) {
+            return Offset(projected.x, projected.y)
+        }
+    }
+    return startOffset
 }

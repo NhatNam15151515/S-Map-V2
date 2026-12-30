@@ -25,12 +25,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 
 private const val CONNECTOR_STROKE_MULTIPLIER = 2
-private const val RING_BORDER_MULTIPLIER = 3
+private const val RING_BORDER_MULTIPLIER = 2
 private const val CONNECTOR_ALPHA = 0.45f
+private const val BADGE_FONT_SIZE_SP = 11f
+private const val MAX_BADGE_FONT_SCALE = 1.15f
+private const val BADGE_LETTER_SPACING_SP = -0.3f
 
 @Composable
 @Suppress("LongParameterList")
@@ -92,6 +97,9 @@ fun SMapTimelineRail(
     val lineStrokeWidth = SMapTheme.glass.borderWidth * CONNECTOR_STROKE_MULTIPLIER
     val connectorColor = SMapTheme.colors.mutedContent.copy(alpha = CONNECTOR_ALPHA)
 
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val badgeFontSize = (BADGE_FONT_SIZE_SP * (minOf(fontScale, MAX_BADGE_FONT_SCALE) / fontScale)).sp
+
     Box(
         modifier = modifier
             .width(railWidth)
@@ -116,12 +124,17 @@ fun SMapTimelineRail(
                 .size(badgeSize)
                 .clip(CircleShape)
                 .background(SMapTheme.colors.surface)
-                .border(ringStroke, ringColor, CircleShape),
+                .border(ringStroke, ringColor, CircleShape)
+                .padding(horizontal = SMapTheme.spacing.xxs),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = badgeLabel,
-                style = SMapTheme.typography.navigationLabel,
+                style = SMapTheme.typography.navigationLabel.copy(
+                    fontSize = badgeFontSize,
+                    letterSpacing = BADGE_LETTER_SPACING_SP.sp,
+                    fontFeatureSettings = "tnum"
+                ),
                 color = SMapTheme.colors.content,
                 maxLines = 1,
                 softWrap = false

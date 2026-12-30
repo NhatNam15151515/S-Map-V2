@@ -479,7 +479,9 @@ private fun SMapScaffold(
         } else {
             0.dp
         }
-        val sourceModifier = if (currentRoute == AppRoute.HOME && homeMap.tiles != null) {
+        val showBottomBar = currentRoute in bottomBarRoutes &&
+            !(currentRoute == AppRoute.HOME && hideHomeBottomBar)
+        val sourceModifier = if (!showBottomBar || (currentRoute == AppRoute.HOME && homeMap.tiles != null)) {
             Modifier
         } else {
             Modifier.hazeSource(haze)

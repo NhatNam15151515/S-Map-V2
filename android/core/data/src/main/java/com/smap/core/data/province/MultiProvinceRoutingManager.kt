@@ -2,6 +2,7 @@ package com.smap.core.data.province
 
 import com.smap.core.data.util.NANOS_PER_MILLISECOND
 import com.smap.core.data.util.logSMapPerf
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.OfflineRoutingEngine
 import com.smap.core.routing.RoutingErrorCode
@@ -9,8 +10,15 @@ import com.smap.core.routing.RoutingOutcome
 import com.smap.core.routing.SnappedRoadPoint
 import com.smap.core.routing.VehicleProfile
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+data class SegmentPolylineResult(
+    val points: List<GeoPoint>,
+    val isDirectFallback: Boolean
+)
 
 /**
  * Coordinates lazy GraphHopper `.ghz` graph loading across installed 34-province packs
@@ -115,6 +123,32 @@ class MultiProvinceRoutingManager(
         }
     }
 
+    suspend fun resolveSegmentPolyline(
+        start: GeoPoint,
+        end: GeoPoint,
+        preferredProvinceCode: String? = null
+    ): SegmentPolylineResult = withContext(Dispatchers.IO) {
+        val direct = listOf(start, end)
+        val straightMeters = MapGeometryUtils.haversineMeters(start, end)
+        if (straightMeters < MIN_SEGMENT_ROUTE_METERS) {
+            SegmentPolylineResult(points = direct, isDirectFallback = false)
+        } else {
+            val outcome = calculateRoute(
+                waypoints = direct,
+                profile = VehicleProfile.MOTORCYCLE,
+                includeAlternatives = false,
+                preferredProvinceCode = preferredProvinceCode
+            )
+            val route = (outcome as? RoutingOutcome.Success)?.primary
+            val maxAllowedMeters = maxOf(straightMeters * SEGMENT_UTURN_RATIO, SEGMENT_UTURN_MIN_METERS)
+            if (route != null && route.polyline.size >= 2 && route.distanceMeters <= maxAllowedMeters) {
+                SegmentPolylineResult(points = route.polyline, isDirectFallback = false)
+            } else {
+                SegmentPolylineResult(points = direct, isDirectFallback = true)
+            }
+        }
+    }
+
     fun dispose() {
         loadedProvinceCode = null
         routingEngine.dispose()
@@ -143,5 +177,8 @@ class MultiProvinceRoutingManager(
     companion object {
         const val NATIONAL_GRAPH_CODE: String = "NATIONAL"
         private const val SLOW_LOCK_WAIT_MS: Long = 5L
+        private const val MIN_SEGMENT_ROUTE_METERS = 5.0
+        private const val SEGMENT_UTURN_RATIO = 2.5
+        private const val SEGMENT_UTURN_MIN_METERS = 300.0
     }
 }

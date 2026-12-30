@@ -62,6 +62,7 @@ fun MapContributionsScreen(
     val noticeRes by model.notice.collectAsStateWithLifecycle()
     val activeTarget by model.selectedTarget.collectAsStateWithLifecycle()
     val resolvedAddresses by model.resolvedAddresses.collectAsStateWithLifecycle()
+    val resolvedPolylines by model.resolvedPolylines.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ContributionTab.SPEED) }
 
     LaunchedEffect(Unit) { model.refreshReviews() }
@@ -73,7 +74,9 @@ fun MapContributionsScreen(
             snapshot = loaded,
             target = target,
             resolvedAddresses = resolvedAddresses,
+            resolvedPolylines = resolvedPolylines,
             onRequestAddress = model::ensureAddressResolved,
+            onRequestPolyline = model::ensurePolylineResolved,
             miniMap = miniMap,
             actions = ContributionDetailActions(
                 onBack = model::closeDetail,

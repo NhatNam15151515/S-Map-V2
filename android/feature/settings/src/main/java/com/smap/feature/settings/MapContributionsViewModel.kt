@@ -3,6 +3,7 @@ package com.smap.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.poi.MapPointResolver
+import com.smap.core.data.province.MultiProvinceRoutingManager
 import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
@@ -97,7 +98,8 @@ class MapContributionsViewModel @Inject constructor(
     private val poiDao: PoiContributionDao,
     private val laneDao: LaneContributionDao,
     private val authSyncManager: AuthSyncManager,
-    private val pointResolver: MapPointResolver
+    private val pointResolver: MapPointResolver,
+    private val routingManager: MultiProvinceRoutingManager
 ) : ViewModel() {
     private val contributions: Flow<MapContributionsState> =
         combine(speedDao.observeAll(), poiDao.observeAll(), laneDao.observeAll(), ::groupContributions)
@@ -117,8 +119,28 @@ class MapContributionsViewModel @Inject constructor(
     val resolvedAddresses = resolvedAddressesFlow.asStateFlow()
     private val inFlightKeys = ConcurrentHashMap.newKeySet<ContributionAddressKey>()
 
+    private val resolvedPolylinesFlow =
+        MutableStateFlow<Map<ContributionAddressKey, List<GeoPoint>>>(emptyMap())
+    val resolvedPolylines = resolvedPolylinesFlow.asStateFlow()
+    private val inFlightPolylineKeys = ConcurrentHashMap.newKeySet<ContributionAddressKey>()
+
     var activeProvinceId: String = ""
     var activeBaseDataVersion: String = ""
+
+    fun ensurePolylineResolved(key: ContributionAddressKey, start: GeoPoint, end: GeoPoint) {
+        if (resolvedPolylinesFlow.value.containsKey(key) || !inFlightPolylineKeys.add(key)) return
+        val province = activeProvinceId.takeIf(String::isNotBlank)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = routingManager.resolveSegmentPolyline(start, end, province)
+                if (result.points.size >= 2) {
+                    resolvedPolylinesFlow.update { current -> current + (key to result.points) }
+                }
+            } finally {
+                inFlightPolylineKeys.remove(key)
+            }
+        }
+    }
 
     fun ensureAddressResolved(key: ContributionAddressKey) {
         if (resolvedAddressesFlow.value.containsKey(key) || !inFlightKeys.add(key)) return
