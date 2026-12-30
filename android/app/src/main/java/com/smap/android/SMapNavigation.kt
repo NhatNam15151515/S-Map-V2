@@ -68,6 +68,7 @@ import com.smap.feature.search.RouteSlotSearchRoute
 import com.smap.feature.search.SearchRoute
 import com.smap.feature.search.SearchTargetMode
 import com.smap.feature.search.SearchViewModel
+import com.smap.feature.settings.AppearanceSettingsScreen
 import com.smap.feature.settings.ContributionEditRequest
 import com.smap.feature.settings.LaneContributionUpdate
 import com.smap.feature.settings.MapContributionsScreen
@@ -95,6 +96,7 @@ private object AppRoute {
     const val ROUTE_ORIGIN_SEARCH = "route_origin_search"
     const val ACTIVITY = "activity"
     const val SETTINGS = "settings"
+    const val APPEARANCE_SETTINGS = "appearance_settings"
     const val SPEED_ALERT_SETTINGS = "speed_alert_settings"
     const val MAP_CONTRIBUTIONS = "map_contributions"
     const val MAP_DOWNLOADS = "map_downloads"
@@ -845,7 +847,16 @@ private fun SMapNavHost(
                 bottomContentPadding = bottomBarContentPadding,
                 onOpenSpeedAlerts = { navController.navigate(AppRoute.SPEED_ALERT_SETTINGS) },
                 onOpenMapContributions = { navController.navigate(AppRoute.MAP_CONTRIBUTIONS) },
-                onOpenWallpaper = { navController.navigate(AppRoute.APP_WALLPAPER) }
+                onOpenAppearance = { navController.navigate(AppRoute.APPEARANCE_SETTINGS) }
+            )
+        }
+        composable(AppRoute.APPEARANCE_SETTINGS) {
+            AppearanceSettingsScreen(
+                model = settings,
+                onBack = { navController.popBackStack() },
+                onOpenWallpaper = { navController.navigate(AppRoute.APP_WALLPAPER) },
+                backdropHaze = backdropHaze,
+                bottomContentPadding = bottomBarContentPadding
             )
         }
         composable(AppRoute.SPEED_ALERT_SETTINGS) {

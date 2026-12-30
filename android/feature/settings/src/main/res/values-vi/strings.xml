@@ -107,4 +107,5 @@
     <string name="map_color_scheme_title">Chế độ bản đồ</string>
     <string name="map_color_scheme_auto">Tự động Ngày/Đêm</string>
     <string name="tint_map_with_theme">Đồng bộ màu bản đồ theo chủ đề</string>
+    <string name="appearance_settings_title">Giao diện &amp; Chủ đề</string>
 </resources>

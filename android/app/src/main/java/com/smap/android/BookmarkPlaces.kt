@@ -5,26 +5,21 @@ package com.smap.android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.window.Dialog
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.SMapActionRow
 import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.component.SMapEmptyState
+import com.smap.core.designsystem.component.SMapSlidingTextRow
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.poi.SavedPlaceLabel
@@ -82,30 +77,14 @@ internal fun LazyListScope.recentPlacesItems(
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 private fun BookmarkFilterChips(selected: BookmarkPlaceFilter, onSelect: (BookmarkPlaceFilter) -> Unit) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.input) {
-        FlowRow(
-            modifier = Modifier.selectableGroup().padding(horizontal = SMapTheme.spacing.xxs),
-            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
-        ) {
-            BookmarkPlaceFilter.entries.forEach { filter ->
-                val isSelected = filter == selected
-                LiquidGlassSelectionSurface(
-                    selected = isSelected,
-                    modifier = Modifier.heightIn(min = SMapTheme.spacing.iconButtonSize)
-                        .selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(filter) }),
-                    horizontalPadding = SMapTheme.spacing.sm
-                ) {
-                    Text(
-                        text = stringResource(filter.titleRes),
-                        color = if (isSelected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
-                        style = SMapTheme.typography.label
-                    )
-                }
-            }
-        }
-    }
+    SMapSlidingTextRow(
+        items = BookmarkPlaceFilter.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { stringResource(it.titleRes) },
+        scrollable = true
+    )
 }
 
 @Composable
