@@ -39,7 +39,6 @@ internal fun resolveEffectiveSpeedLimitKmh(
 class NavigationSpeedometerViewModel @Inject constructor(
     private val speedLimitDao: SpeedLimitContributionDao,
     private val voiceAlertSpeaker: VoiceAlertSpeaker,
-    @Suppress("UnusedPrivateProperty")
     private val authSyncManager: AuthSyncManager? = null
 ) : ViewModel() {
     private val state = MutableStateFlow(SpeedometerUiState())
@@ -49,6 +48,7 @@ class NavigationSpeedometerViewModel @Inject constructor(
     var activeBaseDataVersion: String = ""
     private var activeSegment: ActiveManualSpeedSegment? = null
     private var lastPointOnSameRoad: GeoPoint? = null
+    private var hasPendingManualSync: Boolean = false
 
     @Suppress("LongParameterList")
     fun saveManualLimit(
@@ -106,6 +106,7 @@ class NavigationSpeedometerViewModel @Inject constructor(
                 )
                 lastPointOnSameRoad = point
             }.onSuccess {
+                hasPendingManualSync = true
                 state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
             }.onFailure {
                 state.update { it.copy(isSaving = false, saveFailed = true) }
@@ -124,8 +125,18 @@ class NavigationSpeedometerViewModel @Inject constructor(
     }
 
     fun clearSessionLimit() {
-        finalizeActiveSegment()
+        val shouldSync = hasPendingManualSync
+        hasPendingManualSync = false
+        finalizeActiveSegment(enqueueSyncWhenDone = shouldSync)
         state.update { it.copy(lastSavedLimitKmh = null, saveFailed = false) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (hasPendingManualSync) {
+            hasPendingManualSync = false
+            authSyncManager?.enqueueBackgroundSync()
+        }
     }
 
     private suspend fun closePreviousSegmentIfContinued(
@@ -148,20 +159,30 @@ class NavigationSpeedometerViewModel @Inject constructor(
         }
     }
 
-    private fun finalizeActiveSegment() {
-        val current = activeSegment ?: return
+    private fun finalizeActiveSegment(enqueueSyncWhenDone: Boolean = false) {
+        val current = activeSegment
         val lastPoint = lastPointOnSameRoad
         activeSegment = null
         lastPointOnSameRoad = null
-        if (lastPoint == null) return
-        val travelled = MapGeometryUtils.haversineMeters(current.startPoint, lastPoint)
-        if (travelled > current.initialEndMeters && travelled > DatabaseSchema.SPEED_DEDUP_RADIUS_METERS) {
+        val travelled = if (current != null && lastPoint != null) {
+            MapGeometryUtils.haversineMeters(current.startPoint, lastPoint)
+        } else {
+            0.0
+        }
+        val shouldExtend = current != null &&
+            lastPoint != null &&
+            travelled > current.initialEndMeters &&
+            travelled > DatabaseSchema.SPEED_DEDUP_RADIUS_METERS
+        if (shouldExtend) {
             val now = System.currentTimeMillis()
             viewModelScope.launch {
                 runCatching {
-                    speedLimitDao.updateEndPoint(current.clientId, lastPoint.lat, lastPoint.lon, now)
+                    speedLimitDao.updateEndPoint(current!!.clientId, lastPoint!!.lat, lastPoint.lon, now)
                 }
+                if (enqueueSyncWhenDone) authSyncManager?.enqueueBackgroundSync()
             }
+        } else if (enqueueSyncWhenDone) {
+            authSyncManager?.enqueueBackgroundSync()
         }
     }
 

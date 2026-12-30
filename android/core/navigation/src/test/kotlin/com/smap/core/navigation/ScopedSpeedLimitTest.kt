@@ -40,14 +40,17 @@ class ScopedSpeedLimitTest {
     }
 
     @Test
-    fun `the newest personal value applies even on a different road far from its save point`() {
+    fun `personal limit applies along its matched segment and drops when leaving scope`() {
         val resolver = ScopedSpeedLimit<String>()
-        assertEquals(40, resolver.resolve("north", tick, position, null, listOf(sign)).effectiveLimit())
-        val ahead = GeoPoint(10.7715, 106.7)
-        val next = tick.copy(point = ahead, timestampMs = 6_000)
-        val defaults = listOf(sign.copy(id = "latest", speedLimitKmh = 30), sign)
-        assertEquals(30, resolver.resolve("new-road", next, ahead, null, defaults).effectiveLimit())
-        assertEquals(50, resolver.resolve("north", next, ahead, 50, emptyList()).effectiveLimit())
+        val segmentSign = sign.copy(endPoint = GeoPoint(10.7715, 106.7))
+        assertEquals(40, resolver.resolve("north", tick, position, null, listOf(segmentSign)).effectiveLimit())
+        val midSegment = GeoPoint(10.7710, 106.7)
+        val midTick = tick.copy(point = midSegment, timestampMs = 3_000)
+        assertEquals(40, resolver.resolve("north", midTick, midSegment, null, listOf(segmentSign)).effectiveLimit())
+        val farAway = GeoPoint(10.7750, 106.7)
+        val farTick = tick.copy(point = farAway, timestampMs = 6_000)
+        assertNull(resolver.resolve("new-road", farTick, farAway, null, listOf(segmentSign)).effectiveLimit())
+        assertEquals(50, resolver.resolve("north", farTick, farAway, 50, emptyList()).effectiveLimit())
     }
 
     @Test
@@ -58,10 +61,22 @@ class ScopedSpeedLimitTest {
     }
 
     @Test
-    fun `reversed heading drops transient road data and uses the personal default`() {
+    fun `reversed heading, bridge mismatch, and rejected local signs are ignored`() {
         val resolver = ScopedSpeedLimit<String>()
         assertEquals(50, resolver.resolve("north", tick, position, 50, listOf(sign)).effectiveLimit())
         val reversed = tick.copy(bearingDeg = 180.0, timestampMs = 2_000)
-        assertEquals(40, resolver.resolve(null, reversed, position, null, listOf(sign)).effectiveLimit())
+        assertNull(resolver.resolve(null, reversed, position, null, listOf(sign)).effectiveLimit())
+
+        val bridgeSign = sign.copy(id = "bridge", isBridge = true, speedLimitKmh = 60)
+        assertNull(
+            resolver.resolve("north", tick, position, null, listOf(bridgeSign), isOnBridge = false).effectiveLimit()
+        )
+        assertEquals(
+            60,
+            resolver.resolve("north", tick, position, null, listOf(bridgeSign), isOnBridge = true).effectiveLimit()
+        )
+
+        val rejectedSign = sign.copy(id = "rejected", reviewStatus = "REJECTED", speedLimitKmh = 30)
+        assertNull(resolver.resolve("north", tick, position, null, listOf(rejectedSign)).effectiveLimit())
     }
 }

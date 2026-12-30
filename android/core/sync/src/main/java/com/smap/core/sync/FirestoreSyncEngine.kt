@@ -1,5 +1,6 @@
 package com.smap.core.sync
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FirebaseFirestore
@@ -8,15 +9,18 @@ import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.database.entity.CustomRouteEntity
 import com.smap.core.database.entity.FavoritePlaceEntity
+import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.poi.ContributionStateMachine
 import com.smap.core.domain.poi.ContributionTimelineCodec
 import kotlinx.coroutines.tasks.await
 
 /**
  * Bidirectional Firestore sync engine for signed-in users:
- * - Pushes `PENDING` & `DELETED_PENDING` saved routes (binary `Blob` geometry), favorites,
- *   and map contributions (`pois`, `speed_limits`, `lanes`) tagged with user `uid`.
- * - Pulls remote saved routes & favorites and merges into Room via Last-Write-Wins (`updatedAtMs`).
+ * - Pushes `PENDING` & `DELETED_PENDING` saved routes, favorites, trips (GZIP polyline Blob),
+ *   personal draft contributions (`users/{uid}/draft_contributions`), and submitted map
+ *   contributions (`contributions_*`) tagged with user `uid`.
+ * - Pulls remote saved routes, favorites, trips, drafts, and submitted contribution reviews
+ *   (including full recovery on fresh install) into Room.
  */
 @Suppress("TooManyFunctions")
 class FirestoreSyncEngine(
@@ -26,15 +30,19 @@ class FirestoreSyncEngine(
         val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
         if (uid.isNullOrBlank()) return false
         val firestore = runCatching { FirebaseFirestore.getInstance() }.getOrNull() ?: return false
-        return runCatching {
-            pushSavedRoutes(firestore, uid)
-            pushFavorites(firestore, uid)
-            pushContributions(firestore, uid)
-            pullContributionReviews(firestore, uid)
-            pullSavedRoutes(firestore, uid)
-            pullFavorites(firestore, uid)
-            true
-        }.getOrDefault(false)
+        val results = listOf(
+            runStep("pushSavedRoutes") { pushSavedRoutes(firestore, uid) },
+            runStep("pushFavorites") { pushFavorites(firestore, uid) },
+            runStep("pushTrips") { pushTrips(firestore, uid) },
+            runStep("pushContributions") { pushContributions(firestore, uid) },
+            runStep("pushDraftContributions") { pushDraftContributions(firestore, uid) },
+            runStep("pullContributionReviews") { pullContributionReviews(firestore, uid) },
+            runStep("pullDraftContributions") { pullDraftContributions(firestore, uid) },
+            runStep("pullSavedRoutes") { pullSavedRoutes(firestore, uid) },
+            runStep("pullFavorites") { pullFavorites(firestore, uid) },
+            runStep("pullTrips") { pullTrips(firestore, uid) }
+        )
+        return results.all { it }
     }
 
     suspend fun withdrawContribution(collectionName: String, clientId: String): Boolean {
@@ -42,7 +50,20 @@ class FirestoreSyncEngine(
         return runCatching {
             firestore.collection(collectionName).document(clientId).delete().await()
             true
+        }.onFailure { error ->
+            logWarn("withdrawContribution($collectionName/$clientId) failed: ${error.message}")
         }.getOrDefault(false)
+    }
+
+    private suspend fun runStep(name: String, block: suspend () -> Unit): Boolean = runCatching {
+        block()
+        true
+    }.onFailure { error ->
+        logWarn("sync step '$name' failed: ${error.message}")
+    }.getOrDefault(false)
+
+    private fun logWarn(message: String) {
+        runCatching { Log.w(TAG, message) }
     }
 
     private suspend fun pushSavedRoutes(firestore: FirebaseFirestore, uid: String) {
@@ -134,6 +155,7 @@ class FirestoreSyncEngine(
                 "note" to poi.note
             )
             firestore.collection(COL_CONTRIB_POIS).document(poi.clientId).set(payload, SetOptions.merge()).await()
+            deleteRemoteDraft(firestore, uid, ContributionFirestoreMapper.KIND_POI, poi.clientId)
             poiIds.add(poi.clientId)
         }
         if (poiIds.isNotEmpty()) poiDao.markSynced(poiIds)
@@ -164,6 +186,7 @@ class FirestoreSyncEngine(
                 "source" to speed.source
             )
             firestore.collection(COL_CONTRIB_SPEEDS).document(speed.clientId).set(payload, SetOptions.merge()).await()
+            deleteRemoteDraft(firestore, uid, ContributionFirestoreMapper.KIND_SPEED, speed.clientId)
             speedIds.add(speed.clientId)
         }
         if (speedIds.isNotEmpty()) speedDao.markSynced(speedIds)
@@ -193,9 +216,132 @@ class FirestoreSyncEngine(
                 "vehicleType" to lane.vehicleFilter
             )
             firestore.collection(COL_CONTRIB_LANES).document(lane.clientId).set(payload, SetOptions.merge()).await()
+            deleteRemoteDraft(firestore, uid, ContributionFirestoreMapper.KIND_LANE, lane.clientId)
             laneIds.add(lane.clientId)
         }
         if (laneIds.isNotEmpty()) laneDao.markSynced(laneIds)
+    }
+
+    private suspend fun deleteRemoteDraft(
+        firestore: FirebaseFirestore,
+        uid: String,
+        kind: String,
+        clientId: String
+    ) {
+        val docId = ContributionFirestoreMapper.draftDocId(kind, clientId)
+        runCatching {
+            firestore.collection(COL_USERS).document(uid)
+                .collection(COL_DRAFT_CONTRIBS).document(docId)
+                .delete()
+                .await()
+        }
+    }
+
+    private suspend fun pushDraftContributions(firestore: FirebaseFirestore, uid: String) {
+        val col = firestore.collection(COL_USERS).document(uid).collection(COL_DRAFT_CONTRIBS)
+        pushPoiDrafts(col, uid)
+        pushSpeedDrafts(col, uid)
+        pushLaneDrafts(col, uid)
+    }
+
+    private suspend fun pushPoiDrafts(
+        col: com.google.firebase.firestore.CollectionReference,
+        uid: String
+    ) {
+        val dao = database.poiContributionDao()
+        val synced = mutableListOf<String>()
+        for (poi in dao.getUnsynced()) {
+            val docId = ContributionFirestoreMapper.draftDocId(ContributionFirestoreMapper.KIND_POI, poi.clientId)
+            if (poi.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING) {
+                col.document(docId).delete().await()
+                dao.deleteById(poi.clientId)
+            } else if (poi.lifecycleStatus == DatabaseSchema.LIFECYCLE_DRAFT) {
+                col.document(docId)
+                    .set(ContributionFirestoreMapper.poiToDraftPayload(poi, uid), SetOptions.merge())
+                    .await()
+                synced.add(poi.clientId)
+            }
+        }
+        if (synced.isNotEmpty()) dao.markSynced(synced)
+    }
+
+    private suspend fun pushSpeedDrafts(
+        col: com.google.firebase.firestore.CollectionReference,
+        uid: String
+    ) {
+        val dao = database.speedLimitContributionDao()
+        val synced = mutableListOf<String>()
+        for (speed in dao.getUnsynced()) {
+            val docId = ContributionFirestoreMapper.draftDocId(ContributionFirestoreMapper.KIND_SPEED, speed.clientId)
+            if (speed.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING) {
+                col.document(docId).delete().await()
+                dao.deleteById(speed.clientId)
+            } else if (speed.lifecycleStatus == DatabaseSchema.LIFECYCLE_DRAFT) {
+                col.document(docId)
+                    .set(ContributionFirestoreMapper.speedToDraftPayload(speed, uid), SetOptions.merge())
+                    .await()
+                synced.add(speed.clientId)
+            }
+        }
+        if (synced.isNotEmpty()) dao.markSynced(synced)
+    }
+
+    private suspend fun pushLaneDrafts(
+        col: com.google.firebase.firestore.CollectionReference,
+        uid: String
+    ) {
+        val dao = database.laneContributionDao()
+        val synced = mutableListOf<String>()
+        for (lane in dao.getUnsynced()) {
+            val docId = ContributionFirestoreMapper.draftDocId(ContributionFirestoreMapper.KIND_LANE, lane.clientId)
+            if (lane.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING) {
+                col.document(docId).delete().await()
+                dao.deleteById(lane.clientId)
+            } else if (lane.lifecycleStatus == DatabaseSchema.LIFECYCLE_DRAFT) {
+                col.document(docId)
+                    .set(ContributionFirestoreMapper.laneToDraftPayload(lane, uid), SetOptions.merge())
+                    .await()
+                synced.add(lane.clientId)
+            }
+        }
+        if (synced.isNotEmpty()) dao.markSynced(synced)
+    }
+
+    private suspend fun pullDraftContributions(firestore: FirebaseFirestore, uid: String) {
+        val snap = firestore.collection(COL_USERS).document(uid)
+            .collection(COL_DRAFT_CONTRIBS).get().await()
+        for (doc in snap.documents) {
+            val data = doc.data ?: continue
+            when (data["kind"] as? String) {
+                ContributionFirestoreMapper.KIND_POI -> mergePoiDraft(data, uid)
+                ContributionFirestoreMapper.KIND_SPEED -> mergeSpeedDraft(data, uid)
+                ContributionFirestoreMapper.KIND_LANE -> mergeLaneDraft(data, uid)
+            }
+        }
+    }
+
+    private suspend fun mergePoiDraft(data: Map<String, Any?>, uid: String) {
+        val remote = ContributionFirestoreMapper.poiFromDraftMap(data, uid) ?: return
+        val dao = database.poiContributionDao()
+        val local = dao.findById(remote.clientId)
+        if (ContributionFirestoreMapper.shouldSkipDraftPull(local?.lifecycleStatus, local?.syncStatus)) return
+        if (local == null || remote.updatedAtMs > local.updatedAtMs) dao.upsert(remote)
+    }
+
+    private suspend fun mergeSpeedDraft(data: Map<String, Any?>, uid: String) {
+        val remote = ContributionFirestoreMapper.speedFromDraftMap(data, uid) ?: return
+        val dao = database.speedLimitContributionDao()
+        val local = dao.findById(remote.clientId)
+        if (ContributionFirestoreMapper.shouldSkipDraftPull(local?.lifecycleStatus, local?.syncStatus)) return
+        if (local == null || remote.updatedAtMs > local.updatedAtMs) dao.upsert(remote)
+    }
+
+    private suspend fun mergeLaneDraft(data: Map<String, Any?>, uid: String) {
+        val remote = ContributionFirestoreMapper.laneFromDraftMap(data, uid) ?: return
+        val dao = database.laneContributionDao()
+        val local = dao.findById(remote.clientId)
+        if (ContributionFirestoreMapper.shouldSkipDraftPull(local?.lifecycleStatus, local?.syncStatus)) return
+        if (local == null || remote.updatedAtMs > local.updatedAtMs) dao.upsert(remote)
     }
 
     private suspend fun pullContributionReviews(firestore: FirebaseFirestore, uid: String) {
@@ -207,21 +353,24 @@ class FirestoreSyncEngine(
 
     private suspend fun pullPoiReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
         val dao = database.poiContributionDao()
-        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
-        if (pending.isEmpty()) return
         val snap = firestore.collection(COL_CONTRIB_POIS).whereEqualTo("uid", uid).get().await()
-        val remoteById = snap.documents.associateBy { it.id }
-        pending.forEach { item ->
-            val doc = remoteById[item.clientId] ?: return@forEach
+        snap.documents.forEach { doc ->
+            val data = doc.data ?: return@forEach
+            val local = dao.findById(doc.id)
+            if (local == null) {
+                ContributionFirestoreMapper.poiFromRemoteSubmission(doc.id, data, uid)?.let { dao.upsert(it) }
+                return@forEach
+            }
             val reason = doc.getString("rejectionReason").orEmpty()
             val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
                 ?: return@forEach
+            if (local.lifecycleStatus == transition.first.name) return@forEach
             dao.upsert(
-                item.copy(
+                local.copy(
                     lifecycleStatus = transition.first.name,
                     reviewStatus = transition.first.name,
                     rejectionReason = reason,
-                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    timelineJson = ContributionTimelineCodec.append(local.timelineJson, transition.second),
                     updatedAtMs = now
                 )
             )
@@ -230,21 +379,24 @@ class FirestoreSyncEngine(
 
     private suspend fun pullSpeedReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
         val dao = database.speedLimitContributionDao()
-        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
-        if (pending.isEmpty()) return
         val snap = firestore.collection(COL_CONTRIB_SPEEDS).whereEqualTo("uid", uid).get().await()
-        val remoteById = snap.documents.associateBy { it.id }
-        pending.forEach { item ->
-            val doc = remoteById[item.clientId] ?: return@forEach
+        snap.documents.forEach { doc ->
+            val data = doc.data ?: return@forEach
+            val local = dao.findById(doc.id)
+            if (local == null) {
+                ContributionFirestoreMapper.speedFromRemoteSubmission(doc.id, data, uid)?.let { dao.upsert(it) }
+                return@forEach
+            }
             val reason = doc.getString("rejectionReason").orEmpty()
             val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
                 ?: return@forEach
+            if (local.lifecycleStatus == transition.first.name) return@forEach
             dao.upsert(
-                item.copy(
+                local.copy(
                     lifecycleStatus = transition.first.name,
                     reviewStatus = transition.first.name,
                     rejectionReason = reason,
-                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    timelineJson = ContributionTimelineCodec.append(local.timelineJson, transition.second),
                     updatedAtMs = now
                 )
             )
@@ -253,24 +405,81 @@ class FirestoreSyncEngine(
 
     private suspend fun pullLaneReviews(firestore: FirebaseFirestore, uid: String, now: Long) {
         val dao = database.laneContributionDao()
-        val pending = dao.getByLifecycle(DatabaseSchema.LIFECYCLE_REQUESTED)
-        if (pending.isEmpty()) return
         val snap = firestore.collection(COL_CONTRIB_LANES).whereEqualTo("uid", uid).get().await()
-        val remoteById = snap.documents.associateBy { it.id }
-        pending.forEach { item ->
-            val doc = remoteById[item.clientId] ?: return@forEach
+        snap.documents.forEach { doc ->
+            val data = doc.data ?: return@forEach
+            val local = dao.findById(doc.id)
+            if (local == null) {
+                ContributionFirestoreMapper.laneFromRemoteSubmission(doc.id, data, uid)?.let { dao.upsert(it) }
+                return@forEach
+            }
             val reason = doc.getString("rejectionReason").orEmpty()
             val transition = ContributionStateMachine.applyRemoteReview(doc.getString("reviewStatus"), now, reason)
                 ?: return@forEach
+            if (local.lifecycleStatus == transition.first.name) return@forEach
             dao.upsert(
-                item.copy(
+                local.copy(
                     lifecycleStatus = transition.first.name,
                     reviewStatus = transition.first.name,
                     rejectionReason = reason,
-                    timelineJson = ContributionTimelineCodec.append(item.timelineJson, transition.second),
+                    timelineJson = ContributionTimelineCodec.append(local.timelineJson, transition.second),
                     updatedAtMs = now
                 )
             )
+        }
+    }
+
+    private suspend fun pushTrips(firestore: FirebaseFirestore, uid: String) {
+        val dao = database.tripDao()
+        val col = firestore.collection(COL_USERS).document(uid).collection(COL_TRIPS)
+        val syncedIds = mutableListOf<String>()
+        for (trip in dao.getUnsynced()) {
+            val compressed = TripFirestoreCodec.compressPolylineJson(trip.polylineJson)
+            val payload = mapOf(
+                "clientId" to trip.clientId,
+                "startTimeMs" to trip.startTimeMs,
+                "endTimeMs" to trip.endTimeMs,
+                "distanceMeters" to trip.distanceMeters,
+                "durationSeconds" to trip.durationSeconds,
+                "averageSpeedKmh" to trip.averageSpeedKmh,
+                "maxSpeedKmh" to trip.maxSpeedKmh,
+                "originName" to trip.originName,
+                "destinationName" to trip.destinationName,
+                "legsJson" to trip.legsJson,
+                "polylineBlob" to Blob.fromBytes(compressed)
+            )
+            col.document(trip.clientId).set(payload, SetOptions.merge()).await()
+            syncedIds.add(trip.clientId)
+        }
+        if (syncedIds.isNotEmpty()) dao.markSynced(syncedIds)
+    }
+
+    private suspend fun pullTrips(firestore: FirebaseFirestore, uid: String) {
+        val dao = database.tripDao()
+        val snap = firestore.collection(COL_USERS).document(uid).collection(COL_TRIPS).get().await()
+        for (doc in snap.documents) {
+            val id = doc.getString("clientId") ?: doc.id
+            val remoteEnd = doc.getLong("endTimeMs") ?: 0L
+            val local = dao.findById(id)
+            if (local == null || remoteEnd > local.endTimeMs) {
+                val polylineJson = TripFirestoreCodec.decompressToPolylineJson(doc.getBlob("polylineBlob")?.toBytes())
+                dao.upsert(
+                    TripEntity(
+                        clientId = id,
+                        startTimeMs = doc.getLong("startTimeMs") ?: remoteEnd,
+                        endTimeMs = remoteEnd,
+                        distanceMeters = doc.getDouble("distanceMeters") ?: 0.0,
+                        durationSeconds = doc.getLong("durationSeconds") ?: 0L,
+                        averageSpeedKmh = doc.getDouble("averageSpeedKmh") ?: 0.0,
+                        maxSpeedKmh = doc.getDouble("maxSpeedKmh") ?: 0.0,
+                        originName = doc.getString("originName").orEmpty(),
+                        destinationName = doc.getString("destinationName").orEmpty(),
+                        legsJson = doc.getString("legsJson") ?: "[]",
+                        isSynced = true,
+                        polylineJson = polylineJson
+                    )
+                )
+            }
         }
     }
 
@@ -330,9 +539,12 @@ class FirestoreSyncEngine(
     private fun sanitizeDocId(raw: String): String = raw.replace('/', '_')
 
     companion object {
+        private const val TAG = "SMapSync"
         const val COL_USERS = "users"
         const val COL_SAVED_ROUTES = "saved_routes"
         const val COL_FAVORITES = "favorites"
+        const val COL_TRIPS = "trips"
+        const val COL_DRAFT_CONTRIBS = "draft_contributions"
         const val COL_CONTRIB_POIS = "contributions_pois"
         const val COL_CONTRIB_SPEEDS = "contributions_speed_limits"
         const val COL_CONTRIB_LANES = "contributions_lanes"

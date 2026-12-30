@@ -11,14 +11,17 @@ import com.smap.core.domain.safety.SpeedLimitContributionMatcher
 class ScopedSpeedLimit<Road> {
     private var confirmed: ConfirmedLimit<Road>? = null
 
+    @Suppress("LongParameterList")
     fun resolve(
         road: Road?,
         tick: GpsTick,
         position: GeoPoint,
         roadLimitKmh: Int?,
-        signs: List<SpeedLimitContribution>
+        signs: List<SpeedLimitContribution>,
+        isOnBridge: Boolean = false,
+        vehicleType: String = VEHICLE_ALL
     ): SpeedLimitReading {
-        val personalLimit = personalDefault(signs)
+        val personalLimit = personalDefault(position, tick.bearingDeg, signs, isOnBridge, vehicleType)
         val previous = confirmed
         if (road == null) {
             if (previous != null && previous.canBridge(tick)) {
@@ -30,17 +33,21 @@ class ScopedSpeedLimit<Road> {
         }
 
         val roadData = roadLimitKmh ?: SpeedLimitContributionMatcher.resolveBestMatch(
-            position,
-            tick.bearingDeg,
-            signs.filter { !it.isLocal && it.source == SpeedSource.OSM }
+            userPosition = position,
+            userHeadingDeg = tick.bearingDeg,
+            candidates = signs.filter { !it.isLocal && it.source == SpeedSource.OSM },
+            isOnBridge = isOnBridge,
+            vehicleType = vehicleType
         )?.speedLimitKmh
         if (road != null) {
             confirm(road, tick, roadData)
         }
         val fallback = SpeedLimitContributionMatcher.resolveBestMatch(
-            position,
-            tick.bearingDeg,
-            signs.filter { !it.isLocal && it.source != SpeedSource.OSM }
+            userPosition = position,
+            userHeadingDeg = tick.bearingDeg,
+            candidates = signs.filter { !it.isLocal && it.source != SpeedSource.OSM },
+            isOnBridge = isOnBridge,
+            vehicleType = vehicleType
         )
         return SpeedLimitReading(
             roadLimitKmh = roadData ?: confirmed?.roadLimitKmh,
@@ -54,13 +61,34 @@ class ScopedSpeedLimit<Road> {
         confirmed = if (roadLimitKmh == null && recent != null) recent else ConfirmedLimit(road, tick, roadLimitKmh)
     }
 
-    // Room supplies local rows newest first. Community signs never alter the personal default.
-    private fun personalDefault(signs: List<SpeedLimitContribution>): Int? = signs
-        .firstOrNull { it.isLocal && it.source == SpeedSource.USER_MANUAL }
-        ?.speedLimitKmh
+    private fun personalDefault(
+        position: GeoPoint,
+        bearingDeg: Double?,
+        signs: List<SpeedLimitContribution>,
+        isOnBridge: Boolean,
+        vehicleType: String
+    ): Int? {
+        val localManual = signs.filter {
+            it.isLocal &&
+                it.source == SpeedSource.USER_MANUAL &&
+                !it.reviewStatus.equals(REVIEW_REJECTED, ignoreCase = true)
+        }
+        return SpeedLimitContributionMatcher.resolveBestMatch(
+            userPosition = position,
+            userHeadingDeg = bearingDeg,
+            candidates = localManual,
+            isOnBridge = isOnBridge,
+            vehicleType = vehicleType
+        )?.speedLimitKmh
+    }
 
     fun clear() {
         confirmed = null
+    }
+
+    private companion object {
+        const val VEHICLE_ALL = "ALL"
+        const val REVIEW_REJECTED = "REJECTED"
     }
 
     private data class ConfirmedLimit<Road>(val road: Road, val tick: GpsTick, val roadLimitKmh: Int?) {

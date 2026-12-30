@@ -218,6 +218,7 @@ class MapContributionsViewModel @Inject constructor(
                     timelineJson = timeline
                 )
             )
+            authSyncManager.enqueueBackgroundSync()
         }
     }
 
@@ -245,22 +246,84 @@ class MapContributionsViewModel @Inject constructor(
                 ContributionKind.SPEED -> FirestoreSyncEngine.COL_CONTRIB_SPEEDS
                 ContributionKind.LANE -> FirestoreSyncEngine.COL_CONTRIB_LANES
             }
-            authSyncManager.withdrawFirestoreContribution(col, clientId)
+            val needsRemoteDelete = isContributionSynced(kind, clientId)
+            if (needsRemoteDelete && !authSyncManager.withdrawFirestoreContribution(col, clientId)) {
+                noticeFlow.value = R.string.contribution_withdraw_failed
+                return@launch
+            }
             when (kind) {
                 ContributionKind.POI_ADDED, ContributionKind.POI_EDITED -> withdrawPoi(clientId, now)
                 ContributionKind.SPEED -> withdrawSpeed(clientId, now)
                 ContributionKind.LANE -> withdrawLane(clientId, now)
             }
+            authSyncManager.enqueueBackgroundSync()
         }
     }
 
     fun deleteContribution(kind: ContributionKind, clientId: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val shouldMarkDeletedForSync = authSyncManager.isSignedInForFirestore() ||
+                isContributionSynced(kind, clientId)
             when (kind) {
-                ContributionKind.POI_ADDED, ContributionKind.POI_EDITED -> poiDao.deleteById(clientId)
-                ContributionKind.SPEED -> speedDao.deleteById(clientId)
-                ContributionKind.LANE -> laneDao.deleteById(clientId)
+                ContributionKind.POI_ADDED, ContributionKind.POI_EDITED ->
+                    deleteOrTombstonePoi(clientId, shouldMarkDeletedForSync)
+                ContributionKind.SPEED ->
+                    deleteOrTombstoneSpeed(clientId, shouldMarkDeletedForSync)
+                ContributionKind.LANE ->
+                    deleteOrTombstoneLane(clientId, shouldMarkDeletedForSync)
             }
+            if (shouldMarkDeletedForSync) authSyncManager.enqueueBackgroundSync()
+        }
+    }
+
+    private suspend fun isContributionSynced(kind: ContributionKind, clientId: String): Boolean = when (kind) {
+        ContributionKind.POI_ADDED, ContributionKind.POI_EDITED -> poiDao.findById(clientId)?.isSynced == true
+        ContributionKind.SPEED -> speedDao.findById(clientId)?.isSynced == true
+        ContributionKind.LANE -> laneDao.findById(clientId)?.isSynced == true
+    }
+
+    private suspend fun deleteOrTombstonePoi(clientId: String, tombstone: Boolean) {
+        val existing = poiDao.findById(clientId) ?: return
+        if (tombstone) {
+            poiDao.upsert(
+                existing.copy(
+                    isSynced = false,
+                    syncStatus = DatabaseSchema.SYNC_STATUS_DELETED_PENDING,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        } else {
+            poiDao.deleteById(clientId)
+        }
+    }
+
+    private suspend fun deleteOrTombstoneSpeed(clientId: String, tombstone: Boolean) {
+        val existing = speedDao.findById(clientId) ?: return
+        if (tombstone) {
+            speedDao.upsert(
+                existing.copy(
+                    isSynced = false,
+                    syncStatus = DatabaseSchema.SYNC_STATUS_DELETED_PENDING,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        } else {
+            speedDao.deleteById(clientId)
+        }
+    }
+
+    private suspend fun deleteOrTombstoneLane(clientId: String, tombstone: Boolean) {
+        val existing = laneDao.findById(clientId) ?: return
+        if (tombstone) {
+            laneDao.upsert(
+                existing.copy(
+                    isSynced = false,
+                    syncStatus = DatabaseSchema.SYNC_STATUS_DELETED_PENDING,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+        } else {
+            laneDao.deleteById(clientId)
         }
     }
 
@@ -291,6 +354,7 @@ class MapContributionsViewModel @Inject constructor(
                     timelineJson = ContributionTimelineCodec.append(existing.timelineJson, event)
                 )
             )
+            authSyncManager.enqueueBackgroundSync()
         }
     }
 
@@ -323,6 +387,7 @@ class MapContributionsViewModel @Inject constructor(
                     timelineJson = ContributionTimelineCodec.append(existing.timelineJson, event)
                 )
             )
+            authSyncManager.enqueueBackgroundSync()
         }
     }
 
@@ -348,6 +413,7 @@ class MapContributionsViewModel @Inject constructor(
                     timelineJson = ContributionTimelineCodec.append(existing.timelineJson, event)
                 )
             )
+            authSyncManager.enqueueBackgroundSync()
         }
     }
 
@@ -458,15 +524,18 @@ internal fun groupContributions(
     speeds: List<SpeedLimitContributionEntity>,
     places: List<PoiContributionEntity>,
     lanes: List<LaneContributionEntity> = emptyList()
-): MapContributionsState.Loaded = MapContributionsState.Loaded(
-    speeds = speeds,
-    added = places.filter {
-        it.actionType.equals(DatabaseSchema.ACTION_ADD, ignoreCase = true) ||
-            it.actionType.equals(PoiActionType.CREATE.name, ignoreCase = true)
-    },
-    edited = places.filter {
-        it.actionType.equals(DatabaseSchema.ACTION_EDIT, ignoreCase = true) ||
-            it.actionType.equals(PoiActionType.UPDATE.name, ignoreCase = true)
-    },
-    lanes = lanes
-)
+): MapContributionsState.Loaded {
+    val activePlaces = places.filterNot { it.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING }
+    return MapContributionsState.Loaded(
+        speeds = speeds.filterNot { it.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING },
+        added = activePlaces.filter {
+            it.actionType.equals(DatabaseSchema.ACTION_ADD, ignoreCase = true) ||
+                it.actionType.equals(PoiActionType.CREATE.name, ignoreCase = true)
+        },
+        edited = activePlaces.filter {
+            it.actionType.equals(DatabaseSchema.ACTION_EDIT, ignoreCase = true) ||
+                it.actionType.equals(PoiActionType.UPDATE.name, ignoreCase = true)
+        },
+        lanes = lanes.filterNot { it.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING }
+    )
+}
