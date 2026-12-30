@@ -5,6 +5,7 @@ package com.smap.android
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -37,6 +38,22 @@ internal fun NavigationOverlay(
     val speedometerState by speedometerViewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val foreground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val guiding = state.activeRoute != null &&
+        (state.status == NavigationStatus.NAVIGATING || state.status == NavigationStatus.REROUTING)
+    val activeNavState = if (guiding) state else (freeDrive ?: state)
+    LaunchedEffect(
+        activeNavState.snappedPosition,
+        activeNavState.currentStepIndex,
+        activeNavState.currentStreetName,
+        guiding
+    ) {
+        speedometerViewModel.onRouteProgress(
+            point = activeNavState.snappedPosition,
+            stepIndex = if (guiding) activeNavState.currentStepIndex else null,
+            streetName = activeNavState.currentStreetName,
+            headingDeg = activeNavState.travelBearingDeg ?: activeNavState.cameraBearingDeg
+        )
+    }
     Box(Modifier.fillMaxSize()) {
         NavigationHud(
             state = state,
@@ -47,19 +64,18 @@ internal fun NavigationOverlay(
                 onRecenter = mapModel::requestNavigationRecenter,
                 speedometerState = speedometerState,
                 onSpeedLimitSelected = { limit, point, heading ->
-                    val guiding = state.activeRoute != null &&
-                        (state.status == NavigationStatus.NAVIGATING || state.status == NavigationStatus.REROUTING)
-                    val activeState = if (guiding) state else (freeDrive ?: state)
-                    val endPoint = activeState.resolveSpeedSegmentEndPoint()
+                    val endPoint = activeNavState.resolveSpeedSegmentEndPoint()
                     val resolvedHeading = heading
                         ?: endPoint?.let { MapGeometryUtils.bearingDegrees(point, it) }
                     speedometerViewModel.saveManualLimit(
                         limitKmh = limit,
                         point = point,
                         headingDeg = resolvedHeading,
-                        originalLimit = activeState.originalSpeedLimitKmh,
+                        originalLimit = activeNavState.originalSpeedLimitKmh,
                         endPoint = endPoint,
-                        isBridge = activeState.activeBridgeGuidance != null
+                        isBridge = activeNavState.activeBridgeGuidance != null,
+                        stepIndex = if (guiding) activeNavState.currentStepIndex else null,
+                        streetName = activeNavState.currentStreetName
                     )
                 },
                 speakTurnInstruction = speedometerViewModel::speakTurnInstruction,

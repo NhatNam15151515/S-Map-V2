@@ -156,6 +156,7 @@ interface CustomRouteDao {
 }
 
 @Dao
+@Suppress("TooManyFunctions")
 interface SpeedLimitContributionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: SpeedLimitContributionEntity)
@@ -194,11 +195,18 @@ interface SpeedLimitContributionDao {
     )
     suspend fun markSynced(clientIds: List<String>)
 
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+            "SET endLat = :endLat, endLon = :endLon, updatedAtMs = :updatedAtMs, isSynced = 0 " +
+            "WHERE clientId = :clientId"
+    )
+    suspend fun updateEndPoint(clientId: String, endLat: Double, endLon: Double, updatedAtMs: Long)
+
     /**
      * Inserts or replaces an existing local contribution within 25m and +/-45 deg heading
      * to prevent duplicate local signs at the same road spot.
      */
-    suspend fun upsertDeduplicated(item: SpeedLimitContributionEntity) {
+    suspend fun upsertDeduplicated(item: SpeedLimitContributionEntity): String {
         val existing = getAll()
         val candidatePoint = GeoPoint(item.lat, item.lon)
         val duplicate = existing.firstOrNull { old ->
@@ -215,6 +223,7 @@ interface SpeedLimitContributionDao {
             item
         }
         upsert(toSave)
+        return toSave.clientId
     }
 }
 

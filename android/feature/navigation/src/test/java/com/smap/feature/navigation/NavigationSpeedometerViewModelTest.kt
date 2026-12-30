@@ -127,6 +127,55 @@ class NavigationSpeedometerViewModelTest {
         assertTrue(viewModel.uiState.value.saveFailed)
     }
 
+    @Test
+    @Suppress("MagicNumber")
+    fun consecutiveLimitsOnSameRoadClosePreviousSegmentAtBoundary() = runTest {
+        val dao = InMemorySpeedLimitContributionDao()
+        val viewModel = NavigationSpeedometerViewModel(dao, FakeVoiceAlertSpeaker())
+        val pointA = GeoPoint(10.7800, 106.6500)
+        val initialEndA = GeoPoint(10.7810, 106.6500)
+        val pointB = GeoPoint(10.7806, 106.6500)
+        val endB = GeoPoint(10.7817, 106.6500)
+        val pointC = GeoPoint(10.7830, 106.6500)
+
+        viewModel.saveManualLimit(
+            limitKmh = 30,
+            point = pointA,
+            headingDeg = 0.0,
+            endPoint = initialEndA,
+            stepIndex = 0,
+            streetName = "Đường Âu Cơ"
+        )
+
+        viewModel.saveManualLimit(
+            limitKmh = 40,
+            point = pointB,
+            headingDeg = 0.0,
+            endPoint = endB,
+            stepIndex = 0,
+            streetName = "Đường Âu Cơ"
+        )
+
+        viewModel.onRouteProgress(pointC, stepIndex = 0, streetName = "Đường Âu Cơ", headingDeg = 0.0)
+        viewModel.onRouteProgress(
+            point = GeoPoint(10.7831, 106.6505),
+            stepIndex = 1,
+            streetName = "Đường Lạc Long Quân",
+            headingDeg = 90.0
+        )
+
+        val saved = dao.getAll().sortedBy { it.speedLimitKmh }
+        assertEquals(2, saved.size)
+        // Segment 1 (30 km/h): A -> B (trimmed cleanly at B, no overlap)
+        assertEquals(30, saved[0].speedLimitKmh)
+        assertEquals(pointB.lat, saved[0].endLat!!, ZERO_TOLERANCE)
+        assertEquals(pointB.lon, saved[0].endLon!!, ZERO_TOLERANCE)
+        // Segment 2 (40 km/h): B -> C (extended to last point on Đường Âu Cơ before turning)
+        assertEquals(40, saved[1].speedLimitKmh)
+        assertEquals(pointC.lat, saved[1].endLat!!, ZERO_TOLERANCE)
+        assertEquals(pointC.lon, saved[1].endLon!!, ZERO_TOLERANCE)
+    }
+
     private companion object {
         const val TEST_LATITUDE = 10.78
         const val TEST_LONGITUDE = 106.65
@@ -171,6 +220,16 @@ private class InMemorySpeedLimitContributionDao : SpeedLimitContributionDao {
     override suspend fun markSynced(clientIds: List<String>) {
         entities.value = entities.value.map { row ->
             if (row.clientId in clientIds) row.copy(isSynced = true) else row
+        }
+    }
+
+    override suspend fun updateEndPoint(clientId: String, endLat: Double, endLon: Double, updatedAtMs: Long) {
+        entities.value = entities.value.map { row ->
+            if (row.clientId == clientId) {
+                row.copy(endLat = endLat, endLon = endLon, updatedAtMs = updatedAtMs, isSynced = false)
+            } else {
+                row
+            }
         }
     }
 }
