@@ -247,6 +247,7 @@ internal fun SMapNavigation(
         contributionEditSession = contributionEditSession,
         contributionEditCallbacks = ContributionMapEditCallbacks(
             onUpdateSession = { contributionEditSession = it },
+            onTransformSession = { transform -> contributionEditSession = contributionEditSession?.let(transform) },
             onPickSlot = { slot ->
                 contributionEditSlot = slot
                 searchTargetMode = if (slot == ContributionEditSlot.PRIMARY) {

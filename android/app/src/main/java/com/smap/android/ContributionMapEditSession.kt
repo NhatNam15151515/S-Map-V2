@@ -124,6 +124,7 @@ internal enum class ContributionEditSlot {
 
 internal data class ContributionMapEditCallbacks(
     val onUpdateSession: (ContributionMapEditSession) -> Unit,
+    val onTransformSession: ((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit = {},
     val onPickSlot: (ContributionEditSlot) -> Unit,
     val onEditPlaceDetails: (ContributionMapEditSession.Poi) -> Unit,
     val onSave: (ContributionMapEditSession) -> Unit,

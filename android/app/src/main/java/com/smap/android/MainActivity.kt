@@ -369,7 +369,7 @@ internal fun MapTabScreen(
         activeProvince = activeProvince,
         places = places,
         routes = routes,
-        onUpdateSession = home.contributionEditCallbacks?.onUpdateSession,
+        onTransformSession = home.contributionEditCallbacks?.onTransformSession,
         onRequestFit = { editFitRequest++ }
     )
     var isMapCameraMoving by remember { mutableStateOf(false) }
