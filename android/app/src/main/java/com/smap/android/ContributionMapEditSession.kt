@@ -10,7 +10,7 @@ import com.smap.feature.map.MapRouteLine
 import com.smap.feature.settings.ContributionEditRequest
 import java.util.Locale
 
-private const val DEFAULT_SPEED_SEGMENT_METERS = 120.0
+internal const val DEFAULT_SPEED_SEGMENT_METERS = 120.0
 
 internal sealed interface ContributionMapEditSession {
     val clientId: String
@@ -36,7 +36,8 @@ internal sealed interface ContributionMapEditSession {
         val isBridge: Boolean,
         val headingDeg: Double?,
         val segmentPolyline: List<GeoPoint> = emptyList(),
-        val isDirectFallback: Boolean = false
+        val isDirectFallback: Boolean = false,
+        val pendingAutoProject: Boolean = false
     ) : ContributionMapEditSession {
         override val clientId: String get() = entity.clientId
         override val primaryPoint: GeoPoint get() = startPoint
@@ -71,8 +72,12 @@ internal sealed interface ContributionMapEditSession {
 
         fun fromSpeed(entity: SpeedLimitContributionEntity): Speed {
             val start = GeoPoint(entity.lat, entity.lon)
-            val end = resolveSpeedEndPoint(entity, start)
-            val heading = entity.headingDeg ?: end?.let { SegmentBearingCalculator.computeBearingDeg(start, it) }
+            val endLat = entity.endLat
+            val endLon = entity.endLon
+            val end = if (endLat != null && endLon != null) GeoPoint(endLat, endLon) else null
+            val rawHeading = entity.headingDeg
+            val hasValidBearing = rawHeading != null && rawHeading.isFinite() && rawHeading != 0.0
+            val heading = rawHeading ?: end?.let { SegmentBearingCalculator.computeBearingDeg(start, it) }
             return Speed(
                 entity = entity,
                 startPoint = start,
@@ -82,7 +87,8 @@ internal sealed interface ContributionMapEditSession {
                 speedLimitKmh = entity.speedLimitKmh,
                 vehicleType = entity.vehicleType,
                 isBridge = entity.isBridge,
-                headingDeg = heading
+                headingDeg = heading,
+                pendingAutoProject = end == null && hasValidBearing
             )
         }
 
@@ -108,22 +114,6 @@ internal sealed interface ContributionMapEditSession {
                 isBridge = entity.isBridge
             )
         }
-
-        private fun resolveSpeedEndPoint(entity: SpeedLimitContributionEntity, start: GeoPoint): GeoPoint? {
-            val endLat = entity.endLat
-            val endLon = entity.endLon
-            val rawHeading = entity.headingDeg
-            val hasValidBearing = rawHeading != null && rawHeading.isFinite() && rawHeading != 0.0
-            return when {
-                endLat != null && endLon != null -> GeoPoint(endLat, endLon)
-                hasValidBearing -> SegmentBearingCalculator.projectEndpoint(
-                    start = start,
-                    headingDeg = rawHeading,
-                    distanceMeters = DEFAULT_SPEED_SEGMENT_METERS
-                )
-                else -> null
-            }
-        }
     }
 }
 
@@ -134,6 +124,7 @@ internal enum class ContributionEditSlot {
 
 internal data class ContributionMapEditCallbacks(
     val onUpdateSession: (ContributionMapEditSession) -> Unit,
+    val onTransformSession: ((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit = {},
     val onPickSlot: (ContributionEditSlot) -> Unit,
     val onEditPlaceDetails: (ContributionMapEditSession.Poi) -> Unit,
     val onSave: (ContributionMapEditSession) -> Unit,
@@ -183,7 +174,8 @@ internal fun ContributionMapEditSession.applyPickedPoint(
                     startLabel = resolvedLabel,
                     headingDeg = nextHeading,
                     segmentPolyline = emptyList(),
-                    isDirectFallback = false
+                    isDirectFallback = false,
+                    pendingAutoProject = false
                 )
             } else {
                 val nextHeading = SegmentBearingCalculator.computeBearingDeg(startPoint, point)
@@ -192,7 +184,8 @@ internal fun ContributionMapEditSession.applyPickedPoint(
                     endLabel = resolvedLabel,
                     headingDeg = nextHeading,
                     segmentPolyline = emptyList(),
-                    isDirectFallback = false
+                    isDirectFallback = false,
+                    pendingAutoProject = false
                 )
             }
         }
@@ -287,10 +280,14 @@ internal fun ContributionMapEditSession.Speed.reversed(): ContributionMapEditSes
             endLabel = startLabel.ifBlank { formatEditCoord(newEnd) },
             headingDeg = newHeading,
             segmentPolyline = emptyList(),
-            isDirectFallback = false
+            isDirectFallback = false,
+            pendingAutoProject = false
         )
     } else {
-        copy(headingDeg = SegmentBearingCalculator.reverseHeadingDeg(headingDeg ?: 0.0))
+        copy(
+            headingDeg = SegmentBearingCalculator.reverseHeadingDeg(headingDeg ?: 0.0),
+            pendingAutoProject = false
+        )
     }
 }
 

@@ -92,7 +92,8 @@ internal fun relativePuckBearing(bearing: Double, cameraBearing: Double): Float 
 internal fun MapLibreComposition.MapControls(
     modifier: Modifier,
     hazeState: HazeState?,
-    onLocationClick: () -> Unit
+    onLocationClick: () -> Unit,
+    compact: Boolean = false
 ) {
     Column(
         modifier = modifier.padding(end = spacing.md, top = spacing.md, bottom = spacing.md),
@@ -100,8 +101,10 @@ internal fun MapLibreComposition.MapControls(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LocationAndZoomControls(hazeState, onLocationClick)
-        StyleAndCompassControls(hazeState)
-        PlaceControls(hazeState)
+        if (!compact) {
+            StyleAndCompassControls(hazeState)
+            PlaceControls(hazeState)
+        }
     }
 }
 

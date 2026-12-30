@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.designsystem.tokens.ColorTokens
+import dev.chrisbanes.haze.HazeState
 
 private val DOT_SIZE = 10.dp
 
@@ -37,10 +39,12 @@ private val DOT_SIZE = 10.dp
 internal fun ContributionEditTopBanner(
     session: ContributionMapEditSession,
     callbacks: ContributionMapEditCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     LiquidGlassSurface(
         shape = SMapTheme.radius.card,
+        hazeState = hazeState,
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -130,7 +134,7 @@ private fun TwoPointSegmentBanner(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
             ) {
-                SlotLine(dotColor = SMapTheme.colors.primary, text = startLabel, onClick = onPickStart)
+                SlotLine(dotColor = ColorTokens.locationDot, text = startLabel, onClick = onPickStart)
                 SlotLine(dotColor = SMapTheme.colors.danger, text = endLabel, onClick = onPickEnd)
             }
             LiquidGlassIconButton(

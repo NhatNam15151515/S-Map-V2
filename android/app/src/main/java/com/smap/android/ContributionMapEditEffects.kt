@@ -7,13 +7,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.poi.SegmentBearingCalculator
 import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.contribution.resolvePrimaryStreetName
 import com.smap.feature.contribution.resolveRoadAddressLabel
 import com.smap.feature.routing.RouteDrawingViewModel
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val RAW_COORD_REGEX = Regex("^-?\\d+\\.\\d+,\\s*-?\\d+\\.\\d+$")
+private val STREET_PREFIX_REGEX = Regex("^(đường|duong|đ\\.|d\\.)\\s+", RegexOption.IGNORE_CASE)
 
 @Composable
 @Suppress("LongParameterList")
@@ -23,7 +27,7 @@ internal fun ContributionEditEffects(
     activeProvince: String?,
     places: PoiContributionViewModel,
     routes: RouteDrawingViewModel,
-    onUpdateSession: ((ContributionMapEditSession) -> Unit)?,
+    onTransformSession: (((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit)?,
     onRequestFit: () -> Unit
 ) {
     val latestFit by rememberUpdatedState(onRequestFit)
@@ -34,7 +38,8 @@ internal fun ContributionEditEffects(
     LaunchedEffect(session?.clientId, startPoint, endPoint, hasPolyline) {
         if (session != null) latestFit()
     }
-    ContributionEditLabelEffect(session, startPoint, endPoint, tiles, activeProvince, places, onUpdateSession)
+    ContributionEditAutoProjectEffect(session, tiles, activeProvince, places, onTransformSession)
+    ContributionEditLabelEffect(session, startPoint, endPoint, tiles, activeProvince, places, onTransformSession)
     ContributionEditPolylineEffect(
         session,
         startPoint,
@@ -43,9 +48,72 @@ internal fun ContributionEditEffects(
         tiles,
         activeProvince,
         routes,
-        onUpdateSession
+        onTransformSession
     )
 }
+
+@Composable
+private fun ContributionEditAutoProjectEffect(
+    session: ContributionMapEditSession?,
+    tiles: InstalledTiles?,
+    activeProvince: String?,
+    places: PoiContributionViewModel,
+    onTransformSession: (((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit)?
+) {
+    val latestSession by rememberUpdatedState(session)
+    val latestTransform by rememberUpdatedState(onTransformSession)
+    val pending = (session as? ContributionMapEditSession.Speed)?.pendingAutoProject == true
+    LaunchedEffect(session?.clientId, pending) {
+        val current = latestSession as? ContributionMapEditSession.Speed ?: return@LaunchedEffect
+        val transform = latestTransform ?: return@LaunchedEffect
+        if (!current.pendingAutoProject || current.endPoint != null) return@LaunchedEffect
+        val heading = current.headingDeg ?: return@LaunchedEffect
+        val projected = resolveSameStreetProjectedEndpoint(
+            start = current.startPoint,
+            headingDeg = heading,
+            tiles = tiles,
+            activeProvince = activeProvince,
+            places = places
+        )
+        transform { live ->
+            if (live is ContributionMapEditSession.Speed && live.sameEndpointsAs(current)) {
+                live.copy(
+                    endPoint = projected,
+                    endLabel = "",
+                    pendingAutoProject = false
+                )
+            } else {
+                live
+            }
+        }
+    }
+}
+
+private suspend fun resolveSameStreetProjectedEndpoint(
+    start: GeoPoint,
+    headingDeg: Double,
+    tiles: InstalledTiles?,
+    activeProvince: String?,
+    places: PoiContributionViewModel
+): GeoPoint? = withContext(Dispatchers.IO) {
+    val candidate = SegmentBearingCalculator.projectEndpoint(
+        start = start,
+        headingDeg = headingDeg,
+        distanceMeters = DEFAULT_SPEED_SEGMENT_METERS
+    )
+    val startStreet = normalizeStreetKey(
+        places.resolvePrimaryStreetName(start, tiles?.provinceFor(start, activeProvince))
+    )
+    val endStreet = normalizeStreetKey(
+        places.resolvePrimaryStreetName(candidate, tiles?.provinceFor(candidate, activeProvince))
+    )
+    if (startStreet.isNotBlank() && startStreet == endStreet) candidate else null
+}
+
+private fun normalizeStreetKey(raw: String?): String = raw.orEmpty()
+    .trim()
+    .replace(STREET_PREFIX_REGEX, "")
+    .lowercase(Locale.ROOT)
 
 @Composable
 @Suppress("LongParameterList")
@@ -56,17 +124,20 @@ private fun ContributionEditLabelEffect(
     tiles: InstalledTiles?,
     activeProvince: String?,
     places: PoiContributionViewModel,
-    onUpdateSession: ((ContributionMapEditSession) -> Unit)?
+    onTransformSession: (((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit)?
 ) {
     val latestSession by rememberUpdatedState(session)
-    val latestUpdate by rememberUpdatedState(onUpdateSession)
+    val latestTransform by rememberUpdatedState(onTransformSession)
     LaunchedEffect(session?.clientId, startPoint, endPoint) {
         val current = latestSession ?: return@LaunchedEffect
-        val update = latestUpdate ?: return@LaunchedEffect
+        val transform = latestTransform ?: return@LaunchedEffect
         val resolved = resolveEditSessionLabels(current, tiles, activeProvince, places) ?: return@LaunchedEffect
-        val live = latestSession
-        if (live != null && live.sameEndpointsAs(current)) {
-            update(live.withResolvedLabels(resolved.first, resolved.second))
+        transform { live ->
+            if (live.sameEndpointsAs(current)) {
+                live.withResolvedLabels(resolved.first, resolved.second)
+            } else {
+                live
+            }
         }
     }
 }
@@ -81,20 +152,23 @@ private fun ContributionEditPolylineEffect(
     tiles: InstalledTiles?,
     activeProvince: String?,
     routes: RouteDrawingViewModel,
-    onUpdateSession: ((ContributionMapEditSession) -> Unit)?
+    onTransformSession: (((ContributionMapEditSession) -> ContributionMapEditSession) -> Unit)?
 ) {
     val latestSession by rememberUpdatedState(session)
-    val latestUpdate by rememberUpdatedState(onUpdateSession)
+    val latestTransform by rememberUpdatedState(onTransformSession)
     LaunchedEffect(session?.clientId, startPoint, endPoint, hasPolyline) {
         val current = latestSession ?: return@LaunchedEffect
-        val update = latestUpdate ?: return@LaunchedEffect
+        val transform = latestTransform ?: return@LaunchedEffect
         if (hasPolyline) return@LaunchedEffect
         val segment = current.segmentStartEnd() ?: return@LaunchedEffect
         val province = tiles?.provinceFor(segment.first, activeProvince)
         val result = routes.resolveSegmentPolyline(segment.first, segment.second, province)
-        val live = latestSession
-        if (live != null && live.sameEndpointsAs(current)) {
-            update(live.withSegmentPolyline(result.points, result.isDirectFallback))
+        transform { live ->
+            if (live.sameEndpointsAs(current)) {
+                live.withSegmentPolyline(result.points, result.isDirectFallback)
+            } else {
+                live
+            }
         }
     }
 }

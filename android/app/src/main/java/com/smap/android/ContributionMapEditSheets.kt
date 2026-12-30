@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import com.smap.core.designsystem.component.LaneArrowDirection
 import com.smap.core.designsystem.component.LaneArrowIcon
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.component.SMapActionRow
 import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.component.SMapButtonVariant
@@ -52,10 +54,11 @@ import com.smap.core.domain.model.LaneDirection
 import com.smap.core.domain.navigation.LaneSpecCodec
 import com.smap.feature.map.SMapMiniMapCard
 import com.smap.feature.map.SMapMiniMapMode
+import com.smap.feature.navigation.NavigationSpeedometerViewModel
 import com.smap.feature.settings.ContributionMiniMapSpec
+import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 
-private val SPEED_PRESETS = listOf(40, 50, 60, 80)
 private val SPEED_CHIP_SIZE = 44.dp
 private val LANE_BOX_SIZE = 48.dp
 private val DIRECTION_CHIP_WIDTH = 44.dp
@@ -69,10 +72,13 @@ private const val LANE_BORDER_ALPHA = 0.35f
 internal fun ContributionEditDockedSheet(
     session: ContributionMapEditSession,
     callbacks: ContributionMapEditCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     LiquidGlassSurface(
         shape = SMapTheme.radius.sheet,
+        hazeState = hazeState,
+        tone = LiquidGlassTone.Sheet,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = SMapTheme.spacing.sm, vertical = SMapTheme.spacing.sm)
@@ -163,6 +169,7 @@ private fun PoiEditSheetContent(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SpeedEditSheetContent(
     session: ContributionMapEditSession.Speed,
     callbacks: ContributionMapEditCallbacks
@@ -171,11 +178,12 @@ private fun SpeedEditSheetContent(
         title = stringResource(R.string.contribution_edit_speed_title),
         onClose = callbacks.onCancel
     )
-    Row(
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
     ) {
-        SPEED_PRESETS.forEach { limit ->
+        NavigationSpeedometerViewModel.SUPPORTED_SPEED_LIMITS.forEach { limit ->
             val selected = session.speedLimitKmh == limit
             val bg = if (selected) SMapTheme.colors.primary else Color.Transparent
             val textColor = if (selected) Color.White else SMapTheme.colors.content

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -51,6 +53,7 @@ data class MapUiState(
     val line: List<GeoPoint> = emptyList(),
     val routeLines: List<MapRouteLine> = emptyList(),
     val routePreviewActive: Boolean = false,
+    val contributionEditActive: Boolean = false,
     val routeFitRequest: Int = 0,
     val fitBoundsPoints: List<GeoPoint> = emptyList(),
     val fitBoundsRequest: Int = 0,
@@ -153,9 +156,14 @@ private fun MapLibreComposition.MapContent(
         MapPins()
         if (uiState.replay) return@Box
         MapControls(
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = if (uiState.contributionEditActive) {
+                Modifier.align(Alignment.CenterEnd).padding(bottom = EDIT_CONTROLS_BOTTOM_OFFSET)
+            } else {
+                Modifier.align(Alignment.CenterEnd)
+            },
             hazeState = hazeState,
-            onLocationClick = if (simulatedLocation) recenterOnLocation else requestLocation
+            onLocationClick = if (simulatedLocation) recenterOnLocation else requestLocation,
+            compact = uiState.contributionEditActive
         )
     }
 }
@@ -385,6 +393,7 @@ private fun MapLibreComposition.PuckAndPinEffects() {
         camera.styleReady,
         uiState.isNavigating,
         uiState.routePreviewActive,
+        uiState.contributionEditActive,
         uiState.replay,
         uiState.stopPins,
         uiState.destinationPin,
@@ -398,9 +407,9 @@ private fun MapLibreComposition.PuckAndPinEffects() {
 
 private fun MapLibreComposition.updateNativePins(style: Style, state: MapUiState) {
     val showSketchMarkers = (state.drawing || state.replay) && state.sketch.isNotEmpty()
-    val showPins = (state.isNavigating || state.routePreviewActive || state.replay) &&
+    val showPins = (state.isNavigating || state.routePreviewActive || state.replay || state.contributionEditActive) &&
         !showSketchMarkers &&
-        state.viewportPois.isEmpty()
+        (state.contributionEditActive || state.viewportPois.isEmpty())
     MapPuckAndPinLayers.updatePins(
         style,
         showPins,
@@ -411,4 +420,5 @@ private fun MapLibreComposition.updateNativePins(style: Style, state: MapUiState
     )
 }
 
+private val EDIT_CONTROLS_BOTTOM_OFFSET = 220.dp
 private const val CAMERA_IDLE_DEBOUNCE_MILLIS = 120L

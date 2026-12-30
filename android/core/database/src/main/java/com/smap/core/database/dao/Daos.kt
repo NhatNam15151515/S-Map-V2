@@ -14,6 +14,9 @@ import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.poi.ContributionTimelineCodec
+import com.smap.core.domain.poi.ContributionTimelineEvent
+import com.smap.core.domain.poi.ContributionTimelineEventType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -153,6 +156,7 @@ interface CustomRouteDao {
 }
 
 @Dao
+@Suppress("TooManyFunctions")
 interface SpeedLimitContributionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: SpeedLimitContributionEntity)
@@ -191,11 +195,18 @@ interface SpeedLimitContributionDao {
     )
     suspend fun markSynced(clientIds: List<String>)
 
+    @Query(
+        "UPDATE ${DatabaseSchema.TABLE_SPEED_LIMIT_CONTRIBUTIONS} " +
+            "SET endLat = :endLat, endLon = :endLon, updatedAtMs = :updatedAtMs, isSynced = 0 " +
+            "WHERE clientId = :clientId"
+    )
+    suspend fun updateEndPoint(clientId: String, endLat: Double, endLon: Double, updatedAtMs: Long)
+
     /**
      * Inserts or replaces an existing local contribution within 25m and +/-45 deg heading
      * to prevent duplicate local signs at the same road spot.
      */
-    suspend fun upsertDeduplicated(item: SpeedLimitContributionEntity) {
+    suspend fun upsertDeduplicated(item: SpeedLimitContributionEntity): String {
         val existing = getAll()
         val candidatePoint = GeoPoint(item.lat, item.lon)
         val duplicate = existing.firstOrNull { old ->
@@ -207,11 +218,12 @@ interface SpeedLimitContributionDao {
             dist <= DatabaseSchema.SPEED_DEDUP_RADIUS_METERS && headingClose
         }
         val toSave = if (duplicate != null) {
-            item.copy(clientId = duplicate.clientId, isSynced = false)
+            mergeSpeedLimitDuplicate(duplicate, item)
         } else {
             item
         }
         upsert(toSave)
+        return toSave.clientId
     }
 }
 
@@ -321,4 +333,45 @@ interface LaneContributionDao {
         }
         upsert(toSave)
     }
+}
+
+private fun mergeSpeedLimitDuplicate(
+    duplicate: SpeedLimitContributionEntity,
+    incoming: SpeedLimitContributionEntity
+): SpeedLimitContributionEntity {
+    val isSinglePointQuickSave = incoming.endLat == null && incoming.endLon == null
+    val mergedVehicle = if (isSinglePointQuickSave && incoming.vehicleType == DatabaseSchema.VEHICLE_ALL) {
+        duplicate.vehicleType
+    } else {
+        incoming.vehicleType
+    }
+    return incoming.copy(
+        clientId = duplicate.clientId,
+        createdAtMs = duplicate.createdAtMs,
+        endLat = incoming.endLat ?: duplicate.endLat,
+        endLon = incoming.endLon ?: duplicate.endLon,
+        isBridge = if (isSinglePointQuickSave) duplicate.isBridge else incoming.isBridge,
+        vehicleType = mergedVehicle,
+        timelineJson = mergeTimelineJson(duplicate.timelineJson, incoming.timelineJson),
+        isSynced = false
+    )
+}
+
+private fun mergeTimelineJson(existingRaw: String, incomingRaw: String): String {
+    val existing = ContributionTimelineCodec.decode(existingRaw)
+    val incoming = ContributionTimelineCodec.decode(incomingRaw)
+    if (existing.isEmpty()) return incomingRaw
+    if (incoming.isEmpty()) return existingRaw
+    val appended = incoming.map { event ->
+        if (event.type == ContributionTimelineEventType.CREATED) {
+            ContributionTimelineEvent(
+                type = ContributionTimelineEventType.EDITED,
+                timestampMs = event.timestampMs,
+                note = event.note
+            )
+        } else {
+            event
+        }
+    }
+    return ContributionTimelineCodec.encode(existing + appended)
 }

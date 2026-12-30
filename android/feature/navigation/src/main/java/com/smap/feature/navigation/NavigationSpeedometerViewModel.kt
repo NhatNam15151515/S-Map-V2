@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.smap.core.database.dao.SpeedLimitContributionDao
 import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.SpeedLimitContributionEntity
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.SpeedSource
 import com.smap.core.domain.poi.ContributionTimelineCodec
@@ -46,8 +47,20 @@ class NavigationSpeedometerViewModel @Inject constructor(
 
     var activeProvinceId: String = ""
     var activeBaseDataVersion: String = ""
+    private var activeSegment: ActiveManualSpeedSegment? = null
+    private var lastPointOnSameRoad: GeoPoint? = null
 
-    fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?, originalLimit: Int? = null) {
+    @Suppress("LongParameterList")
+    fun saveManualLimit(
+        limitKmh: Int,
+        point: GeoPoint?,
+        headingDeg: Double?,
+        originalLimit: Int? = null,
+        endPoint: GeoPoint? = null,
+        isBridge: Boolean = false,
+        stepIndex: Int? = null,
+        streetName: String = ""
+    ) {
         val supportedLimit = limitKmh in SUPPORTED_SPEED_LIMITS || limitKmh == originalLimit
         if (!supportedLimit || point == null) {
             state.update { it.copy(saveFailed = true) }
@@ -58,15 +71,20 @@ class NavigationSpeedometerViewModel @Inject constructor(
         val timeline = ContributionTimelineCodec.encode(
             listOf(ContributionTimelineEvent(ContributionTimelineEventType.CREATED, now, "$limitKmh km/h"))
         )
+        val previous = activeSegment
         viewModelScope.launch {
             runCatching {
-                speedLimitDao.upsertDeduplicated(
+                closePreviousSegmentIfContinued(previous, point, headingDeg, stepIndex, streetName)
+                val savedId = speedLimitDao.upsertDeduplicated(
                     SpeedLimitContributionEntity(
                         clientId = UUID.randomUUID().toString(),
                         lat = point.lat,
                         lon = point.lon,
+                        endLat = endPoint?.lat,
+                        endLon = endPoint?.lon,
                         speedLimitKmh = limitKmh,
                         headingDeg = headingDeg,
+                        isBridge = isBridge,
                         source = SpeedSource.USER_MANUAL.name.lowercase(Locale.ROOT),
                         confidence = CONFIDENCE_CERTAIN,
                         createdAtMs = now,
@@ -77,6 +95,16 @@ class NavigationSpeedometerViewModel @Inject constructor(
                         timelineJson = timeline
                     )
                 )
+                val initialEndMeters = endPoint?.let { MapGeometryUtils.haversineMeters(point, it) } ?: 0.0
+                activeSegment = ActiveManualSpeedSegment(
+                    clientId = savedId,
+                    startPoint = point,
+                    headingDeg = headingDeg,
+                    stepIndex = stepIndex,
+                    streetName = streetName.trim(),
+                    initialEndMeters = initialEndMeters
+                )
+                lastPointOnSameRoad = point
             }.onSuccess {
                 state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
             }.onFailure {
@@ -85,9 +113,82 @@ class NavigationSpeedometerViewModel @Inject constructor(
         }
     }
 
+    fun onRouteProgress(point: GeoPoint?, stepIndex: Int?, streetName: String, headingDeg: Double?) {
+        val current = activeSegment ?: return
+        if (point == null) return
+        if (isSameRoad(current, stepIndex, streetName, headingDeg)) {
+            lastPointOnSameRoad = point
+        } else {
+            finalizeActiveSegment()
+        }
+    }
+
     fun clearSessionLimit() {
+        finalizeActiveSegment()
         state.update { it.copy(lastSavedLimitKmh = null, saveFailed = false) }
     }
+
+    private suspend fun closePreviousSegmentIfContinued(
+        previous: ActiveManualSpeedSegment?,
+        nextPoint: GeoPoint,
+        headingDeg: Double?,
+        stepIndex: Int?,
+        streetName: String
+    ) {
+        if (previous == null) return
+        val dist = MapGeometryUtils.haversineMeters(previous.startPoint, nextPoint)
+        val sameRoad = isSameRoad(previous, stepIndex, streetName, headingDeg)
+        if (sameRoad && dist > DatabaseSchema.SPEED_DEDUP_RADIUS_METERS) {
+            speedLimitDao.updateEndPoint(
+                previous.clientId,
+                nextPoint.lat,
+                nextPoint.lon,
+                System.currentTimeMillis()
+            )
+        }
+    }
+
+    private fun finalizeActiveSegment() {
+        val current = activeSegment ?: return
+        val lastPoint = lastPointOnSameRoad
+        activeSegment = null
+        lastPointOnSameRoad = null
+        if (lastPoint == null) return
+        val travelled = MapGeometryUtils.haversineMeters(current.startPoint, lastPoint)
+        if (travelled > current.initialEndMeters && travelled > DatabaseSchema.SPEED_DEDUP_RADIUS_METERS) {
+            val now = System.currentTimeMillis()
+            viewModelScope.launch {
+                runCatching {
+                    speedLimitDao.updateEndPoint(current.clientId, lastPoint.lat, lastPoint.lon, now)
+                }
+            }
+        }
+    }
+
+    private fun isSameRoad(
+        segment: ActiveManualSpeedSegment,
+        stepIndex: Int?,
+        streetName: String,
+        headingDeg: Double?
+    ): Boolean {
+        val headingCompatible = segment.headingDeg == null ||
+            headingDeg == null ||
+            MapGeometryUtils.angularDiffDegrees(segment.headingDeg, headingDeg) <=
+            DatabaseSchema.SPEED_DEDUP_HEADING_TOLERANCE_DEG
+        val sameStep = segment.stepIndex != null && stepIndex != null && segment.stepIndex == stepIndex
+        val sameStreet = segment.streetName.isNotBlank() &&
+            segment.streetName.equals(streetName.trim(), ignoreCase = true)
+        return headingCompatible && (sameStep || (segment.stepIndex == null && sameStreet))
+    }
+
+    private data class ActiveManualSpeedSegment(
+        val clientId: String,
+        val startPoint: GeoPoint,
+        val headingDeg: Double?,
+        val stepIndex: Int?,
+        val streetName: String,
+        val initialEndMeters: Double
+    )
 
     fun speakTurnInstruction(message: String) {
         voiceAlertSpeaker.speak(message, VoiceAlertPriority.NORMAL)

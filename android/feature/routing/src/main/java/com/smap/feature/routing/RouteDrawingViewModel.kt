@@ -6,8 +6,8 @@ import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.MultiProvinceRoutingManager
+import com.smap.core.data.province.SegmentPolylineResult
 import com.smap.core.domain.config.NavigationConfig
-import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.location.LiveNavigationRunner
@@ -44,11 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class RoutePanel { MAP, POINTS, LIBRARY, SAVE, EXIT }
-
-data class SegmentPolylineResult(
-    val points: List<GeoPoint>,
-    val isDirectFallback: Boolean
-)
 
 data class DrawingState(
     val navigation: NavigationState = NavigationState(),
@@ -278,27 +273,7 @@ class RouteDrawingViewModel @Inject constructor(
         start: GeoPoint,
         end: GeoPoint,
         preferredProvinceCode: String? = null
-    ): SegmentPolylineResult = withContext(Dispatchers.IO) {
-        val direct = listOf(start, end)
-        val straightMeters = MapGeometryUtils.haversineMeters(start, end)
-        if (straightMeters < MIN_SEGMENT_ROUTE_METERS) {
-            SegmentPolylineResult(points = direct, isDirectFallback = false)
-        } else {
-            val outcome = manager.calculateRoute(
-                waypoints = direct,
-                profile = VehicleProfile.MOTORCYCLE,
-                includeAlternatives = false,
-                preferredProvinceCode = preferredProvinceCode
-            )
-            val route = (outcome as? RoutingOutcome.Success)?.primary
-            val maxAllowedMeters = maxOf(straightMeters * SEGMENT_UTURN_RATIO, SEGMENT_UTURN_MIN_METERS)
-            if (route != null && route.polyline.size >= 2 && route.distanceMeters <= maxAllowedMeters) {
-                SegmentPolylineResult(points = route.polyline, isDirectFallback = false)
-            } else {
-                SegmentPolylineResult(points = direct, isDirectFallback = true)
-            }
-        }
-    }
+    ): SegmentPolylineResult = manager.resolveSegmentPolyline(start, end, preferredProvinceCode)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeFreeDrive(province: String?) = flow {
@@ -406,11 +381,5 @@ class RouteDrawingViewModel @Inject constructor(
                 state.update { it.copy(busy = false) }
             }
         }
-    }
-
-    private companion object {
-        const val MIN_SEGMENT_ROUTE_METERS = 5.0
-        const val SEGMENT_UTURN_RATIO = 2.5
-        const val SEGMENT_UTURN_MIN_METERS = 300.0
     }
 }

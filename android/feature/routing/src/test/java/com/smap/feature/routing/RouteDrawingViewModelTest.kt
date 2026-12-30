@@ -184,7 +184,9 @@ class RouteDrawingViewModelTest {
         assertEquals("Main Street", started.labels[points.first()])
         assertEquals(points, controller.state.value.activeRoute?.polyline)
         gpsTicks.tryEmit(GpsTick(points[1], TEST_SPEED_MPS, 0.0, TEST_ACCURACY_METERS, TEST_TIMESTAMP_MS))
-        assertEquals(points[1], editor.ui.first { it.bearing != null }.position)
+        val moved = editor.ui.first { it.position == points[1] }
+        assertEquals(points[1], moved.position)
+        assertTrue(moved.bearing != null)
         editor.exit()
         assertFalse(runner.isRunning())
         assertEquals(null, controller.state.value.activeRoute)

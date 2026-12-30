@@ -93,12 +93,19 @@ class NavigationSessionController(
 
         val firstStep = route.steps.firstOrNull()
         val secondStep = route.steps.getOrNull(1)
+        val initialBearing = if (route.polyline.size >= 2) {
+            MapGeometryUtils.bearingDegrees(route.polyline[0], route.polyline[1])
+        } else {
+            null
+        }
         _state.value = NavigationState(
             status = NavigationStatus.NAVIGATING,
             activeRoute = route,
             originalSpeedLimitKmh = firstStep?.maxSpeedKmh,
             activeSpeedLimitKmh = firstStep?.maxSpeedKmh,
             snappedPosition = route.polyline.firstOrNull(),
+            cameraBearingDeg = initialBearing,
+            travelBearingDeg = initialBearing,
             currentStepIndex = 0,
             currentStreetName = firstStep?.streetName.orEmpty(),
             distanceToNextTurnMeters = firstStep?.distanceMeters ?: 0.0,
