@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,14 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.smap.core.designsystem.R as DesignSystemR
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapSlidingOptionRow
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.poi.SavedPlaceLabel
 import dev.chrisbanes.haze.HazeState
@@ -104,42 +100,22 @@ private fun SavedPlaceOptions(
     onSelect: (SavedPlaceLabel) -> Unit,
     hazeState: HazeState?
 ) {
-    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = SMapTheme.radius.input, hazeState = hazeState) {
-        Column(
-            modifier = Modifier.selectableGroup().padding(SMapTheme.spacing.xxs),
-            verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
-        ) {
-            SavedPlaceLabel.entries.chunked(2).forEach { options ->
-                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)) {
-                    options.forEach { label ->
-                        SavedPlaceOption(
-                            label = label,
-                            selected = selected == label,
-                            onClick = { onSelect(label) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SavedPlaceOption(label: SavedPlaceLabel, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    LiquidGlassSelectionSurface(
+    SMapSlidingOptionRow(
+        items = SavedPlaceLabel.entries,
         selected = selected,
-        modifier = modifier.selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-    ) {
+        onSelect = onSelect,
+        scrollable = true,
+        hazeState = hazeState,
+        itemHorizontalPadding = SMapTheme.spacing.sm
+    ) { label, isSelected ->
         Row(
-            modifier = Modifier.heightIn(min = SMapTheme.spacing.xxl),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
         ) {
             Icon(label.savedPlaceIcon, contentDescription = null, tint = label.savedPlaceColor(SMapTheme.isDarkTheme))
             Text(
                 text = stringResource(label.savedPlaceTitleRes),
-                color = SMapTheme.colors.content,
+                color = if (isSelected) SMapTheme.colors.selectionContent else SMapTheme.colors.content,
                 style = SMapTheme.typography.label
             )
         }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -28,11 +27,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassIconButton
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
+import com.smap.core.designsystem.component.SMapSlidingTextRow
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -48,7 +46,7 @@ fun SettingsScreen(
     bottomContentPadding: Dp = 0.dp,
     onOpenSpeedAlerts: () -> Unit,
     onOpenMapContributions: () -> Unit,
-    onOpenWallpaper: () -> Unit = {}
+    onOpenAppearance: () -> Unit = {}
 ) {
     val prefs by model.preferences.collectAsState(UserPreferences())
     val packs by model.packs.collectAsState()
@@ -74,68 +72,28 @@ fun SettingsScreen(
         }
         item {
             SettingsCard(hazeState = backdropHaze) {
-                Text(stringResource(R.string.theme))
-                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                    AppThemeMode.entries.forEach { mode ->
-                        Option(prefs.themeMode == mode, themeLabel(mode)) { model.theme(mode) }
-                    }
-                }
-                Text(stringResource(R.string.language))
-                Row(horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-                    Option(prefs.locale == VI, R.string.vietnamese) { model.language(VI) }
-                    Option(prefs.locale == EN, R.string.english) { model.language(EN) }
-                }
+                Text(
+                    text = stringResource(R.string.language),
+                    style = SMapTheme.typography.label,
+                    color = SMapTheme.colors.mutedContent
+                )
+                SMapSlidingTextRow(
+                    items = LANGUAGE_OPTIONS,
+                    selected = prefs.locale,
+                    onSelect = model::language,
+                    label = { stringResource(if (it == VI) R.string.vietnamese else R.string.english) },
+                    hazeState = backdropHaze
+                )
             }
         }
-        item { SeasonalThemeSection(prefs, model, backdropHaze) }
-        item {
-            SettingsLink(R.string.app_wallpaper_settings, onOpenWallpaper, backdropHaze)
-        }
-        item {
-            SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts, backdropHaze)
-        }
+        item { SettingsLink(R.string.appearance_settings_title, onOpenAppearance, backdropHaze) }
+        item { SettingsLink(R.string.speed_alert_settings, onOpenSpeedAlerts, backdropHaze) }
         item { SettingsLink(R.string.map_contributions, onOpenMapContributions, backdropHaze) }
     }
 }
 
 @Composable
-private fun SeasonalThemeSection(
-    prefs: UserPreferences,
-    model: SettingsViewModel,
-    hazeState: HazeState?
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-        Text(
-            stringResource(R.string.seasonal_effect_title),
-            style = SMapTheme.typography.label,
-            color = SMapTheme.colors.mutedContent
-        )
-        SeasonalEffectGallery(
-            selected = prefs.seasonalEffect,
-            onSelect = model::seasonalEffect
-        )
-        Text(
-            stringResource(R.string.theme_preset_title),
-            style = SMapTheme.typography.label,
-            color = SMapTheme.colors.mutedContent
-        )
-        ThemePresetGallery(
-            selected = prefs.themePreset,
-            onSelect = model::themePreset
-        )
-        SettingsCard(hazeState = hazeState) {
-            Toggle(R.string.tint_map_with_theme, prefs.tintMapWithTheme, model::tintMapWithTheme)
-        }
-        MapColorSchemeSelector(
-            selected = prefs.mapColorSchemeMode,
-            onSelect = model::mapColorSchemeMode,
-            hazeState = hazeState
-        )
-    }
-}
-
-@Composable
-private fun SettingsLink(label: Int, onOpen: () -> Unit, hazeState: HazeState?) {
+internal fun SettingsLink(label: Int, onOpen: () -> Unit, hazeState: HazeState?) {
     SettingsCard(
         modifier = Modifier.clickable(role = Role.Button, onClick = onOpen),
         hazeState = hazeState
@@ -166,26 +124,7 @@ fun OfflineMapDownloadScreen(model: ProvinceMapViewModel, onBack: () -> Unit) {
 
 private const val VI = "vi"
 private const val EN = "en"
-
-private fun themeLabel(mode: AppThemeMode): Int = when (mode) {
-    AppThemeMode.SYSTEM -> R.string.system_theme
-    AppThemeMode.LIGHT -> R.string.light
-    AppThemeMode.DARK -> R.string.dark
-}
-
-@Composable
-private fun Option(selected: Boolean, label: Int, click: () -> Unit) {
-    LiquidGlassSelectionSurface(
-        selected = selected,
-        modifier = Modifier
-            .selectable(selected = selected, role = Role.RadioButton, onClick = click)
-    ) {
-        Text(
-            stringResource(label),
-            color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent
-        )
-    }
-}
+private val LANGUAGE_OPTIONS = listOf(VI, EN)
 
 @Composable
 internal fun Toggle(label: Int, value: Boolean, change: (Boolean) -> Unit) {

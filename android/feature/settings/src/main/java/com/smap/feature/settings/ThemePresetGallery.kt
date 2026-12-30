@@ -7,14 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -27,14 +21,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.smap.core.database.datastore.AppThemePreset
 import com.smap.core.database.datastore.MapColorSchemeMode
 import com.smap.core.database.datastore.SeasonalEffectMode
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
-import com.smap.core.designsystem.component.SMapSegmentedTabs
+import com.smap.core.designsystem.component.SMapSlidingOptionRow
+import com.smap.core.designsystem.component.SMapSlidingTextRow
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.theme.SMapThemePreset
 import com.smap.core.designsystem.tokens.ThemePresetPalettes
@@ -43,55 +36,43 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 internal fun SeasonalEffectGallery(
     selected: SeasonalEffectMode,
-    onSelect: (SeasonalEffectMode) -> Unit
+    onSelect: (SeasonalEffectMode) -> Unit,
+    hazeState: HazeState? = null
 ) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
-        contentPadding = PaddingValues(vertical = SMapTheme.spacing.xxs)
-    ) {
-        items(SeasonalEffectMode.entries, key = SeasonalEffectMode::name) { effect ->
-            val isSelected = effect == selected
-            LiquidGlassSelectionSurface(
-                selected = isSelected,
-                modifier = Modifier.selectable(
-                    selected = isSelected,
-                    role = Role.RadioButton,
-                    onClick = { onSelect(effect) }
-                )
-            ) {
-                Text(
-                    text = stringResource(seasonalEffectLabel(effect)),
-                    color = if (isSelected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
-                    style = SMapTheme.typography.label
-                )
-            }
-        }
-    }
+    SMapSlidingTextRow(
+        items = SeasonalEffectMode.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { stringResource(seasonalEffectLabel(it)) },
+        scrollable = true,
+        hazeState = hazeState
+    )
 }
 
 @Composable
 internal fun ThemePresetGallery(
     selected: AppThemePreset,
-    onSelect: (AppThemePreset) -> Unit
+    onSelect: (AppThemePreset) -> Unit,
+    hazeState: HazeState? = null
 ) {
     val isDark = SMapTheme.isDarkTheme
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
-        contentPadding = PaddingValues(vertical = SMapTheme.spacing.xxs)
-    ) {
-        items(AppThemePreset.entries, key = AppThemePreset::name) { preset ->
-            val palette = ThemePresetPalettes.resolveBackdrop(preset.toDesignPreset(), isDark)
-            val isSelected = preset == selected
-            ThemeSwatchCard(
-                label = stringResource(themePresetLabel(preset)),
-                startColor = palette.previewStart,
-                endColor = palette.previewEnd,
-                selected = isSelected,
-                onClick = { onSelect(preset) }
-            )
-        }
+    SMapSlidingOptionRow(
+        items = AppThemePreset.entries,
+        selected = selected,
+        onSelect = onSelect,
+        scrollable = true,
+        hazeState = hazeState,
+        height = SWATCH_ROW_HEIGHT,
+        shape = SMapTheme.radius.card,
+        itemHorizontalPadding = SMapTheme.spacing.xs
+    ) { preset, isSelected ->
+        val palette = ThemePresetPalettes.resolveBackdrop(preset.toDesignPreset(), isDark)
+        ThemeSwatchItem(
+            label = stringResource(themePresetLabel(preset)),
+            startColor = palette.previewStart,
+            endColor = palette.previewEnd,
+            selected = isSelected
+        )
     }
 }
 
@@ -107,7 +88,7 @@ internal fun MapColorSchemeSelector(
             style = SMapTheme.typography.label,
             color = SMapTheme.colors.mutedContent
         )
-        SMapSegmentedTabs(
+        SMapSlidingTextRow(
             items = MapColorSchemeMode.entries,
             selected = selected,
             onSelect = onSelect,
@@ -118,56 +99,45 @@ internal fun MapColorSchemeSelector(
 }
 
 @Composable
-private fun ThemeSwatchCard(
+private fun ThemeSwatchItem(
     label: String,
     startColor: Color,
     endColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit
+    selected: Boolean
 ) {
-    val spacing = SMapTheme.spacing
-    LiquidGlassSelectionSurface(
-        selected = selected,
-        modifier = Modifier
-            .width(SWATCH_CARD_WIDTH)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+    Column(
+        modifier = Modifier.width(SWATCH_ITEM_WIDTH),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = spacing.xxs),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                .size(SWATCH_DOT_SIZE)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(startColor, endColor)))
+                .border(
+                    width = SWATCH_BORDER_WIDTH,
+                    color = Color.White.copy(alpha = SWATCH_BORDER_ALPHA),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(SWATCH_DOT_SIZE)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(startColor, endColor)))
-                    .border(
-                        width = SWATCH_BORDER_WIDTH,
-                        color = Color.White.copy(alpha = SWATCH_BORDER_ALPHA),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(SWATCH_CHECK_SIZE)
-                    )
-                }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(SWATCH_CHECK_SIZE)
+                )
             }
-            Text(
-                text = label,
-                color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
-                style = SMapTheme.typography.navigationLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
+        Text(
+            text = label,
+            color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
+            style = SMapTheme.typography.navigationLabel,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -210,8 +180,9 @@ private fun mapColorSchemeLabel(mode: MapColorSchemeMode): Int = when (mode) {
     MapColorSchemeMode.DARK -> R.string.dark
 }
 
-private val SWATCH_CARD_WIDTH = 86.dp
-private val SWATCH_DOT_SIZE = 32.dp
-private val SWATCH_CHECK_SIZE = 18.dp
+private val SWATCH_ROW_HEIGHT = 76.dp
+private val SWATCH_ITEM_WIDTH = 74.dp
+private val SWATCH_DOT_SIZE = 30.dp
+private val SWATCH_CHECK_SIZE = 16.dp
 private val SWATCH_BORDER_WIDTH = 1.5.dp
 private const val SWATCH_BORDER_ALPHA = 0.85f

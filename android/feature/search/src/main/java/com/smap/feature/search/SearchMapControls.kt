@@ -2,14 +2,14 @@
 
 package com.smap.feature.search
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Coffee
@@ -25,11 +25,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.component.LiquidGlassPill
+import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.SMapSlidingOptionRow
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -80,41 +84,39 @@ fun SearchCategoryChips(
     horizontalContentPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md
 ) {
     val options = if (includeAll) SEARCH_CATEGORIES else SEARCH_CATEGORIES.filterNot { it.id == SearchCategoryId.ALL }
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = horizontalContentPadding)
-    ) {
-        items(options, key = SearchCategoryOption::id) { category ->
-            val selected = category.id == selectedCategory
-            LiquidGlassPill(
-                modifier = Modifier.selectable(
-                    selected = selected,
-                    role = Role.RadioButton,
-                    onClick = { onCategorySelected(category.id) }
-                ),
-                selected = selected,
-                hazeState = hazeState
-            ) {
-                category.icon?.let { icon ->
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
-                    )
-                }
-                Text(
-                    text = stringResource(category.label),
-                    modifier = Modifier.padding(
-                        start = if (category.icon == null) SMapTheme.spacing.xxs else SMapTheme.spacing.xs
-                    ),
-                    color = SMapTheme.colors.content,
-                    style = SMapTheme.typography.label
-                )
+    val selectedOption = options.firstOrNull { it.id == selectedCategory }
+    SMapSlidingOptionRow(
+        items = options,
+        selected = selectedOption,
+        onSelect = { onCategorySelected(it.id) },
+        modifier = modifier.padding(horizontal = horizontalContentPadding),
+        scrollable = true,
+        hazeState = hazeState,
+        tone = LiquidGlassTone.MapOverlay,
+        itemHorizontalPadding = SMapTheme.spacing.sm
+    ) { category, selected ->
+        val tint by animateColorAsState(
+            targetValue = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
+            animationSpec = tween(durationMillis = CHIP_TINT_MILLIS, easing = FastOutSlowInEasing),
+            label = "categoryChipTint"
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
+        ) {
+            category.icon?.let { icon ->
+                Icon(imageVector = icon, contentDescription = null, tint = tint)
             }
+            Text(
+                text = stringResource(category.label),
+                color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.content,
+                style = SMapTheme.typography.label
+            )
         }
     }
 }
+
+private const val CHIP_TINT_MILLIS = 260
 
 @Composable
 fun SearchThisAreaButton(

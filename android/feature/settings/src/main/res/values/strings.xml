@@ -107,4 +107,5 @@
     <string name="map_color_scheme_title">Map appearance</string>
     <string name="map_color_scheme_auto">Auto Day/Night</string>
     <string name="tint_map_with_theme">Tint map surface with theme</string>
+    <string name="appearance_settings_title">Appearance &amp; Themes</string>
 </resources>

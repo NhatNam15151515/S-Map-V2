@@ -80,12 +80,32 @@ fun LiquidGlassSelectionSurface(
     val colors = SMapTheme.colors
     val glass = SMapTheme.glass
     val rim = liquidGlassRim()
+    val isDark = SMapTheme.isDarkTheme
+    val thumbTopAlpha = if (isDark) SELECTION_TOP_ALPHA_DARK else SELECTION_TOP_ALPHA_LIGHT
+    val thumbBottomAlpha = if (isDark) SELECTION_BOTTOM_ALPHA_DARK else SELECTION_BOTTOM_ALPHA_LIGHT
+    val glassBrush = Brush.verticalGradient(
+        colors = listOf(
+            colors.rimHighlight.copy(alpha = thumbTopAlpha),
+            colors.glassSurface,
+            colors.rimHighlight.copy(alpha = thumbBottomAlpha)
+        )
+    )
+    val thumbShadow = colors.shadow.copy(alpha = glass.shadowAlpha * SELECTION_SHADOW_FACTOR)
 
-    Box(modifier = modifier.clip(shape)) {
+    Box(modifier = modifier) {
         if (selected) {
             Box(
                 Modifier.matchParentSize()
+                    .shadow(
+                        elevation = SMapTheme.spacing.xxs,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = thumbShadow,
+                        spotColor = thumbShadow
+                    )
+                    .clip(shape)
                     .background(colors.rimHighlight.copy(alpha = glass.selectionSurfaceAlpha), shape)
+                    .background(glassBrush, shape)
                     .border(BorderStroke(glass.borderWidth, rim), shape)
             )
         }
@@ -93,15 +113,25 @@ fun LiquidGlassSelectionSurface(
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .clip(shape)
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 contentAlignment = Alignment.Center,
                 content = content
             )
         } else {
-            content()
+            Box(
+                modifier = Modifier.matchParentSize().clip(shape),
+                content = content
+            )
         }
     }
 }
+
+private const val SELECTION_TOP_ALPHA_LIGHT = 0.56f
+private const val SELECTION_BOTTOM_ALPHA_LIGHT = 0.20f
+private const val SELECTION_TOP_ALPHA_DARK = 0.26f
+private const val SELECTION_BOTTOM_ALPHA_DARK = 0.08f
+private const val SELECTION_SHADOW_FACTOR = 0.85f
 
 private fun Modifier.glassTintOverlay(tintOverlay: Color, shape: Shape): Modifier = if (
     tintOverlay != Color.Unspecified && tintOverlay.alpha > 0f

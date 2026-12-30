@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -28,14 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
+import androidx.compose.ui.unit.dp
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.component.SMapButton
 import com.smap.core.designsystem.component.SMapButtonVariant
+import com.smap.core.designsystem.component.SMapSlidingOptionRow
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.routing.CalculatedRoute
@@ -158,37 +157,32 @@ private fun RoutePreviewContent(
 
 @Composable
 private fun RouteAlternatives(state: RoutePreviewUiState, onSelect: (Int) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)
-    ) {
-        state.alternatives.forEachIndexed { index, route ->
-            val selected = state.selectedRouteIndex == index
-            LiquidGlassSelectionSurface(
-                selected = selected,
-                modifier = Modifier
-                    .selectable(
-                        selected = selected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(index) }
-                    ),
-                shape = SMapTheme.radius.card
-            ) {
-                Column {
-                    Text(
-                        stringResource(R.string.route_preview_option, index + ROUTE_INDEX_OFFSET),
-                        color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
-                    )
-                    Text(
-                        stringResource(
-                            R.string.route_preview_summary,
-                            route.distanceMeters / METERS_PER_KILOMETER,
-                            route.durationSeconds.toLong().toMinutes().coerceAtLeast(MINIMUM_ROUTE_MINUTES)
-                        ),
-                        color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent
-                    )
-                }
-            }
+    val indices = state.alternatives.indices.toList()
+    SMapSlidingOptionRow(
+        items = indices,
+        selected = state.selectedRouteIndex,
+        onSelect = onSelect,
+        scrollable = indices.size > MAX_FIXED_ROUTE_OPTIONS,
+        height = ROUTE_OPTION_ROW_HEIGHT,
+        shape = SMapTheme.radius.card,
+        itemHorizontalPadding = SMapTheme.spacing.sm
+    ) { index, selected ->
+        val route = state.alternatives[index]
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(R.string.route_preview_option, index + ROUTE_INDEX_OFFSET),
+                color = if (selected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
+                style = SMapTheme.typography.label
+            )
+            Text(
+                stringResource(
+                    R.string.route_preview_summary,
+                    route.distanceMeters / METERS_PER_KILOMETER,
+                    route.durationSeconds.toLong().toMinutes().coerceAtLeast(MINIMUM_ROUTE_MINUTES)
+                ),
+                color = if (selected) SMapTheme.colors.content else SMapTheme.colors.mutedContent,
+                style = SMapTheme.typography.navigationLabel
+            )
         }
     }
 }
@@ -285,6 +279,8 @@ private const val MIN_DRAW_WAYPOINTS = 2
 private const val METERS_PER_KILOMETER = 1_000.0
 private const val MINIMUM_ROUTE_MINUTES = 1L
 private const val ROUTE_INDEX_OFFSET = 1
+private const val MAX_FIXED_ROUTE_OPTIONS = 3
+private val ROUTE_OPTION_ROW_HEIGHT = 60.dp
 private const val PREVIEW_LATITUDE = 10.0
 private const val PREVIEW_LONGITUDE = 106.0
 private const val PREVIEW_DESTINATION_LATITUDE = 10.05
