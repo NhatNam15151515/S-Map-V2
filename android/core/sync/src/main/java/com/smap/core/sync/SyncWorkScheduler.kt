@@ -50,7 +50,7 @@ object SyncWorkScheduler {
             )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, INITIAL_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
-        workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.KEEP, req)
+        workManager.enqueueUniqueWork(UNIQUE_SYNC_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
 
     inline fun <reified W : ListenableWorker> enqueueDailyManifestCheck(workManager: WorkManager) {
