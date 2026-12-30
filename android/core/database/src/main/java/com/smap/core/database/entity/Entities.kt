@@ -46,6 +46,24 @@ data class RecentSearchEntity(
     val isSynced: Boolean = false
 )
 
+@Entity(
+    tableName = DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES,
+    indices = [Index(value = ["viewedAtMs"])]
+)
+data class RecentlyViewedPlaceEntity(
+    @PrimaryKey val poiKey: String,
+    val name: String,
+    val address: String,
+    val category: String,
+    val street: String = "",
+    val houseNumber: String = "",
+    val lat: Double,
+    val lon: Double,
+    val viewedAtMs: Long,
+    val viewCount: Int = 1,
+    val source: String = DatabaseSchema.RECENT_PLACE_SOURCE_MAP_TAP
+)
+
 @Entity(tableName = DatabaseSchema.TABLE_CUSTOM_ROUTES)
 data class CustomRouteEntity(
     @PrimaryKey val clientId: String,

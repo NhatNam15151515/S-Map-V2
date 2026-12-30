@@ -45,6 +45,10 @@ data class BadgeColorPair(
     val border: Color
 )
 
+data class MapPoiColors(val badge: Color, val lightLabel: Color, val darkLabel: Color) {
+    fun label(isDark: Boolean): Color = if (isDark) darkLabel else lightLabel
+}
+
 data class StatusBadgePalette(
     val neutral: BadgeColorPair,
     val info: BadgeColorPair,
@@ -70,6 +74,26 @@ data class SMapColors(
 )
 
 object ColorTokens {
+    val mapPoiCafe = MapPoiColors(Color(0xFFEA7C1F), Color(0xFF99500D), Color(0xFFFFB772))
+    val mapPoiFood = MapPoiColors(Color(0xFFF28B20), Color(0xFF99500D), Color(0xFFFFB772))
+    val mapPoiHotel = MapPoiColors(Color(0xFFD81B60), Color(0xFFA40E49), Color(0xFFFF9FC0))
+    val mapPoiShop = MapPoiColors(Color(0xFF1A73E8), Color(0xFF185ABC), Color(0xFF91C2FF))
+    val mapPoiFuel = MapPoiColors(Color(0xFF1976D2), Color(0xFF185ABC), Color(0xFF91C2FF))
+    val mapPoiBank = MapPoiColors(Color(0xFF1E5FA8), Color(0xFF185ABC), Color(0xFF91C2FF))
+    val mapPoiHospital = MapPoiColors(Color(0xFFD93025), Color(0xFFB3261E), Color(0xFFFFA39B))
+    val mapPoiSchool = MapPoiColors(Color(0xFF546E7A), Color(0xFF455A64), Color(0xFFB7C7D3))
+    val mapPoiPark = MapPoiColors(Color(0xFF2E7D32), Color(0xFF28632B), Color(0xFF9AD495))
+    val mapPoiTransit = MapPoiColors(Color(0xFF1565C0), Color(0xFF185ABC), Color(0xFF91C2FF))
+    val mapPoiDefault = MapPoiColors(Color(0xFF607D8B), Color(0xFF455A64), Color(0xFFB7C7D3))
+    val mapRecentBadgeLight = Color(0xFF5F6368)
+    val mapRecentBadgeDark = Color(0xFF9AA8BA)
+    val mapSavedBadgeLight = Color(0xFF188038)
+    val mapSavedBadgeDark = Color(0xFF34A853)
+    val mapSavedLabelLight = Color(0xFF137333)
+    val mapSavedLabelDark = Color(0xFF81C995)
+    val mapArrowHaloLight = Color.White
+    val mapArrowHaloDark = Color(0xFF172230)
+
     val buildingFootprintLight = BuildingFootprintPalette(
         fill = Color(0xFFD5DDE5),
         outline = Color(0xFF9DAAB7)

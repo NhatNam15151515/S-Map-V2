@@ -13,6 +13,7 @@ import com.smap.core.domain.nlu.NoOpQueryNluEngine
 import com.smap.core.domain.nlu.QueryIntent
 import com.smap.core.domain.nlu.QueryNluEngine
 import com.smap.core.domain.nlu.StructuredSearchPlan
+import com.smap.core.domain.poi.ExplorePoiZoomTier
 import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.domain.poi.PoiSearchRanker
@@ -30,7 +31,6 @@ import kotlinx.coroutines.withContext
  */
 class OfflineSearchService(
     private val poiRepository: MultiProvincePoiRepository,
-    @Suppress("UnusedPrivateProperty")
     private val contributionRepository: PoiContributionRepository? = null,
     private val queryNluEngine: QueryNluEngine = NoOpQueryNluEngine
 ) {
@@ -58,9 +58,9 @@ class OfflineSearchService(
         } else {
             val baseCandidates = poiRepository.searchByFts(parsed.normalizedAscii, limit)
             currentCoroutineContext().ensureActive()
-            val merged = mergeLocalContributions(baseCandidates, query = parsed.normalizedAscii, bounds = null)
-            val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed))
-            rankWithAddresses(addresses, merged, parsed, userLocation, plan = null).take(limit)
+            val filtered = filterSearchPois(baseCandidates, query = parsed.normalizedAscii, bounds = null)
+            val addresses = poiRepository.addresses(parsed)
+            rankWithAddresses(addresses, filtered, parsed, userLocation, plan = null).take(limit)
         }
         val elapsedMs = (System.nanoTime() - startNs) / NANOS_PER_MILLISECOND
         logSMapPerf {
@@ -80,13 +80,22 @@ class OfflineSearchService(
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
     ): List<PoiItem> = withContext(Dispatchers.IO) {
         val basePois = poiRepository.queryInBounds(bounds, category, limit)
-        val merged = mergeLocalContributions(basePois, query = "", bounds = bounds)
+        val viewportPois = filterSearchPois(basePois, query = "", bounds = bounds)
         val filtered = if (category.isNullOrBlank()) {
-            merged
+            viewportPois
         } else {
-            merged.filter { it.category.equals(category, ignoreCase = true) }
+            viewportPois.filter { it.category.equals(category, ignoreCase = true) }
         }
         filtered.take(limit)
+    }
+
+    suspend fun searchInViewport(bounds: GeoBounds, tier: ExplorePoiZoomTier): List<PoiItem> {
+        if (tier == ExplorePoiZoomTier.HIDDEN) return emptyList()
+        return SqliteQueryCancellation.withCancellableSqlite(Dispatchers.IO) {
+            val base = poiRepository.queryExploreInBounds(bounds, tier)
+            val merged = mergeLocalContributions(base, query = "", bounds = bounds)
+            tier.select(merged)
+        }
     }
 
     suspend fun searchInViewportByQuery(
@@ -117,9 +126,9 @@ class OfflineSearchService(
         viewportCenter: GeoPoint
     ): List<RankedPoiResult> {
         val combined = fetchViewportTextHits(poiRepository, parsed.normalizedAscii, bounds)
-        val merged = mergeLocalContributions(combined, query = parsed.normalizedAscii, bounds = bounds)
-        val addresses = applyOverlayToAddresses(poiRepository.addresses(parsed)).filter { bounds.contains(it.point) }
-        return rankWithAddresses(addresses, merged, parsed, viewportCenter, plan = null)
+        val filtered = filterSearchPois(combined, query = parsed.normalizedAscii, bounds = bounds)
+        val addresses = poiRepository.addresses(parsed).filter { bounds.contains(it.point) }
+        return rankWithAddresses(addresses, filtered, parsed, viewportCenter, plan = null)
     }
 
     private suspend fun searchWithPlan(
@@ -131,13 +140,13 @@ class OfflineSearchService(
     ): List<RankedPoiResult> {
         val request = SearchPlanRequest(rawQuery, parsed, plan, userLocation, limit)
         return when (plan.intent) {
-            QueryIntent.ADDRESS -> executeAddressSearch(poiRepository, request, ::mergeLocalContributions)
-            QueryIntent.HYBRID -> executeHybridSearch(poiRepository, request, ::mergeLocalContributions)
-            QueryIntent.POI -> executePoiSearch(poiRepository, request, ::mergeLocalContributions)
+            QueryIntent.ADDRESS -> executeAddressSearch(poiRepository, request, ::filterSearchPois)
+            QueryIntent.HYBRID -> executeHybridSearch(poiRepository, request, ::filterSearchPois)
+            QueryIntent.POI -> executePoiSearch(poiRepository, request, ::filterSearchPois)
             QueryIntent.NEARBY_CATEGORY -> executeNearbyCategorySearch(
                 poiRepository,
                 request,
-                ::mergeLocalContributions
+                ::filterSearchPois
             )
         }
     }
@@ -159,36 +168,48 @@ class OfflineSearchService(
                 emptyList()
             }
             val combined = (catHits + ftsHits).distinctBy(PoiItem::poiKey)
-            val merged = mergeLocalContributions(combined, query = "", bounds = bounds, categories = dbCategories)
-            PoiSearchRanker.rankWithPlan(merged, parsed, plan, viewportCenter)
+            val filtered = filterSearchPois(combined, query = "", bounds = bounds, categories = dbCategories)
+            PoiSearchRanker.rankWithPlan(filtered, parsed, plan, viewportCenter)
         } else {
             val addrQuery = buildStructuredParsedQuery(rawQuery, parsed, plan)
             val filterQuery = plan.ftsKeywords.ifBlank { parsed.normalizedAscii }
             val combined = fetchViewportTextHits(poiRepository, filterQuery, bounds)
-            val merged = mergeLocalContributions(combined, query = filterQuery, bounds = bounds)
+            val filtered = filterSearchPois(combined, query = filterQuery, bounds = bounds)
             val addresses = if (addrQuery.houseNumber != null) {
-                applyOverlayToAddresses(poiRepository.addresses(addrQuery)).filter { bounds.contains(it.point) }
+                poiRepository.addresses(addrQuery).filter { bounds.contains(it.point) }
             } else {
                 emptyList()
             }
-            rankWithAddresses(addresses, merged, addrQuery, viewportCenter, plan)
+            rankWithAddresses(addresses, filtered, addrQuery, viewportCenter, plan)
         }
     }
-
-    private suspend fun applyOverlayToAddresses(baseAddresses: List<PoiItem>): List<PoiItem> = baseAddresses
 
     private suspend fun mergeLocalContributions(
         basePois: List<PoiItem>,
         query: String,
-        bounds: GeoBounds?,
-        categories: Set<String> = emptySet()
+        bounds: GeoBounds
     ): List<PoiItem> {
-        val filtered = PoiContributionOverlayHelper.filterPois(basePois, query = query, bounds = bounds)
-        return if (categories.isEmpty()) {
-            filtered
+        val contributions = contributionRepository?.getAllContributions().orEmpty()
+        val merged = if (contributions.isEmpty()) {
+            basePois
         } else {
-            val lowerCats = categories.map { it.lowercase() }.toSet()
-            filtered.filter { it.category.lowercase() in lowerCats }
+            PoiContributionOverlayHelper.applyOverlay(basePois, contributions)
         }
+        return PoiContributionOverlayHelper.filterPois(merged, query = query, bounds = bounds)
+    }
+}
+
+private fun filterSearchPois(
+    basePois: List<PoiItem>,
+    query: String,
+    bounds: GeoBounds?,
+    categories: Set<String> = emptySet()
+): List<PoiItem> {
+    val filtered = PoiContributionOverlayHelper.filterPois(basePois, query = query, bounds = bounds)
+    return if (categories.isEmpty()) {
+        filtered
+    } else {
+        val lowerCats = categories.map { it.lowercase() }.toSet()
+        filtered.filter { it.category.lowercase() in lowerCats }
     }
 }

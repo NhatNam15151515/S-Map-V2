@@ -30,6 +30,7 @@ import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.MapPlaceOverlay
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
@@ -65,7 +66,8 @@ data class MapUiState(
     val stopPins: List<GeoPoint> = emptyList(),
     val savedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
-    val searchResultsActive: Boolean = false
+    val searchResultsActive: Boolean = false,
+    val placeOverlays: MapPlaceOverlay = MapPlaceOverlay()
 )
 
 @Composable
@@ -90,8 +92,10 @@ fun MapLibreScreen(
     hazeState: HazeState? = null,
     simulatedLocation: Boolean = false,
     onLocationReady: () -> Unit = {},
-    onCameraMovingChanged: (Boolean) -> Unit = {}
+    onCameraMovingChanged: (Boolean) -> Unit = {},
+    onExploreViewportChanged: (MapViewport?) -> Unit = {}
 ) {
+    val latestExploreViewport = rememberUpdatedState(onExploreViewportChanged)
     val callbacks = MapLibreCallbacks(
         onAddPlace,
         onMapTap,
@@ -106,7 +110,8 @@ fun MapLibreScreen(
         onDarkMapChanged,
         onActiveNavSearch,
         onMapInteraction,
-        onLocationReady
+        onLocationReady,
+        { viewport -> latestExploreViewport.value(viewport) }
     )
     val composition = rememberMapLibreComposition(uiState, callbacks)
     val latestOnCameraMovingChanged = rememberUpdatedState(onCameraMovingChanged)
@@ -132,6 +137,7 @@ private fun MapLibreComposition.MapContent(
     CenterPickedEffect(centerRequest)
     FocusCameraEffect()
     MapSetupEffect()
+    MapPlaceOverlayEffect()
     FitSearchResultsEffect()
     RouteLineEffect()
     PuckAndPinEffects()
@@ -184,7 +190,8 @@ private fun MapLibreComposition.NativeMapView(captureBackdrop: Boolean, hazeStat
 
 @Composable
 private fun MapLibreComposition.MapSetupEffect() {
-    LaunchedEffect(camera.mapView, pmtilesUri, camera.isDarkMap, colors, uiState.replay) {
+    val labels = placeLabels()
+    LaunchedEffect(camera.mapView, pmtilesUri, labels, uiState.replay) {
         val currentMapView = camera.mapView ?: return@LaunchedEffect
         if (pmtilesUri == null && !uiState.replay) {
             camera.styleReady = false
@@ -207,6 +214,8 @@ private fun MapLibreComposition.MapSetupEffect() {
             readyMap.setStyle(styleBuilder) {
                 if (pmtilesUri == null) applyOnlineBuildingStyle(it, camera.isDarkMap)
                 if (pmtilesUri != null) installBaseMapOnewayArrowIcon(it, camera.isDarkMap)
+                MapPoiIconRegistry.install(it, camera.isDarkMap)
+                MapPlaceOverlays.install(it, labels)
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
                 MapPuckAndPinLayers.install(it, colors.primary.toArgb(), colors.surface.toArgb())
                 val latest = updated.latestUiState
@@ -215,6 +224,7 @@ private fun MapLibreComposition.MapSetupEffect() {
                 camera.styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
                 camera.positioned = true
+                if (!camera.cameraMovingRaw) callbacks.onExploreViewportChanged(readyMap.viewport())
             }
         }
     }
@@ -227,6 +237,7 @@ private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
     }
     readyMap.addOnCameraMoveStartedListener { reason ->
         camera.cameraMovingRaw = true
+        callbacks.onExploreViewportChanged(null)
         tapGuard.onCameraMoveStarted(
             reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
         )
@@ -249,15 +260,9 @@ private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
                 )
             )
         }
-        val bounds = readyMap.projection.visibleRegion.latLngBounds
-        callbacks.onViewportChanged(
-            GeoBounds(
-                minLat = bounds.latitudeSouth,
-                maxLat = bounds.latitudeNorth,
-                minLon = bounds.longitudeWest,
-                maxLon = bounds.longitudeEast
-            )
-        )
+        val viewport = readyMap.viewport()
+        callbacks.onViewportChanged(viewport.bounds)
+        callbacks.onExploreViewportChanged(viewport)
     }
 }
 
@@ -289,7 +294,7 @@ private fun MapLibreComposition.installTapListeners(readyMap: MapLibreMap) {
             updated.latestCanTapMap -> {
                 val screenPoint = readyMap.projection.toScreenLocation(point)
                 val hint = queryMapFeatureHint(readyMap, screenPoint, panThresholdPx, tapped)
-                updated.latestOnMapTap(tapped, hint)
+                updated.latestOnMapTap(tapped, hint?.withPlaceDetails(updated.latestUiState.placeOverlays))
                 true
             }
             else -> false

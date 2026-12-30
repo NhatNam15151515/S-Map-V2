@@ -11,6 +11,7 @@ import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.dao.RecentSearchDao
+import com.smap.core.database.dao.RecentlyViewedPlaceDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
 import com.smap.core.database.dao.TripDao
 import com.smap.core.database.entity.CustomRouteEntity
@@ -18,6 +19,7 @@ import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.RecentSearchEntity
+import com.smap.core.database.entity.RecentlyViewedPlaceEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.database.entity.TripEntity
 
@@ -26,6 +28,7 @@ import com.smap.core.database.entity.TripEntity
         TripEntity::class,
         FavoritePlaceEntity::class,
         RecentSearchEntity::class,
+        RecentlyViewedPlaceEntity::class,
         CustomRouteEntity::class,
         SpeedLimitContributionEntity::class,
         PoiContributionEntity::class,
@@ -38,6 +41,7 @@ abstract class SMapDatabase : RoomDatabase() {
     abstract fun tripDao(): TripDao
     abstract fun favoriteDao(): FavoriteDao
     abstract fun recentSearchDao(): RecentSearchDao
+    abstract fun recentlyViewedPlaceDao(): RecentlyViewedPlaceDao
     abstract fun customRouteDao(): CustomRouteDao
     abstract fun speedLimitContributionDao(): SpeedLimitContributionDao
     abstract fun poiContributionDao(): PoiContributionDao
@@ -210,6 +214,31 @@ abstract class SMapDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val table = DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `$table` (
+                        `poiKey` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `address` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `street` TEXT NOT NULL,
+                        `houseNumber` TEXT NOT NULL,
+                        `lat` REAL NOT NULL,
+                        `lon` REAL NOT NULL,
+                        `viewedAtMs` INTEGER NOT NULL,
+                        `viewCount` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL,
+                        PRIMARY KEY(`poiKey`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_${table}_viewedAtMs` ON `$table` (`viewedAtMs`)")
+            }
+        }
+
         fun create(context: Context): SMapDatabase = Room.databaseBuilder(
             context.applicationContext,
             SMapDatabase::class.java,
@@ -220,7 +249,8 @@ abstract class SMapDatabase : RoomDatabase() {
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
-            MIGRATION_6_7
+            MIGRATION_6_7,
+            MIGRATION_7_8
         ).build()
 
         fun createInMemory(context: Context): SMapDatabase = Room.inMemoryDatabaseBuilder(

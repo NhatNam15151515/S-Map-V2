@@ -5,6 +5,7 @@ import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.nlu.QueryNluNormalizer
+import com.smap.core.domain.poi.ExplorePoiZoomTier
 import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import java.io.Closeable
@@ -29,6 +30,10 @@ interface OfflinePoiDataSource : Closeable {
         categories: Set<String>,
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
     ): List<PoiItem> = queryInBounds(bounds, categories.firstOrNull(), limit)
+    fun queryExploreInBounds(bounds: GeoBounds, tier: ExplorePoiZoomTier): List<PoiItem> {
+        if (tier == ExplorePoiZoomTier.HIDDEN) return emptyList()
+        return tier.select(queryInBounds(bounds, limit = tier.limit))
+    }
     fun getPoiById(poiKey: String): PoiItem?
     fun findStreets(prefix: String, limit: Int = OfflineSqliteSchema.DEFAULT_STREET_LIMIT): List<String>
     fun findHouseNumbers(
@@ -40,7 +45,8 @@ interface OfflinePoiDataSource : Closeable {
 
 class SqliteOfflinePoiDataSource(
     private val executor: SqliteQueryExecutor
-) : OfflinePoiDataSource {
+) : OfflinePoiDataSource,
+    Closeable by executor {
     constructor(dbFile: File) : this(RequerySqliteQueryExecutor(dbFile))
 
     override fun isAvailable(): Boolean = executor.isAvailable()
@@ -164,14 +170,20 @@ class SqliteOfflinePoiDataSource(
             projection = projection,
             prominenceExpr = prominenceExpr,
             innerFromAndWhere = """
-                FROM ${OfflineSqliteSchema.TABLE_POIS} p
-                JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
-                WHERE r.min_lat >= ? AND r.max_lat <= ?
-                  AND r.min_lon >= ? AND r.max_lon <= ?
+                $VIEWPORT_FROM_AND_WHERE
                   $categoryClause
             """.trimIndent()
         )
         return executor.query(sql, args.toTypedArray(), ::mapPoiRow)
+    }
+
+    override fun queryExploreInBounds(bounds: GeoBounds, tier: ExplorePoiZoomTier): List<PoiItem> {
+        if (tier == ExplorePoiZoomTier.HIDDEN || !isAvailable()) return emptyList()
+        val exploreTable = ExplorePoiTable(table, projection, prominenceExpr, "sub_category" in columns)
+        val query = buildExplorePoiQuery(bounds, tier, exploreTable)
+        return executor.query(query.sql, query.args) { row ->
+            mapPoiRow(row).copy(category = row.getString(COL_EXPLORE_CATEGORY).orEmpty())
+        }
     }
 
     override fun getPoiById(poiKey: String): PoiItem? {
@@ -210,10 +222,6 @@ class SqliteOfflinePoiDataSource(
         return executor.query(sql, arrayOf(street, "$housePrefix%", limit.toString()), ::mapPoiRow)
     }
 
-    override fun close() {
-        executor.close()
-    }
-
     companion object {
         private const val COL_OSM_ID: Int = 0
         private const val COL_NAME: Int = 1
@@ -229,6 +237,7 @@ class SqliteOfflinePoiDataSource(
         private const val COL_DISTRICT = 10
         private const val COL_PROVINCE = 11
         private const val COL_PROMINENCE = 12
+        private const val COL_EXPLORE_CATEGORY = 13
 
         private val TOKEN_CLEAN_REGEX = Regex("[^a-z0-9\\s]")
 
@@ -276,6 +285,13 @@ class SqliteOfflinePoiDataSource(
         }
     }
 }
+
+internal const val VIEWPORT_FROM_AND_WHERE = """
+    FROM ${OfflineSqliteSchema.TABLE_POIS} p
+    JOIN ${OfflineSqliteSchema.TABLE_POI_RTREE} r ON r.id = p.id
+    WHERE r.min_lat >= ? AND r.max_lat <= ?
+      AND r.min_lon >= ? AND r.max_lon <= ?
+"""
 
 private fun buildTwoTierSelect(
     usesDisplayView: Boolean,

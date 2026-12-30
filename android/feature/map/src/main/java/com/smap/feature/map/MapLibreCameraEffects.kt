@@ -40,6 +40,16 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 
+data class MapViewport(val bounds: GeoBounds, val zoom: Double)
+
+internal fun MapLibreMap.viewport(): MapViewport {
+    val bounds = projection.visibleRegion.latLngBounds
+    return MapViewport(
+        GeoBounds(bounds.latitudeSouth, bounds.latitudeNorth, bounds.longitudeWest, bounds.longitudeEast),
+        cameraPosition.zoom
+    )
+}
+
 @Suppress("LongParameterList")
 internal class MapLibreCameraState(
     isDarkMapState: MutableState<Boolean>,
@@ -121,7 +131,8 @@ internal class MapLibreCallbacks(
     val onDarkMapChanged: (Boolean) -> Unit,
     val onActiveNavSearch: () -> Unit,
     val onMapInteraction: () -> Unit,
-    val onLocationReady: () -> Unit
+    val onLocationReady: () -> Unit,
+    val onExploreViewportChanged: (MapViewport?) -> Unit
 )
 
 @Suppress("LongParameterList")

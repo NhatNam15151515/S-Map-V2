@@ -14,6 +14,7 @@ import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiActionType
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.ExplorePoiZoomTier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -76,7 +77,7 @@ class LocalPoiOverlayBridgeTest {
             )
         )
 
-        // Unapproved local drafts stay strictly isolated from Search & Map until backend review.
+        // Search results exclude unapproved local drafts.
         val searchHits = searchService.search("pho moi")
         assertTrue(searchHits.isEmpty())
 
@@ -95,6 +96,56 @@ class LocalPoiOverlayBridgeTest {
         assertTrue(contribRepo.toggleFavorite(basePoi))
         assertTrue(contribRepo.observeIsFavorite(basePoi.poiKey).first())
         assertFalse(contribRepo.toggleFavorite(basePoi))
+    }
+
+    @Test
+    fun exploreViewportMergesLocalAddsEditsAndDeletes() = runTest {
+        val contribRepo = RoomPoiContributionRepository(db.poiContributionDao(), db.favoriteDao())
+        val original = PoiItem("node/1", "Trạm Y Tế Cũ", "tram y te cu", GeoPoint(10.780, 106.650), category = "clinic")
+        val removed = PoiItem("node/2", "Nhà Thuốc", "nha thuoc", GeoPoint(10.779, 106.649), category = "pharmacy")
+        val source = StaticPoiSource(listOf(original, removed))
+        val multiRepo = MultiProvincePoiRepository({ listOf(source) }, { emptyList() })
+        val service = OfflineSearchService(multiRepo, contribRepo)
+        val bounds = GeoBounds(10.77, 10.79, 106.64, 106.66)
+        val tier = ExplorePoiZoomTier.NEIGHBORHOOD
+        assertEquals(setOf(original, removed), service.searchInViewport(bounds, tier).toSet())
+
+        val created = PoiContribution(
+            clientId = "create-1",
+            actionType = PoiActionType.CREATE,
+            name = "Cà Phê Sân Vườn",
+            point = GeoPoint(10.782, 106.652),
+            category = "cafe"
+        )
+        val edited = PoiContribution(
+            clientId = "edit-1",
+            actionType = PoiActionType.UPDATE,
+            targetPoiKey = original.poiKey,
+            name = "Trạm Y Tế Mới",
+            point = GeoPoint(10.784, 106.654),
+            category = original.category
+        )
+        val deleted = PoiContribution(
+            clientId = "delete-1",
+            actionType = PoiActionType.DELETE,
+            targetPoiKey = removed.poiKey,
+            name = removed.name,
+            point = removed.point
+        )
+        listOf(created, edited, deleted).forEach { contribRepo.saveContribution(it) }
+
+        val results = service.searchInViewport(bounds, tier).associateBy(PoiItem::poiKey)
+        val createdKey = "local:${created.clientId}"
+        assertEquals(setOf(createdKey, original.poiKey), results.keys)
+        assertEquals(created.name, results.getValue(createdKey).name)
+        assertEquals(created.point, results.getValue(createdKey).point)
+        assertEquals(edited.name, results.getValue(original.poiKey).name)
+        assertEquals(edited.point, results.getValue(original.poiKey).point)
+        val landmarks = service.searchInViewport(bounds, ExplorePoiZoomTier.LANDMARKS)
+        assertEquals(listOf(original.poiKey), landmarks.map(PoiItem::poiKey))
+
+        val oldBounds = GeoBounds(10.77, 10.781, 106.64, 106.651)
+        assertTrue(service.searchInViewport(oldBounds, tier).isEmpty())
     }
 }
 

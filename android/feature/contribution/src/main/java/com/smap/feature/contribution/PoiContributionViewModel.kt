@@ -35,7 +35,8 @@ data class PoiContributionUiState(
     val error: Int? = null,
     val saved: PoiItem? = null,
     val streetOptions: List<String> = emptyList(),
-    val alleyOptions: List<String> = listOf("")
+    val alleyOptions: List<String> = listOf(""),
+    val selectedFromMapOverlay: Boolean = false
 )
 
 @HiltViewModel
@@ -56,10 +57,16 @@ class PoiContributionViewModel @Inject constructor(
         if (!state.value.isSaving) {
             val isBlankDroppedPin = poi != null && poi.poiKey.startsWith(DROPPED_PIN_PREFIX)
             state.update {
-                it.copy(selected = poi, isDroppedPin = isBlankDroppedPin, draft = null, error = null)
+                it.copy(
+                    selected = poi,
+                    isDroppedPin = isBlankDroppedPin,
+                    draft = null,
+                    error = null,
+                    selectedFromMapOverlay = false
+                )
             }
             if (poi != null && !isBlankDroppedPin) {
-                viewModelScope.launch { clickedPlaceCache?.recordClick(poi) }
+                viewModelScope.launch { clickedPlaceCache?.recordClick(poi, source = "place_selection") }
             }
         }
     }
@@ -71,14 +78,16 @@ class PoiContributionViewModel @Inject constructor(
     ) {
         if (state.value.isSaving) return
         resolveJob?.cancel()
+        val mapPlace = renderedHint?.mapPlace
+        if (mapPlace != null) {
+            selectResolvedPlace(mapPlace, fromOverlay = true)
+            return
+        }
         resolveJob = viewModelScope.launch {
             val resolved = pointResolver.resolve(point, renderedHint, preferredProvinceCode)
             when (resolved) {
                 is ResolvedMapPoint.ExistingPlace -> {
-                    state.update {
-                        it.copy(selected = resolved.poi, isDroppedPin = false, draft = null, error = null)
-                    }
-                    clickedPlaceCache?.recordClick(resolved.poi)
+                    selectResolvedPlace(resolved.poi, fromOverlay = false)
                 }
                 is ResolvedMapPoint.DroppedPin -> {
                     val dropped = PoiItem(
@@ -89,11 +98,30 @@ class PoiContributionViewModel @Inject constructor(
                         street = resolved.nearbyStreet
                     )
                     state.update {
-                        it.copy(selected = dropped, isDroppedPin = true, draft = null, error = null)
+                        it.copy(
+                            selected = dropped,
+                            isDroppedPin = true,
+                            draft = null,
+                            error = null,
+                            selectedFromMapOverlay = false
+                        )
                     }
                 }
             }
         }
+    }
+
+    private fun selectResolvedPlace(poi: PoiItem, fromOverlay: Boolean) {
+        state.update {
+            it.copy(
+                selected = poi,
+                isDroppedPin = false,
+                draft = null,
+                error = null,
+                selectedFromMapOverlay = fromOverlay
+            )
+        }
+        viewModelScope.launch { clickedPlaceCache?.recordClick(poi) }
     }
 
     fun createFromDroppedPin(poi: PoiItem) {

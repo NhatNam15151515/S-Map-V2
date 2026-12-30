@@ -46,6 +46,16 @@ class PoiContributionViewModelTest {
     fun cleanup() = Dispatchers.resetMain()
 
     @Test
+    fun renderedPlaceOpensImmediatelyWithItsOriginalIdentity() {
+        val poi = PoiItem("saved:key", "Coffee", "coffee", point, category = "cafe")
+        model.selectMapPoint(point, MapFeatureHint(poi.name, point, osmId = poi.poiKey, mapPlace = poi))
+
+        assertEquals(poi, model.uiState.value.selected)
+        assertTrue(model.uiState.value.selectedFromMapOverlay)
+        assertFalse(model.uiState.value.isDroppedPin)
+    }
+
+    @Test
     fun prefillRequestedHouseOnlyForAddressPins() {
         val pin = PoiItem(
             "address:68",

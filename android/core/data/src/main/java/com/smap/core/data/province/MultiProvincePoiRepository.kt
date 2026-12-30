@@ -9,6 +9,7 @@ import com.smap.core.domain.model.LaneHint
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.model.SpeedLimitContribution
 import com.smap.core.domain.model.TrafficHazard
+import com.smap.core.domain.poi.ExplorePoiZoomTier
 import com.smap.core.domain.poi.HouseLocator
 import com.smap.core.domain.poi.ParsedVietnameseQuery
 import java.io.Closeable
@@ -119,6 +120,12 @@ class MultiProvincePoiRepository(
             }
         }
         return dedup.values.take(limit)
+    }
+
+    fun queryExploreInBounds(bounds: GeoBounds, tier: ExplorePoiZoomTier): List<PoiItem> {
+        val overlays = overlaySourcesProvider().asSequence().flatMap { it.queryOverlayPoisInBounds(bounds) }
+        val base = poiSourcesProvider().asSequence().flatMap { it.queryExploreInBounds(bounds, tier) }
+        return tier.select((overlays + base).distinctBy(PoiItem::poiKey).asIterable())
     }
 
     fun queryHazardsInBounds(bounds: GeoBounds): List<TrafficHazard> {

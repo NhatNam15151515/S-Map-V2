@@ -6,6 +6,7 @@ import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.database.dao.LaneContributionDao
 import com.smap.core.database.dao.PoiContributionDao
 import com.smap.core.database.dao.RecentSearchDao
+import com.smap.core.database.dao.RecentlyViewedPlaceDao
 import com.smap.core.database.dao.SpeedLimitContributionDao
 import com.smap.core.database.dao.TripDao
 import com.smap.core.database.datastore.UserPreferencesDataStore
@@ -32,6 +33,9 @@ object DatabaseModule {
 
     @Provides
     fun provideRecentSearchDao(db: SMapDatabase): RecentSearchDao = db.recentSearchDao()
+
+    @Provides
+    fun provideRecentlyViewedPlaceDao(db: SMapDatabase): RecentlyViewedPlaceDao = db.recentlyViewedPlaceDao()
 
     @Provides
     fun provideCustomRouteDao(db: SMapDatabase): CustomRouteDao = db.customRouteDao()

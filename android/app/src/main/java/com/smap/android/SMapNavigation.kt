@@ -830,7 +830,7 @@ private fun SMapNavHost(
     }
 }
 
-private fun FavoritePlaceEntity.toPoiItem(): PoiItem = PoiItem(
+internal fun FavoritePlaceEntity.toPoiItem(): PoiItem = PoiItem(
     poiKey = poiKey,
     name = name,
     nameAscii = name,

@@ -5,6 +5,8 @@ import android.graphics.RectF
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
+import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.MapPlaceOverlay
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.Point
@@ -23,7 +25,7 @@ private val CATEGORY_KEYS = listOf(
 )
 private val ADDRESS_KEYS = listOf("address", "addr:full")
 private val STREET_KEYS = listOf("street", "addr:street")
-private val HOUSE_NUMBER_KEYS = listOf("housenumber", "addr:housenumber")
+private val HOUSE_NUMBER_KEYS = listOf("houseNumber", "housenumber", "addr:housenumber")
 private val ID_KEYS = listOf("osm_id", "id", "@id")
 
 private const val HIGH_CATEGORY_SCORE = 3
@@ -42,34 +44,80 @@ internal fun queryMapFeatureHint(
         screenPoint.x + hitRadiusPx,
         screenPoint.y + hitRadiusPx
     )
-    val features = runCatching { map.queryRenderedFeatures(box) }.getOrDefault(emptyList())
-    val candidates = features.mapNotNull { parseFeatureHint(it, fallback) }
-    if (candidates.isEmpty()) return null
-    return candidates.sortedWith(
-        compareByDescending<MapFeatureHint> { scoreFeatureCategory(it.category) }
-            .thenBy { MapGeometryUtils.haversineMeters(fallback, it.point) }
-    ).first()
+    return resolveMapFeatureHint(fallback) { layerId ->
+        runCatching {
+            if (layerId == null) map.queryRenderedFeatures(box) else map.queryRenderedFeatures(box, layerId)
+        }.getOrDefault(emptyList())
+    }
 }
 
-private fun parseFeatureHint(feature: Feature, fallback: GeoPoint): MapFeatureHint? {
+internal fun resolveMapFeatureHint(fallback: GeoPoint, query: (String?) -> List<Feature>): MapFeatureHint? {
+    val overlay = MapPlaceLayer.entries.firstNotNullOfOrNull { layer ->
+        query(layer.id)
+            .mapNotNull { parseFeatureHint(it, fallback, isOverlay = true) }
+            .minByOrNull { MapGeometryUtils.haversineMeters(fallback, it.point) }
+    }
+    return overlay ?: bestBaseHint(query(BASE_POI_LAYER_ID), fallback)
+        ?: bestBaseHint(query(null).filterNot { it.hasProperty(POI_KEY_PROPERTY) }, fallback)
+}
+
+private fun bestBaseHint(features: List<Feature>, fallback: GeoPoint): MapFeatureHint? {
+    val order = compareByDescending<MapFeatureHint> { scoreFeatureCategory(it.category) }
+        .thenBy { MapGeometryUtils.haversineMeters(fallback, it.point) }
+    return features.asSequence().mapNotNull { parseFeatureHint(it, fallback) }.minWithOrNull(order)
+}
+
+private fun parseFeatureHint(feature: Feature, fallback: GeoPoint, isOverlay: Boolean = false): MapFeatureHint? {
     val name = feature.firstStringProperty(NAME_KEYS)
     val category = feature.firstStringProperty(CATEGORY_KEYS)
     val address = feature.firstStringProperty(ADDRESS_KEYS)
     val street = feature.firstStringProperty(STREET_KEYS)
+    val houseNumber = feature.firstStringProperty(HOUSE_NUMBER_KEYS)
+    val point = pointFromFeature(feature, fallback)
+    val poiKey = feature.getProperty(POI_KEY_PROPERTY)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
     val hasContext = category.isNotEmpty() || address.isNotEmpty() || street.isNotEmpty()
-    if (name.isEmpty() || !hasContext) return null
+    val usable = if (isOverlay) poiKey.isNotBlank() else name.isNotEmpty() && hasContext
+    if (!usable) return null
 
-    val osmId = feature.id()?.takeIf(String::isNotBlank)
-        ?: feature.firstStringProperty(ID_KEYS).takeIf(String::isNotBlank)
+    val osmId = if (isOverlay) {
+        poiKey
+    } else {
+        feature.id()?.takeIf(String::isNotBlank)
+            ?: feature.firstStringProperty(ID_KEYS).takeIf(String::isNotBlank)
+    }
+    val poi = if (isOverlay) {
+        PoiItem(
+            poiKey = poiKey,
+            name = name,
+            nameAscii = name,
+            point = point,
+            category = category,
+            address = address,
+            street = street,
+            houseNumber = houseNumber,
+            isAddressPin = category == "address"
+        )
+    } else {
+        null
+    }
     return MapFeatureHint(
         name = name,
-        point = pointFromFeature(feature, fallback),
+        point = point,
         category = category,
         address = address,
         street = street,
-        houseNumber = feature.firstStringProperty(HOUSE_NUMBER_KEYS),
-        osmId = osmId
+        houseNumber = houseNumber,
+        osmId = osmId,
+        mapPlace = poi
     )
+}
+
+internal fun MapFeatureHint.withPlaceDetails(places: MapPlaceOverlay): MapFeatureHint {
+    val key = mapPlace?.poiKey ?: return this
+    val poi = places.savedPlaces.firstOrNull { it.poi.poiKey == key }?.poi
+        ?: places.recentPlaces.firstOrNull { it.poiKey == key }
+        ?: places.explorePois.firstOrNull { it.poiKey == key }
+    return if (poi == null) this else copy(mapPlace = poi)
 }
 
 private fun Feature.firstStringProperty(keys: List<String>): String {

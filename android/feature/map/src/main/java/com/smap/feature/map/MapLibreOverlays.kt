@@ -4,10 +4,8 @@ package com.smap.feature.map
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Path
-import android.util.DisplayMetrics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -312,9 +310,9 @@ internal object OfflineMapStyle {
             val layer = layers.getJSONObject(index)
             val needsGlyphs = layer.optString("type") == SYMBOL_LAYER_TYPE &&
                 layer.optJSONObject("layout")?.has("text-field") == true
-            val isMissingSpriteLayer = layer.optString("id") == POI_SPRITE_LAYER_ID
-            if ((!hasLocalGlyphs && needsGlyphs) || isMissingSpriteLayer) {
-                layers.remove(index)
+            if (!hasLocalGlyphs && needsGlyphs) {
+                val layout = layer.getJSONObject("layout")
+                if (layer.optString("id") == BASE_POI_LAYER_ID) layout.remove("text-field") else layers.remove(index)
             }
         }
     }
@@ -341,7 +339,6 @@ internal object OfflineMapStyle {
     private const val HTTP_SCHEME_PREFIX = "http://"
     private const val HTTPS_SCHEME_PREFIX = "https://"
     private const val SYMBOL_LAYER_TYPE = "symbol"
-    private const val POI_SPRITE_LAYER_ID = "smap-poi-markers"
     private const val DARK_STYLE_NAME = "S-Map Offline Dark"
     private const val LIGHT_STYLE_NAME = "S-Map Offline Light"
     private const val QUOTED_ROAD_CASING_OPACITY = "\"__ROAD_CASING_OPACITY__\""
@@ -353,12 +350,8 @@ internal object OfflineMapStyle {
 }
 
 internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
-    val bitmap = Bitmap.createBitmap(BaseMapArrow.SIDE, BaseMapArrow.SIDE, Bitmap.Config.ARGB_8888)
-    bitmap.density = DisplayMetrics.DENSITY_DEFAULT
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (if (isDark) BaseMapArrow.DARK_COLOR else BaseMapArrow.LIGHT_COLOR).toArgb()
         this.style = Paint.Style.STROKE
-        strokeWidth = BaseMapArrow.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -370,21 +363,29 @@ internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
         lineTo(BaseMapArrow.TIP, BaseMapArrow.CENTER)
         lineTo(BaseMapArrow.HEAD, BaseMapArrow.BOTTOM)
     }
-    android.graphics.Canvas(bitmap).drawPath(path, paint)
+    val halo = if (isDark) ColorTokens.mapArrowHaloDark else ColorTokens.mapArrowHaloLight
+    val ink = if (isDark) ColorTokens.mapRecentBadgeDark else ColorTokens.mapRecentBadgeLight
+    val bitmap = supersampledMapBitmap(BaseMapArrow.SIDE) { canvas ->
+        paint.color = halo.toArgb()
+        paint.strokeWidth = BaseMapArrow.HALO_STROKE
+        canvas.drawPath(path, paint)
+        paint.color = ink.toArgb()
+        paint.strokeWidth = BaseMapArrow.STROKE
+        canvas.drawPath(path, paint)
+    }
     style.addImage("smap-road-oneway-arrow-icon", bitmap)
 }
 
 private object BaseMapArrow {
     const val SIDE = 32
     const val STROKE = 2.5f
+    const val HALO_STROKE = 4f
     const val TAIL = 6f
     const val TIP = 26f
     const val HEAD = 19f
     const val CENTER = 16f
     const val TOP = 10f
     const val BOTTOM = 22f
-    val LIGHT_COLOR = Color(0xFF5F6368)
-    val DARK_COLOR = Color(0xFF9AA8BA)
 }
 
 internal fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {

@@ -18,6 +18,7 @@ import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.MapPlaceOverlay
 import com.smap.core.location.AndroidFusedLocationSource
 import dev.chrisbanes.haze.HazeState
 
@@ -65,7 +66,9 @@ fun MapRoute(
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
     hazeState: HazeState? = null,
-    onCameraMovingChanged: (Boolean) -> Unit = {}
+    onCameraMovingChanged: (Boolean) -> Unit = {},
+    placeOverlays: MapPlaceOverlay = MapPlaceOverlay(),
+    onExploreViewportChanged: (MapViewport?) -> Unit = {}
 ) {
     LaunchedEffect(initialCachedCamera, initialDarkMap) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
@@ -79,6 +82,7 @@ fun MapRoute(
             headingDegrees = navigationBearing ?: locationState.headingDegrees,
             puck = navigationPosition ?: locationState.location,
             viewportPois = viewportPois,
+            placeOverlays = placeOverlays,
             fitSearchResults = fitSearchResults,
             focus = focus,
             initialCenter = initialCenter,
@@ -109,6 +113,7 @@ fun MapRoute(
         centerRequest = centerRequest,
         onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
+        onExploreViewportChanged = onExploreViewportChanged,
         onSearchResultsFitted = onSearchResultsFitted,
         onCameraSaved = { camera ->
             viewModel.saveCamera(camera)
