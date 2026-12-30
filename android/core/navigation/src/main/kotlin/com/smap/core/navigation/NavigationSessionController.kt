@@ -349,12 +349,15 @@ class NavigationSessionController(
         val reversing = headingError != null && headingError > reverseThreshold
         if (reversing) scopedSpeedLimit.clear()
         val onRoute = !reversing && projection.crossTrackMeters <= NavigationConfig.OFF_ROUTE_THRESHOLD_METERS
+        val isOnBridge = bridgeAt(route, projection.alongTrackMeters) != null
         return scopedSpeedLimit.resolve(
             road = stepIndex.takeIf { step != null && onRoute },
             tick = tick.copy(bearingDeg = tick.bearingDeg ?: roadHeading),
             position = if (onRoute) projection.snappedPoint else tick.point,
             roadLimitKmh = step?.maxSpeedKmh.takeIf { onRoute },
-            signs = speedLimitContributions
+            signs = speedLimitContributions,
+            isOnBridge = isOnBridge,
+            vehicleType = activeProfile.name
         )
     }
 

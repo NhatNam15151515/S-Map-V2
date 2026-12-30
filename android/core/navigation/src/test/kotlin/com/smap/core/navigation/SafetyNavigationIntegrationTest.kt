@@ -62,9 +62,10 @@ class SafetyNavigationIntegrationTest {
     }
 
     @Test
-    fun `personal default stays active on a subsequent road without speed data`() = runTest {
+    fun `personal speed limit applies along its segment and clears on a subsequent road`() = runTest {
         val controller = NavigationSessionController(stubEngine)
         val route = speedAlertRoute(osmLimit = null)
+        val segmentSign = manualSpeedSign().copy(endPoint = GeoPoint(10.7712, 106.7000))
         controller.startNavigation(
             route = route.copy(
                 polyline = listOf(route.polyline.first(), GeoPoint(10.7715, 106.7000), route.polyline.last()),
@@ -73,22 +74,22 @@ class SafetyNavigationIntegrationTest {
                     RouteStep("Au Co", 166.0, 10.0, 1, 2)
                 )
             ),
-            speedLimitContributions = listOf(manualSpeedSign())
+            speedLimitContributions = listOf(segmentSign)
         )
 
         val warning = controller.onGpsTick(speedAlertTick(lat = 10.7705, timestampMs = 1_000))
         assertEquals(40, warning.activeSpeedLimitKmh)
         assertTrue(warning.speedAlert.shouldSpeak)
 
-        val afterLeavingSign = controller.onGpsTick(speedAlertTick(lat = 10.7710, timestampMs = 4_000))
-        assertEquals(NavigationStatus.NAVIGATING, afterLeavingSign.status)
-        assertEquals(warning.currentStepIndex, afterLeavingSign.currentStepIndex)
-        assertEquals(warning.currentSpeedKmh, afterLeavingSign.currentSpeedKmh, 0.0)
-        assertEquals(40, afterLeavingSign.activeSpeedLimitKmh)
+        val midSegment = controller.onGpsTick(speedAlertTick(lat = 10.7710, timestampMs = 4_000))
+        assertEquals(NavigationStatus.NAVIGATING, midSegment.status)
+        assertEquals(warning.currentStepIndex, midSegment.currentStepIndex)
+        assertEquals(warning.currentSpeedKmh, midSegment.currentSpeedKmh, 0.0)
+        assertEquals(40, midSegment.activeSpeedLimitKmh)
 
         val nextRoad = controller.onGpsTick(speedAlertTick(lat = 10.7716, timestampMs = 7_000))
         assertEquals(1, nextRoad.currentStepIndex)
-        assertEquals(40, nextRoad.activeSpeedLimitKmh)
+        assertNull(nextRoad.activeSpeedLimitKmh)
         assertNull(nextRoad.speedLimitConflict)
     }
 
