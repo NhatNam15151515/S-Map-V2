@@ -237,11 +237,28 @@ class OfflineMapStyleTest {
             val poi = ids.indexOf(BASE_POI_LAYER_ID)
             val major = ids.indexOf("smap-road-labels-major")
             val houses = ids.indexOf("smap-house-number-labels")
-            val sovereignty = ids.indexOf("smap-sovereignty-layer")
+            val sovereignty = ids.indexOf(SOVEREIGNTY_LAYER_ID)
             assertTrue(major in 0 until poi)
             assertTrue(houses in 0 until poi)
             assertTrue(poi < sovereignty)
             assertEquals(poi + 1, sovereignty)
+        }
+    }
+
+    @Test
+    fun offlineStylePreservesLocalGlyphsAndLeavesRuntimePinIdsAvailable() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (isDark in listOf(false, true)) {
+            val colors = if (isDark) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
+            val style = JSONObject(OfflineMapStyle.load(context, "file:/tiles.pmtiles", colors, isDark))
+            val sources = style.getJSONObject("sources")
+            val ids = bundledLayers(isDark).map { it.getString("id") }
+            assertTrue(style.getString("glyphs").startsWith("asset://"))
+            assertTrue(SOVEREIGNTY_LAYER_ID in ids)
+            assertFalse(SEARCH_RESULTS_LAYER_ID in ids)
+            assertFalse(SELECTED_PLACE_LAYER_ID in ids)
+            assertFalse(sources.has(SEARCH_RESULTS_SOURCE_ID))
+            assertFalse(sources.has(SELECTED_PLACE_SOURCE_ID))
         }
     }
 

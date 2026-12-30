@@ -1,7 +1,5 @@
 <resources>
     <string name="poi_quick_close">Close place details</string>
-    <string name="poi_quick_favorite">Save to favorites</string>
-    <string name="poi_quick_unfavorite">Remove from favorites</string>
     <string name="poi_quick_copy_coordinates">Copy coordinates</string>
     <string name="poi_coordinates_copied">Coordinates copied</string>
     <string name="poi_quick_local_update">Updated locally</string>
@@ -56,7 +54,6 @@
     <string name="poi_category_hospital">Hospital</string>
     <string name="poi_category_hotel">Hotel</string>
     <string name="poi_category_other">Other</string>
-    <string name="poi_favorite_failed">Cannot change favorite</string>
     <string name="poi_distance">%1$.0f m</string>
     <string name="poi_sketch">Tap to sketch from this place</string>
     <string name="poi_undo">Undo</string>

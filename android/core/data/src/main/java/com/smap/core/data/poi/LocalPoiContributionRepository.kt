@@ -2,6 +2,7 @@ package com.smap.core.data.poi
 
 import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.database.dao.PoiContributionDao
+import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.domain.model.GeoPoint
@@ -12,7 +13,10 @@ import com.smap.core.domain.poi.ContributionTimelineCodec
 import com.smap.core.domain.poi.ContributionTimelineEvent
 import com.smap.core.domain.poi.ContributionTimelineEventType
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
+import com.smap.core.domain.poi.SavedMapPlace
+import com.smap.core.domain.poi.SavedPlaceLabel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
@@ -27,6 +31,11 @@ interface PoiContributionRepository {
     suspend fun toggleFavorite(poi: PoiItem): Boolean
     fun observeFavorites(): Flow<List<FavoritePlaceEntity>>
     fun observeIsFavorite(poiKey: String): Flow<Boolean>
+
+    suspend fun savePlace(poi: PoiItem, label: SavedPlaceLabel, note: String)
+    suspend fun removeSavedPlace(poi: PoiItem)
+    fun observeSavedPlaces(): Flow<List<SavedMapPlace>>
+    fun observeSavedPlace(poiKey: String): Flow<SavedMapPlace?>
 }
 
 class RoomPoiContributionRepository(
@@ -72,33 +81,65 @@ class RoomPoiContributionRepository(
         .map(PoiContributionEntity::toDomain)
 
     override suspend fun toggleFavorite(poi: PoiItem): Boolean {
-        val exists = favoriteDao.existsByKey(poi.poiKey)
-        val now = clockMs()
+        val previous = favoriteDao.findByKey(poi.poiKey)
+        val exists = previous != null && previous.syncStatus != DatabaseSchema.SYNC_STATUS_DELETED_PENDING
         return if (exists) {
-            favoriteDao.markDeletedPending(poi.poiKey, now)
+            removeSavedPlace(poi)
             false
         } else {
-            favoriteDao.upsert(
-                FavoritePlaceEntity(
-                    poiKey = poi.poiKey,
-                    name = poi.name,
-                    address = poi.address,
-                    category = poi.category,
-                    lat = poi.point.lat,
-                    lon = poi.point.lon,
-                    savedAtMs = now,
-                    updatedAtMs = now,
-                    isSynced = false
-                )
-            )
+            savePlace(poi, SavedPlaceLabel.WANT_TO_GO, "")
             true
         }
     }
 
     override fun observeFavorites(): Flow<List<FavoritePlaceEntity>> = favoriteDao.observeAll()
 
-    override fun observeIsFavorite(poiKey: String): Flow<Boolean> = favoriteDao.observeIsFavorite(poiKey)
+    override fun observeIsFavorite(poiKey: String): Flow<Boolean> = favoriteDao.observeByKey(poiKey)
+        .map { it != null }
+        .distinctUntilChanged()
+
+    override suspend fun savePlace(poi: PoiItem, label: SavedPlaceLabel, note: String) {
+        favoriteDao.save(
+            FavoritePlaceEntity(
+                poiKey = poi.poiKey,
+                name = poi.name,
+                address = poi.address,
+                category = poi.category,
+                lat = poi.point.lat,
+                lon = poi.point.lon,
+                savedAtMs = clockMs(),
+                labelType = label.storageKey,
+                note = note
+            )
+        )
+    }
+
+    override suspend fun removeSavedPlace(poi: PoiItem) {
+        favoriteDao.markDeletedPending(poi.poiKey, clockMs())
+    }
+
+    override fun observeSavedPlaces(): Flow<List<SavedMapPlace>> = favoriteDao.observeAll()
+        .map { places -> places.map(FavoritePlaceEntity::toSavedMapPlace) }
+        .distinctUntilChanged()
+
+    override fun observeSavedPlace(poiKey: String): Flow<SavedMapPlace?> = favoriteDao.observeByKey(poiKey)
+        .map { it?.toSavedMapPlace() }
+        .distinctUntilChanged()
 }
+
+private fun FavoritePlaceEntity.toSavedMapPlace() = SavedMapPlace(
+    poi = PoiItem(
+        poiKey = poiKey,
+        name = name,
+        nameAscii = PoiContributionOverlayHelper.stripVietnameseDiacritics(name),
+        point = GeoPoint(lat, lon),
+        category = category,
+        address = address
+    ),
+    isRecentlyViewed = false,
+    label = SavedPlaceLabel.fromStorageKey(labelType),
+    note = note
+)
 
 fun PoiContribution.toEntity(updatedAtMs: Long): PoiContributionEntity = PoiContributionEntity(
     clientId = clientId,

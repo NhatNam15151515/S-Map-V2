@@ -14,6 +14,7 @@ import com.smap.core.domain.model.PoiActionType as DomainPoiActionType
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
+import com.smap.core.domain.poi.SavedPlaceLabel
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
@@ -36,7 +37,8 @@ data class PoiContributionUiState(
     val saved: PoiItem? = null,
     val streetOptions: List<String> = emptyList(),
     val alleyOptions: List<String> = listOf(""),
-    val selectedFromMapOverlay: Boolean = false
+    val selectedFromMapOverlay: Boolean = false,
+    val preferredSaveLabel: SavedPlaceLabel? = null
 )
 
 @HiltViewModel
@@ -52,7 +54,7 @@ class PoiContributionViewModel @Inject constructor(
     private var resolveJob: Job? = null
     private var addressSuggestionJob: Job? = null
 
-    fun select(poi: PoiItem?) {
+    fun select(poi: PoiItem?, preferredSaveLabel: SavedPlaceLabel? = null) {
         resolveJob?.cancel()
         if (!state.value.isSaving) {
             val isBlankDroppedPin = poi != null && poi.poiKey.startsWith(DROPPED_PIN_PREFIX)
@@ -62,7 +64,8 @@ class PoiContributionViewModel @Inject constructor(
                     isDroppedPin = isBlankDroppedPin,
                     draft = null,
                     error = null,
-                    selectedFromMapOverlay = false
+                    selectedFromMapOverlay = false,
+                    preferredSaveLabel = preferredSaveLabel
                 )
             }
             if (poi != null && !isBlankDroppedPin) {
@@ -103,7 +106,8 @@ class PoiContributionViewModel @Inject constructor(
                             isDroppedPin = true,
                             draft = null,
                             error = null,
-                            selectedFromMapOverlay = false
+                            selectedFromMapOverlay = false,
+                            preferredSaveLabel = null
                         )
                     }
                 }
@@ -118,7 +122,8 @@ class PoiContributionViewModel @Inject constructor(
                 isDroppedPin = false,
                 draft = null,
                 error = null,
-                selectedFromMapOverlay = fromOverlay
+                selectedFromMapOverlay = fromOverlay,
+                preferredSaveLabel = null
             )
         }
         viewModelScope.launch { clickedPlaceCache?.recordClick(poi) }
@@ -254,16 +259,31 @@ class PoiContributionViewModel @Inject constructor(
 
     fun observeIsFavorite(key: String) = repository.observeIsFavorite(key)
 
-    fun toggleFavorite(poi: PoiItem) {
+    fun observeSavedPlace(key: String) = repository.observeSavedPlace(key)
+
+    fun savePlace(poi: PoiItem, label: SavedPlaceLabel, note: String) = changeSavedPlace(poi.poiKey) {
+        repository.savePlace(poi, label, note)
+    }
+
+    fun removeSavedPlace(poi: PoiItem) = changeSavedPlace(poi.poiKey) {
+        repository.removeSavedPlace(poi)
+    }
+
+    fun toggleFavorite(poi: PoiItem) = changeSavedPlace(poi.poiKey) {
+        repository.toggleFavorite(poi)
+    }
+
+    private fun changeSavedPlace(poiKey: String, change: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                repository.toggleFavorite(poi)
+                change()
+                state.update { if (it.selected?.poiKey == poiKey) it.copy(error = null) else it }
                 authSyncManager?.enqueueBackgroundSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 state.update {
-                    if (it.selected?.poiKey == poi.poiKey) it.copy(error = R.string.poi_favorite_failed) else it
+                    if (it.selected?.poiKey == poiKey) it.copy(error = R.string.poi_save_place_failed) else it
                 }
             }
         }

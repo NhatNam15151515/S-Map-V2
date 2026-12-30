@@ -15,6 +15,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * In-memory lookup for clicked places, with independent Room histories for the map and Search.
@@ -25,15 +27,19 @@ class ClickedPlaceCache @Inject constructor(
     private val recentlyViewedPlaceDao: RecentlyViewedPlaceDao
 ) {
     private val lru = LinkedHashMap<String, PoiItem>(MAX_CACHED_PLACES, LOAD_FACTOR, true)
+    private val historyMutex = Mutex()
 
     suspend fun recordClick(poi: PoiItem, source: String = DatabaseSchema.RECENT_PLACE_SOURCE_MAP_TAP) {
         val displayTitle = poi.name.trim().ifBlank { poi.address.trim() }
         if (displayTitle.isBlank()) return
 
-        cacheInMemory(poi, displayTitle)
-        val viewedAtMs = System.currentTimeMillis()
-        runCatching { recentlyViewedPlaceDao.recordView(poi.toRecentPlace(viewedAtMs, source)) }
-            .onFailure { if (it is CancellationException) throw it }
+        val viewedAtMs = historyMutex.withLock {
+            val now = System.currentTimeMillis()
+            cacheInMemory(poi, displayTitle)
+            runCatching { recentlyViewedPlaceDao.recordView(poi.toRecentPlace(now, source)) }
+                .onFailure { if (it is CancellationException) throw it }
+            now
+        }
         runCatching {
             recentSearchDao.upsert(
                 RecentSearchEntity(
@@ -52,6 +58,20 @@ class ClickedPlaceCache @Inject constructor(
         limit: Int = DatabaseSchema.RECENTLY_VIEWED_PLACES_LIMIT
     ): Flow<List<PoiItem>> = recentlyViewedPlaceDao.observeRecent(limit).map { places ->
         places.map(RecentlyViewedPlaceEntity::toPoi)
+    }
+
+    suspend fun deleteRecentPlace(poiKey: String) {
+        historyMutex.withLock {
+            recentlyViewedPlaceDao.deleteByKey(poiKey)
+            synchronized(lru) { lru.remove(poiKey) }
+        }
+    }
+
+    suspend fun clearRecentPlaces() {
+        historyMutex.withLock {
+            recentlyViewedPlaceDao.clearAll()
+            synchronized(lru) { lru.clear() }
+        }
     }
 
     private fun cacheInMemory(poi: PoiItem, displayTitle: String) {

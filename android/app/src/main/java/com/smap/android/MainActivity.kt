@@ -379,7 +379,6 @@ internal fun MapTabScreen(
     var isMapCameraMoving by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMapCameraMoving provides (isMapCameraMoving || drawing.navigating)) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val focus = placeState.selected.takeUnless { placeState.selectedFromMapOverlay }
             MapRoute(
                 pmtilesUri = pmtilesUri,
                 onCameraMovingChanged = { isMapCameraMoving = it },
@@ -404,6 +403,11 @@ internal fun MapTabScreen(
                 searchResultsActive = showResults,
                 onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
                 fitSearchResults = showResults && searchUiState.fitResults,
+                selectedPin = placeState.selected.takeUnless {
+                    drawing.navigating || routePreview.visible || editSession != null
+                },
+                scaleBarBottomPadding = home.bottomPadding,
+                showScaleBar = !showResults && !poiOverlayOpen && !isPickingCenterPoint,
                 onViewportChanged = home.search::onViewportChanged,
                 onExploreViewportChanged = mapExploreModel::onViewportChanged,
                 placeOverlays = mapPlaces,
@@ -411,7 +415,7 @@ internal fun MapTabScreen(
                 viewportPois = if (drawing.navigating || routePreview.visible || editSession != null) {
                     emptyList()
                 } else {
-                    (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
+                    searchUiState.viewportResults.distinctBy(PoiItem::poiKey)
                 },
                 focus = when {
                     isPickingPoiLocation && !pendingCreateAtCenter -> placeState.draft?.point
@@ -720,6 +724,7 @@ private fun PoiContributionOverlay(
     PoiContributionRoute(
         viewModel = places,
         location = location,
+        mapShareUrl = BuildConfig.PLACE_SHARE_MAP_URL,
         directionsLabelRes = directionsLabelRes,
         isPickingLocation = isPickingLocation,
         onChangeLocation = onChangeLocation,

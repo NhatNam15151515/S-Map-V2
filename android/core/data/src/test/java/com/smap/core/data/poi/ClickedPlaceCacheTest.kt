@@ -74,6 +74,25 @@ class ClickedPlaceCacheTest {
         assertEquals(poi(150), cache.observeRecentPlaces(limit = 1).first().single())
     }
 
+    @Test
+    fun deletingMapHistoryAlsoEvictsMemoryAndPreservesSearchHistory() = runTest {
+        val searches = db.recentSearchDao()
+        val cache = ClickedPlaceCache(searches, db.recentlyViewedPlaceDao())
+        val older = poi(1)
+        val newer = poi(2)
+        cache.recordClick(older)
+        cache.recordClick(newer)
+
+        cache.deleteRecentPlace(newer.poiKey)
+
+        assertEquals(listOf(older), cache.observeRecentPlaces().first())
+        assertNull(cache.findByKeyOrName(newer.poiKey))
+        cache.clearRecentPlaces()
+        assertTrue(cache.observeRecentPlaces().first().isEmpty())
+        assertTrue(cache.recentPlaces().isEmpty())
+        assertEquals(setOf(older.poiKey, newer.poiKey), searches.observeRecent(2).first().map { it.poiKey }.toSet())
+    }
+
     private fun poi(index: Int): PoiItem {
         val name = "Café $index"
         return PoiItem(

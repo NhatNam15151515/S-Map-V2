@@ -239,6 +239,17 @@ abstract class SMapDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val favorites = DatabaseSchema.TABLE_FAVORITES
+                db.execSQL(
+                    "ALTER TABLE `$favorites` ADD COLUMN `labelType` TEXT NOT NULL " +
+                        "DEFAULT '${DatabaseSchema.SAVED_LABEL_WANT_TO_GO}'"
+                )
+                db.execSQL("ALTER TABLE `$favorites` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context): SMapDatabase = Room.databaseBuilder(
             context.applicationContext,
             SMapDatabase::class.java,
@@ -250,7 +261,8 @@ abstract class SMapDatabase : RoomDatabase() {
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
-            MIGRATION_7_8
+            MIGRATION_7_8,
+            MIGRATION_8_9
         ).build()
 
         fun createInMemory(context: Context): SMapDatabase = Room.inMemoryDatabaseBuilder(

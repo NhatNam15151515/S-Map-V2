@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
-import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.model.PoiItem
 import kotlinx.coroutines.Dispatchers
@@ -26,13 +25,12 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
 
 internal const val BASE_POI_LAYER_ID = "smap-poi-markers"
-private const val SOVEREIGNTY_LAYER_ID = "smap-sovereignty-layer"
+internal const val SOVEREIGNTY_LAYER_ID = "smap-sovereignty-layer"
 
 internal enum class MapPlaceLayer(val id: String, val type: String, val minZoom: Float, val image: String?) {
-    SAVED("smap-saved-places-layer", "saved", SAVED_MIN_ZOOM, MapPoiIconRegistry.SAVED_PLACE_IMAGE),
+    SAVED("smap-saved-places-layer", "saved", SAVED_MIN_ZOOM, null),
     RECENT("smap-recent-places-layer", "recent", RECENT_MIN_ZOOM, MapPoiIconRegistry.RECENT_PLACE_IMAGE),
     EXPLORE("smap-explore-pois-layer", "explore", EXPLORE_ICON_ZOOM_OUT, null);
 
@@ -55,6 +53,15 @@ internal object MapPlaceOverlays {
         }
     }
 
+    fun hideSelectedPlace(style: Style, selectedKey: String?) {
+        val filter = if (selectedKey == null) {
+            Expression.has(POI_KEY_PROPERTY)
+        } else {
+            Expression.neq(get(POI_KEY_PROPERTY), literal(selectedKey))
+        }
+        MapPlaceLayer.entries.forEach { style.getLayerAs<SymbolLayer>(it.id)?.setFilter(filter) }
+    }
+
     fun setExploreVisible(style: Style, visible: Boolean) {
         style.getLayer(MapPlaceLayer.EXPLORE.id)?.setProperties(
             PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
@@ -63,10 +70,9 @@ internal object MapPlaceOverlays {
 }
 
 internal data class MapPlaceLabels(
-    private val colors: SMapColors,
-    private val isDark: Boolean,
+    val colors: SMapColors,
     private val subtitle: String,
-    private val font: String
+    val font: String
 ) {
     fun symbolLayer(layer: MapPlaceLayer): SymbolLayer = SymbolLayer(layer.id, layer.sourceId).apply {
         minZoom = layer.minZoom
@@ -103,27 +109,21 @@ internal data class MapPlaceLabels(
     private fun label(layer: MapPlaceLayer): Expression = when (layer) {
         MapPlaceLayer.SAVED -> Expression.switchCase(
             eq(get(RECENTLY_VIEWED_PROPERTY), literal(true)),
-            labelWithSubtitle(savedLabelColor()),
-            format(formatEntry(get(NAME_PROPERTY)))
+            labelWithSubtitle(),
+            format(formatEntry(get(PLACE_NAME_PROPERTY)))
         )
-        MapPlaceLayer.RECENT -> labelWithSubtitle(colors.content.toArgb())
-        MapPlaceLayer.EXPLORE -> get(NAME_PROPERTY)
+        MapPlaceLayer.RECENT -> labelWithSubtitle()
+        MapPlaceLayer.EXPLORE -> get(PLACE_NAME_PROPERTY)
     }
 
-    private fun labelWithSubtitle(titleColor: Int): Expression = format(
-        formatEntry(get(NAME_PROPERTY), formatTextColor(titleColor)),
+    private fun labelWithSubtitle(): Expression = format(
+        formatEntry(get(PLACE_NAME_PROPERTY)),
         formatEntry("\n$subtitle", formatFontScale(SUBTITLE_SCALE), formatTextColor(colors.mutedContent.toArgb()))
     )
 
     private fun labelColor(layer: MapPlaceLayer): Expression = when (layer) {
-        MapPlaceLayer.SAVED -> Expression.color(savedLabelColor())
         MapPlaceLayer.RECENT -> Expression.color(colors.content.toArgb())
-        MapPlaceLayer.EXPLORE -> Expression.toColor(get(LABEL_COLOR_PROPERTY))
-    }
-
-    private fun savedLabelColor(): Int {
-        val color = if (isDark) ColorTokens.mapSavedLabelDark else ColorTokens.mapSavedLabelLight
-        return color.toArgb()
+        MapPlaceLayer.SAVED, MapPlaceLayer.EXPLORE -> Expression.toColor(get(LABEL_COLOR_PROPERTY))
     }
 }
 
@@ -152,9 +152,13 @@ internal fun MapLibreComposition.MapPlaceOverlayEffect() {
             poi.toFeature(MapPlaceLayer.RECENT, index)
         }
     }
-    LaunchedEffect(style, places.savedPlaces) {
+    LaunchedEffect(style, places.savedPlaces, isDark) {
         style.setPlaces(MapPlaceLayer.SAVED, places.savedPlaces) { saved, index ->
-            saved.poi.toFeature(MapPlaceLayer.SAVED, index, saved.isRecentlyViewed)
+            val marker = SavedPlaceMarker.forLabel(saved.label)
+            saved.poi.toFeature(MapPlaceLayer.SAVED, index, saved.isRecentlyViewed).apply {
+                addStringProperty(IMAGE_PROPERTY, marker.imageId)
+                addStringProperty(LABEL_COLOR_PROPERTY, marker.colors.label(isDark).toArgb().toCssHex())
+            }
         }
     }
 }
@@ -162,7 +166,6 @@ internal fun MapLibreComposition.MapPlaceOverlayEffect() {
 @Composable
 internal fun MapLibreComposition.placeLabels(): MapPlaceLabels = MapPlaceLabels(
     colors = colors,
-    isDark = camera.isDarkMap,
     subtitle = stringResource(R.string.map_recently_viewed_subtitle),
     font = if (pmtilesUri == null) ONLINE_MAP_FONT else OFFLINE_MAP_FONT
 )
@@ -182,13 +185,7 @@ private fun PoiItem.toFeature(
     layer: MapPlaceLayer,
     priority: Int,
     recentlyViewed: Boolean = false
-): Feature = Feature.fromGeometry(Point.fromLngLat(point.lon, point.lat)).apply {
-    addStringProperty(POI_KEY_PROPERTY, poiKey)
-    addStringProperty(NAME_PROPERTY, name)
-    addStringProperty("category", category)
-    addStringProperty("address", address)
-    addStringProperty("street", street)
-    addStringProperty("houseNumber", houseNumber)
+): Feature = toNativePinFeature().apply {
     addStringProperty("layerType", layer.type)
     addBooleanProperty(RECENTLY_VIEWED_PROPERTY, recentlyViewed)
     addStringProperty(IMAGE_PROPERTY, resolvePoiIconId(category))
@@ -213,7 +210,6 @@ private fun Int.toCssHex(): String = "#${(this and RGB_MASK).toString(HEX_RADIX)
 internal const val POI_KEY_PROPERTY = "poiKey"
 private const val IMAGE_PROPERTY = "icon"
 private const val LABEL_COLOR_PROPERTY = "labelColor"
-private const val NAME_PROPERTY = "name"
 private const val PRIORITY_PROPERTY = "priority"
 private const val RECENTLY_VIEWED_PROPERTY = "isRecentlyViewed"
 private const val OFFLINE_MAP_FONT = "Montserrat-Regular"

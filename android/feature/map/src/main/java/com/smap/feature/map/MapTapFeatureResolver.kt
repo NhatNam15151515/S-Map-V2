@@ -32,6 +32,20 @@ private const val HIGH_CATEGORY_SCORE = 3
 private const val LOW_CATEGORY_SCORE = 1
 private const val GENERIC_PLACE_CATEGORY = "place"
 
+internal fun resolveRenderedPin(features: List<Feature>, pois: List<PoiItem>): PoiItem? {
+    val keyProps = listOf(POI_KEY_PROPERTY)
+    return features.firstNotNullOfOrNull { feature ->
+        val key = feature.firstStringProperty(keyProps)
+        key.takeIf(String::isNotBlank)?.let { poiKey -> pois.firstOrNull { it.poiKey == poiKey } }
+    }
+}
+
+internal fun MapLibreMap.queryPoiPin(screenPoint: PointF, layerId: String, pois: List<PoiItem>): PoiItem? {
+    if (pois.isEmpty()) return null
+    val features = runCatching { queryRenderedFeatures(screenPoint, layerId) }.getOrDefault(emptyList())
+    return resolveRenderedPin(features, pois)
+}
+
 internal fun queryMapFeatureHint(
     map: MapLibreMap,
     screenPoint: PointF,

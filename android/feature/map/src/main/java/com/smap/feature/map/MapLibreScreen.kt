@@ -3,6 +3,7 @@
 package com.smap.feature.map
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -34,7 +36,6 @@ import com.smap.core.domain.poi.MapPlaceOverlay
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
@@ -67,7 +68,8 @@ data class MapUiState(
     val savedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
     val searchResultsActive: Boolean = false,
-    val placeOverlays: MapPlaceOverlay = MapPlaceOverlay()
+    val placeOverlays: MapPlaceOverlay = MapPlaceOverlay(),
+    val selectedPin: PoiItem? = null
 )
 
 @Composable
@@ -93,7 +95,9 @@ fun MapLibreScreen(
     simulatedLocation: Boolean = false,
     onLocationReady: () -> Unit = {},
     onCameraMovingChanged: (Boolean) -> Unit = {},
-    onExploreViewportChanged: (MapViewport?) -> Unit = {}
+    onExploreViewportChanged: (MapViewport?) -> Unit = {},
+    scaleBarBottomPadding: Dp = 0.dp,
+    showScaleBar: Boolean = true
 ) {
     val latestExploreViewport = rememberUpdatedState(onExploreViewportChanged)
     val callbacks = MapLibreCallbacks(
@@ -123,7 +127,13 @@ fun MapLibreScreen(
     DisposableEffect(Unit) {
         onDispose { latestOnCameraMovingChanged.value(false) }
     }
-    composition.MapContent(centerRequest, modifier, hazeState, simulatedLocation)
+    composition.MapContent(
+        centerRequest,
+        modifier,
+        hazeState,
+        simulatedLocation,
+        scaleBarBottomPadding.takeIf { showScaleBar }
+    )
 }
 
 @Composable
@@ -131,13 +141,15 @@ private fun MapLibreComposition.MapContent(
     centerRequest: Int,
     modifier: Modifier,
     hazeState: HazeState?,
-    simulatedLocation: Boolean
+    simulatedLocation: Boolean,
+    scaleBarBottomPadding: Dp?
 ) {
     RestoreCameraEffect()
     CenterPickedEffect(centerRequest)
     FocusCameraEffect()
     MapSetupEffect()
     MapPlaceOverlayEffect()
+    MapSearchAndSelectionEffect()
     FitSearchResultsEffect()
     RouteLineEffect()
     PuckAndPinEffects()
@@ -160,6 +172,12 @@ private fun MapLibreComposition.MapContent(
     Box(modifier.fillMaxSize().background(theme.surface).then(gestureModifier())) {
         NativeMapView(captureBackdrop, hazeState)
         MapPins()
+        if (scaleBarBottomPadding != null) {
+            MapScaleBar(
+                Modifier.align(Alignment.BottomStart)
+                    .padding(start = spacing.md, bottom = scaleBarBottomPadding + spacing.sm)
+            )
+        }
         if (uiState.replay) return@Box
         MapControls(
             modifier = if (uiState.contributionEditActive) {
@@ -217,6 +235,7 @@ private fun MapLibreComposition.MapSetupEffect() {
                 MapPoiIconRegistry.install(it, camera.isDarkMap)
                 MapPlaceOverlays.install(it, labels)
                 RouteLineLayers.install(it, routePalette, routeLineTokens)
+                MapSearchAndSelectionLayers.install(it, labels)
                 MapPuckAndPinLayers.install(it, colors.primary.toArgb(), colors.surface.toArgb())
                 val latest = updated.latestUiState
                 MapPuckAndPinLayers.updatePuck(it, latest.puck, latest.headingDegrees)
@@ -266,49 +285,6 @@ private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
     }
 }
 
-private fun MapLibreComposition.installTapListeners(readyMap: MapLibreMap) {
-    readyMap.addOnMapClickListener { point ->
-        updated.latestOnMapInteraction()
-        val tapped = GeoPoint(point.latitude, point.longitude)
-        when {
-            updated.drawing && !updated.drawingInputPaused -> {
-                updated.append(tapped)
-                true
-            }
-            !tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime()) -> false
-            updated.latestSearchResultsActive -> {
-                val screenPoint = readyMap.projection.toScreenLocation(point)
-                val projected = updated.latestViewportPois.map { poi ->
-                    val pixel = readyMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
-                    ProjectedPoiPin(poi, pixel.x, pixel.y - pinCenterOffsetPx)
-                }
-                val hit = findNearestResultPoi(
-                    tapX = screenPoint.x,
-                    tapY = screenPoint.y,
-                    pins = projected,
-                    hitRadiusPx = searchPinHitRadiusPx
-                )
-                if (hit != null) updated.latestOnPoiSelected(hit) else updated.latestOnEmptySearchMapTap()
-                true
-            }
-            updated.latestCanTapMap -> {
-                val screenPoint = readyMap.projection.toScreenLocation(point)
-                val hint = queryMapFeatureHint(readyMap, screenPoint, panThresholdPx, tapped)
-                updated.latestOnMapTap(tapped, hint?.withPlaceDetails(updated.latestUiState.placeOverlays))
-                true
-            }
-            else -> false
-        }
-    }
-    readyMap.addOnMapLongClickListener { point ->
-        val allowLongPress = !updated.drawingInputPaused &&
-            updated.latestCanTapMap &&
-            tapGuard.shouldAcceptTap(SystemClock.elapsedRealtime())
-        if (allowLongPress) updated.addPlace(GeoPoint(point.latitude, point.longitude))
-        allowLongPress
-    }
-}
-
 @Composable
 private fun MapLibreComposition.MapViewLifecycle(captureBackdrop: Boolean) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -318,7 +294,13 @@ private fun MapLibreComposition.MapViewLifecycle(captureBackdrop: Boolean) {
             NestedScrollMapView(context, options)
         } else {
             MapView(context, options)
-        }.apply { onCreate(Bundle()) }
+        }.apply {
+            onCreate(Bundle())
+            setMaximumFps(MAP_MAX_FPS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                renderView.setRequestedFrameRate(MAP_MAX_FPS.toFloat())
+            }
+        }
         camera.mapView = nativeMapView
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -427,3 +409,4 @@ private fun MapLibreComposition.updateNativePins(style: Style, state: MapUiState
 
 private val EDIT_CONTROLS_BOTTOM_OFFSET = 220.dp
 private const val CAMERA_IDLE_DEBOUNCE_MILLIS = 120L
+private const val MAP_MAX_FPS = 120

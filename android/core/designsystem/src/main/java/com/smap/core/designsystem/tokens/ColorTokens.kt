@@ -49,6 +49,17 @@ data class MapPoiColors(val badge: Color, val lightLabel: Color, val darkLabel: 
     fun label(isDark: Boolean): Color = if (isDark) darkLabel else lightLabel
 }
 
+data class SavedPlaceColors(
+    val lightBadge: Color,
+    val darkBadge: Color,
+    val lightLabel: Color = lightBadge,
+    val darkLabel: Color = darkBadge
+) {
+    fun badge(isDark: Boolean): Color = if (isDark) darkBadge else lightBadge
+
+    fun label(isDark: Boolean): Color = if (isDark) darkLabel else lightLabel
+}
+
 data class StatusBadgePalette(
     val neutral: BadgeColorPair,
     val info: BadgeColorPair,
@@ -91,6 +102,15 @@ object ColorTokens {
     val mapSavedBadgeDark = Color(0xFF34A853)
     val mapSavedLabelLight = Color(0xFF137333)
     val mapSavedLabelDark = Color(0xFF81C995)
+    val mapSavedWantToGo = SavedPlaceColors(
+        mapSavedBadgeLight,
+        mapSavedBadgeDark,
+        mapSavedLabelLight,
+        mapSavedLabelDark
+    )
+    val mapSavedFavorite = SavedPlaceColors(Color(0xFFD81B60), Color(0xFFF48FB1))
+    val mapSavedHome = SavedPlaceColors(Color(0xFF1A73E8), Color(0xFF8AB4F8))
+    val mapSavedWork = SavedPlaceColors(Color(0xFF3949AB), Color(0xFF9FA8DA))
     val mapArrowHaloLight = Color.White
     val mapArrowHaloDark = Color(0xFF172230)
 

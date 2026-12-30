@@ -37,6 +37,7 @@ class RecentlyViewedPlaceDaoTest {
             val databasePath = context.getDatabasePath(name).path
             SQLiteDatabase.openDatabase(databasePath, null, SQLiteDatabase.OPEN_READWRITE).use { oldDb ->
                 oldDb.execSQL("DROP TABLE $table")
+                oldDb.replaceFavoriteTableWithV8()
                 oldDb.execSQL("DROP TABLE room_master_table")
                 oldDb.version = 7
             }

@@ -1,6 +1,7 @@
 package com.smap.feature.map
 
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.model.PoiItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -67,6 +68,33 @@ class MapTapFeatureResolverTest {
         }
         assertEquals("nearer", hint?.name)
         assertNull(resolveMapFeatureHint(tap) { emptyList() })
+    }
+
+    @Test
+    fun nativeResultPinUsesLatestPoiWithFullDetails() {
+        val result = PoiItem(
+            poiKey = "result:1",
+            name = "Coffee",
+            nameAscii = "coffee",
+            point = placePoint,
+            category = "cafe",
+            address = "11 Duong So 7",
+            street = "Duong So 7",
+            houseNumber = "11",
+            phone = "0123456789"
+        )
+        val stale = result.copy(poiKey = "stale", name = "Old")
+        val current = result.toNativePinFeature()
+        val hits = listOf(stale.toNativePinFeature(), current)
+
+        assertEquals(result, resolveRenderedPin(hits, listOf(result)))
+        assertNull(resolveRenderedPin(listOf(stale.toNativePinFeature()), listOf(result)))
+        assertEquals(result.poiKey, current.getStringProperty(POI_KEY_PROPERTY))
+        assertEquals(result.name, current.getStringProperty(PLACE_NAME_PROPERTY))
+        assertEquals(result.category, current.getStringProperty("category"))
+        assertEquals(result.address, current.getStringProperty("address"))
+        assertEquals(result.street, current.getStringProperty("street"))
+        assertEquals(result.houseNumber, current.getStringProperty("houseNumber"))
     }
 
     private fun feature(

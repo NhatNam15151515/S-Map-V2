@@ -7,7 +7,6 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.CustomRouteEntity
-import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.RecentSearchEntity
@@ -40,57 +39,6 @@ interface TripDao {
 
     @Query("UPDATE ${DatabaseSchema.TABLE_TRIPS} SET isSynced = 1 WHERE clientId IN (:clientIds)")
     suspend fun markSynced(clientIds: List<String>)
-}
-
-@Dao
-interface FavoriteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(place: FavoritePlaceEntity)
-
-    @Query(
-        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}' " +
-            "ORDER BY savedAtMs DESC"
-    )
-    fun observeAll(): Flow<List<FavoritePlaceEntity>>
-
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey LIMIT 1")
-    suspend fun findByKey(poiKey: String): FavoritePlaceEntity?
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
-    )
-    fun observeIsFavorite(poiKey: String): Flow<Boolean>
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
-    )
-    suspend fun existsByKey(poiKey: String): Boolean
-
-    @Query("DELETE FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey")
-    suspend fun deleteByKey(poiKey: String)
-
-    @Query(
-        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
-            "SET syncStatus = '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}', " +
-            "isSynced = 0, updatedAtMs = :updatedAtMs WHERE poiKey = :poiKey"
-    )
-    suspend fun markDeletedPending(poiKey: String, updatedAtMs: Long)
-
-    @Query(
-        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE isSynced = 0 OR syncStatus != '${DatabaseSchema.SYNC_STATUS_SYNCED}'"
-    )
-    suspend fun getUnsynced(): List<FavoritePlaceEntity>
-
-    @Query(
-        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
-            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
-            "WHERE poiKey IN (:poiKeys)"
-    )
-    suspend fun markSynced(poiKeys: List<String>)
 }
 
 @Dao

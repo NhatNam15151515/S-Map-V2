@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved_place_picker_title">Chọn danh sách lưu</string>
+    <string name="saved_place_want_to_go">Muốn đến</string>
+    <string name="saved_place_favorite">Yêu thích</string>
+    <string name="saved_place_home">Nhà riêng</string>
+    <string name="saved_place_work">Cơ quan</string>
+    <string name="saved_place_note">Ghi chú cá nhân</string>
+    <string name="saved_place_note_hint">Không bắt buộc · Gửi xe ở hẻm bên cạnh</string>
+    <string name="saved_place_note_value">Ghi chú cá nhân: %1$s</string>
+    <string name="saved_place_save">Lưu</string>
+    <string name="saved_place_remove">Bỏ lưu</string>
+    <string name="poi_save_place_failed">Không thể cập nhật địa điểm đã lưu</string>
+    <string name="poi_quick_share">Chia sẻ địa điểm</string>
+    <string name="poi_quick_call">Gọi điện</string>
+    <string name="poi_quick_action_unavailable">Không có ứng dụng hỗ trợ thao tác này</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.smap.core.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -32,7 +33,11 @@ data class FavoritePlaceEntity(
     val savedAtMs: Long,
     val isSynced: Boolean = false,
     val updatedAtMs: Long = savedAtMs,
-    val syncStatus: String = DatabaseSchema.SYNC_STATUS_PENDING
+    val syncStatus: String = DatabaseSchema.SYNC_STATUS_PENDING,
+    @ColumnInfo(defaultValue = "'${DatabaseSchema.SAVED_LABEL_WANT_TO_GO}'")
+    val labelType: String = DatabaseSchema.SAVED_LABEL_WANT_TO_GO,
+    @ColumnInfo(defaultValue = "''")
+    val note: String = ""
 )
 
 @Entity(tableName = DatabaseSchema.TABLE_RECENT_SEARCHES)

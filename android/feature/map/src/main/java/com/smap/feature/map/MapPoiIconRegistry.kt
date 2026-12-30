@@ -9,6 +9,8 @@ import android.util.DisplayMetrics
 import androidx.compose.ui.graphics.toArgb
 import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.MapPoiColors
+import com.smap.core.designsystem.tokens.SavedPlaceColors
+import com.smap.core.domain.poi.SavedPlaceLabel
 import org.maplibre.android.maps.Style
 
 internal object MapPoiIconRegistry {
@@ -17,14 +19,18 @@ internal object MapPoiIconRegistry {
             marker.id to badgeBitmap(marker.glyph, marker.colors.badge.toArgb())
         }
         val recent = if (isDark) ColorTokens.mapRecentBadgeDark else ColorTokens.mapRecentBadgeLight
-        val saved = if (isDark) ColorTokens.mapSavedBadgeDark else ColorTokens.mapSavedBadgeLight
         images[RECENT_PLACE_IMAGE] = badgeBitmap(PoiGlyph.DOT, recent.toArgb())
-        images[SAVED_PLACE_IMAGE] = badgeBitmap(PoiGlyph.FLAG, saved.toArgb())
+        SavedPlaceMarker.entries.forEach { marker ->
+            images[marker.imageId] = badgeBitmap(marker.glyph, marker.colors.badge(isDark).toArgb())
+        }
         style.addImages(images)
     }
 
     private fun badgeBitmap(glyph: PoiGlyph, color: Int): Bitmap = supersampledMapBitmap(BADGE_SIZE) { canvas ->
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.WHITE }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            this.color = Color.WHITE
+        }
         canvas.drawCircle(BADGE_CENTER, BADGE_CENTER, BADGE_RADIUS, paint)
         paint.color = color
         canvas.drawCircle(BADGE_CENTER, BADGE_CENTER, BADGE_RADIUS - BADGE_BORDER, paint)
@@ -36,7 +42,6 @@ internal object MapPoiIconRegistry {
     }
 
     const val RECENT_PLACE_IMAGE = "smap-recent-place-icon"
-    const val SAVED_PLACE_IMAGE = "smap-saved-flag-icon"
     private const val BADGE_SIZE = 22
     private const val BADGE_CENTER = BADGE_SIZE / 2f
     private const val BADGE_RADIUS = 10.5f
@@ -100,6 +105,24 @@ internal enum class PoiMarker(
         private val byCategory = entries.flatMap { marker -> marker.categories.map { it to marker } }.toMap()
 
         fun forCategory(category: String): PoiMarker = byCategory[category.trim().lowercase()] ?: DEFAULT
+    }
+}
+
+internal enum class SavedPlaceMarker(
+    val label: SavedPlaceLabel,
+    val imageId: String,
+    val colors: SavedPlaceColors,
+    val glyph: PoiGlyph
+) {
+    FLAG(SavedPlaceLabel.WANT_TO_GO, "smap-saved-flag-icon", ColorTokens.mapSavedWantToGo, PoiGlyph.FLAG),
+    HEART(SavedPlaceLabel.FAVORITE, "smap-saved-heart-icon", ColorTokens.mapSavedFavorite, PoiGlyph.HEART),
+    HOME(SavedPlaceLabel.HOME, "smap-saved-home-icon", ColorTokens.mapSavedHome, PoiGlyph.HOME),
+    WORK(SavedPlaceLabel.WORK, "smap-saved-work-icon", ColorTokens.mapSavedWork, PoiGlyph.WORK);
+
+    companion object {
+        private val byLabel = entries.associateBy(SavedPlaceMarker::label)
+
+        fun forLabel(label: SavedPlaceLabel): SavedPlaceMarker = byLabel.getValue(label)
     }
 }
 
@@ -182,6 +205,32 @@ internal enum class PoiGlyph(val draw: (Canvas, Paint) -> Unit) {
         canvas.drawLine(7.8f, 6.5f, 7.8f, 16f, paint)
         paint.style = Paint.Style.FILL
         canvas.trace(paint, 7.8f, 6.7f, 15.8f, 6.7f, 13.6f, 9.4f, 15.8f, 12.1f, 7.8f, 12.1f)
+    }),
+    HEART({ canvas, paint ->
+        paint.style = Paint.Style.FILL
+        val heart = Path().apply {
+            moveTo(11f, 16f)
+            cubicTo(9.4f, 14.7f, 5.6f, 11.8f, 5.6f, 9.4f)
+            cubicTo(5.6f, 6.3f, 9.3f, 5.7f, 11f, 8.4f)
+            cubicTo(12.7f, 5.7f, 16.4f, 6.3f, 16.4f, 9.4f)
+            cubicTo(16.4f, 11.8f, 12.6f, 14.7f, 11f, 16f)
+            close()
+        }
+        canvas.drawPath(heart, paint)
+    }),
+    HOME({ canvas, paint ->
+        paint.style = Paint.Style.STROKE
+        canvas.trace(paint, 5.6f, 10.7f, 11f, 6.2f, 16.4f, 10.7f)
+        canvas.trace(paint, 7.4f, 10.3f, 7.4f, 15.8f, 14.6f, 15.8f, 14.6f, 10.3f)
+        canvas.drawLine(11f, 13.2f, 11f, 15.8f, paint)
+    }),
+    WORK({ canvas, paint ->
+        paint.style = Paint.Style.STROKE
+        canvas.drawRoundRect(6f, 8.6f, 16f, 15.9f, 1f, 1f, paint)
+        canvas.trace(paint, 9.2f, 8.6f, 9.2f, 6.7f, 12.8f, 6.7f, 12.8f, 8.6f)
+        canvas.drawLine(6f, 11.8f, 16f, 11.8f, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(10.3f, 11.8f, 11.7f, 13.4f, 0.4f, 0.4f, paint)
     })
 }
 

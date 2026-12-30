@@ -5,10 +5,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.smap.core.database.dao.completeSync
 import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.database.entity.CustomRouteEntity
-import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.poi.ContributionStateMachine
 import com.smap.core.domain.poi.ContributionTimelineCodec
@@ -96,28 +96,15 @@ class FirestoreSyncEngine(
     private suspend fun pushFavorites(firestore: FirebaseFirestore, uid: String) {
         val dao = database.favoriteDao()
         val col = firestore.collection(COL_USERS).document(uid).collection(COL_FAVORITES)
-        val syncedKeys = mutableListOf<String>()
         for (item in dao.getUnsynced()) {
-            val docId = sanitizeDocId(item.poiKey)
+            val document = col.document(sanitizeDocId(item.poiKey))
             if (item.syncStatus == DatabaseSchema.SYNC_STATUS_DELETED_PENDING) {
-                col.document(docId).delete().await()
-                dao.deleteByKey(item.poiKey)
+                document.delete().await()
             } else {
-                val payload = mapOf(
-                    "poiKey" to item.poiKey,
-                    "name" to item.name,
-                    "address" to item.address,
-                    "category" to item.category,
-                    "lat" to item.lat,
-                    "lon" to item.lon,
-                    "savedAtMs" to item.savedAtMs,
-                    "updatedAtMs" to item.updatedAtMs
-                )
-                col.document(docId).set(payload, SetOptions.merge()).await()
-                syncedKeys.add(item.poiKey)
+                document.set(item.toFavoritePayload(), SetOptions.merge()).await()
             }
+            dao.completeSync(item)
         }
-        if (syncedKeys.isNotEmpty()) dao.markSynced(syncedKeys)
     }
 
     private suspend fun pushContributions(firestore: FirebaseFirestore, uid: String) {
@@ -513,27 +500,12 @@ class FirestoreSyncEngine(
     private suspend fun pullFavorites(firestore: FirebaseFirestore, uid: String) {
         val dao = database.favoriteDao()
         val snap = firestore.collection(COL_USERS).document(uid).collection(COL_FAVORITES).get().await()
+        var repairedLabels = false
         for (doc in snap.documents) {
-            val key = doc.getString("poiKey") ?: continue
-            val remoteUpdated = doc.getLong("updatedAtMs") ?: doc.getLong("savedAtMs") ?: 0L
-            val local = dao.findByKey(key)
-            if (local == null || remoteUpdated > local.updatedAtMs) {
-                dao.upsert(
-                    FavoritePlaceEntity(
-                        poiKey = key,
-                        name = doc.getString("name").orEmpty(),
-                        address = doc.getString("address").orEmpty(),
-                        category = doc.getString("category").orEmpty(),
-                        lat = doc.getDouble("lat") ?: 0.0,
-                        lon = doc.getDouble("lon") ?: 0.0,
-                        savedAtMs = doc.getLong("savedAtMs") ?: remoteUpdated,
-                        isSynced = true,
-                        updatedAtMs = remoteUpdated,
-                        syncStatus = DatabaseSchema.SYNC_STATUS_SYNCED
-                    )
-                )
-            }
+            val place = doc.data?.let(::favoriteFromPayload) ?: continue
+            if (dao.save(place)) repairedLabels = true
         }
+        if (repairedLabels) pushFavorites(firestore, uid)
     }
 
     private fun sanitizeDocId(raw: String): String = raw.replace('/', '_')

@@ -1,33 +1,36 @@
-@file:Suppress("ktlint:standard:function-naming")
+@file:Suppress("ktlint:standard:function-naming", "MatchingDeclarationName")
 
 package com.smap.feature.contribution
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import com.smap.core.designsystem.component.LiquidGlassBottomSheet
 import com.smap.core.designsystem.component.LiquidGlassIconButton
@@ -35,33 +38,25 @@ import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
 import com.smap.core.designsystem.component.LiquidGlassTone
 import com.smap.core.designsystem.component.SMapBadgeTone
-import com.smap.core.designsystem.component.SMapButton
-import com.smap.core.designsystem.component.SMapButtonVariant
 import com.smap.core.designsystem.component.SMapStatusBadge
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.SavedMapPlace
+import com.smap.core.domain.poi.SavedPlaceLabel
 import dev.chrisbanes.haze.HazeState
 
 data class PoiQuickCardState(
     val poi: PoiItem,
-    val isFavorite: Boolean = false,
+    val savedPlace: SavedMapPlace? = null,
     val isLocalUpdate: Boolean = false,
     val isDroppedPin: Boolean = false,
     val distanceAndEta: String? = null,
     val note: String = "",
     val error: Int? = null,
-    val directionsLabelRes: Int = R.string.poi_quick_directions
-)
-
-data class PoiQuickCardActions(
-    val onClose: () -> Unit,
-    val onToggleFavorite: () -> Unit,
-    val onCopyCoordinates: (String) -> Unit,
-    val onEdit: () -> Unit,
-    val onDirections: () -> Unit,
-    val onDrawRoute: () -> Unit
+    val directionsLabelRes: Int = R.string.poi_quick_directions,
+    val preferredSaveLabel: SavedPlaceLabel? = null
 )
 
 @Composable
@@ -72,24 +67,40 @@ fun PoiQuickCard(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null
 ) {
+    var pickingList by rememberSaveable(state.poi.poiKey, state.preferredSaveLabel) {
+        mutableStateOf(state.preferredSaveLabel != null)
+    }
+    var pickerPreference by rememberSaveable(state.poi.poiKey, state.preferredSaveLabel) {
+        mutableStateOf(state.preferredSaveLabel)
+    }
     LiquidGlassBottomSheet(
         onDismissRequest = actions.onClose,
         modifier = modifier,
         hazeState = hazeState
     ) {
-        PoiQuickCardContent(state, actions, hazeState)
+        if (pickingList) {
+            SavedPlacePicker(
+                state.copy(preferredSaveLabel = pickerPreference),
+                actions,
+                onClose = {
+                    pickingList = false
+                    pickerPreference = null
+                },
+                hazeState = hazeState
+            )
+        } else {
+            PoiQuickCardContent(state, actions, { pickingList = true }, hazeState)
+        }
     }
 }
 
 @Composable
-@Suppress("LongMethod")
 private fun PoiQuickCardContent(
     state: PoiQuickCardState,
     actions: PoiQuickCardActions,
+    onOpenSavePicker: () -> Unit,
     hazeState: HazeState? = null
 ) {
-    val poi = state.poi
-    val coordinateText = stringResource(R.string.poi_quick_coordinates_format, poi.point.lat, poi.point.lon)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -97,7 +108,7 @@ private fun PoiQuickCardContent(
             .padding(bottom = SMapTheme.spacing.sm),
         verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.sm)
     ) {
-        PoiQuickCardHeader(state, actions, hazeState)
+        PoiQuickCardHeader(state, actions, onOpenSavePicker, hazeState)
         state.error?.let { Text(stringResource(it), color = SMapTheme.colors.danger) }
         if (state.isLocalUpdate) {
             LiquidGlassPill(hazeState = hazeState) {
@@ -109,71 +120,41 @@ private fun PoiQuickCardContent(
             }
         }
         PoiQuickCardAddressBlock(state)
-        state.distanceAndEta?.let { PoiDetailRow(Icons.Default.Directions, it) }
-        poi.phone.takeIf(String::isNotBlank)?.let {
-            PoiDetailRow(
-                Icons.Default.Phone,
-                stringResource(R.string.poi_quick_phone_value, stringResource(R.string.poi_quick_phone), it)
-            )
-        }
-        poi.openingHours.takeIf(String::isNotBlank)?.let {
-            PoiDetailRow(
-                Icons.Default.LocationOn,
-                stringResource(R.string.poi_quick_hours_value, stringResource(R.string.poi_quick_opening_hours), it)
-            )
-        }
-        state.note.takeIf(String::isNotBlank)?.let {
-            Text(
-                text = stringResource(R.string.poi_quick_note_value, stringResource(R.string.poi_quick_note), it),
-                color = SMapTheme.colors.content,
-                style = SMapTheme.typography.body
-            )
-        }
-        LiquidGlassPill(
-            modifier = Modifier.fillMaxWidth(),
-            hazeState = hazeState
-        ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = SMapTheme.colors.primary)
-            Text(
-                text = coordinateText,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = SMapTheme.spacing.xs),
-                color = SMapTheme.colors.content,
-                style = SMapTheme.typography.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            SMapButton(
-                text = stringResource(R.string.poi_quick_copy_coordinates),
-                onClick = { actions.onCopyCoordinates("${poi.point.lat},${poi.point.lon}") },
-                variant = SMapButtonVariant.Text,
-                compact = true
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs)) {
-            PoiActionPill(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(if (state.isDroppedPin) R.string.poi_quick_add else R.string.poi_quick_edit),
-                icon = if (state.isDroppedPin) Icons.Default.AddLocationAlt else Icons.Default.EditLocationAlt,
-                onClick = actions.onEdit,
-                hazeState = hazeState
-            )
-            PoiActionPill(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(state.directionsLabelRes),
-                icon = Icons.Default.Directions,
-                onClick = actions.onDirections,
-                hazeState = hazeState
-            )
-            PoiActionPill(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.poi_quick_route),
-                icon = Icons.Default.Route,
-                onClick = actions.onDrawRoute,
-                hazeState = hazeState
-            )
-        }
+        PoiQuickCardDetails(state, actions.onCall)
+        state.savedPlace?.let { SavedPlaceDetails(it) }
+        PoiCoordinatesBar(state.poi, actions, hazeState)
+        PoiQuickCardRouteActions(state, actions, hazeState)
+    }
+}
+
+@Composable
+private fun PoiQuickCardDetails(state: PoiQuickCardState, onCall: (String) -> Unit) {
+    val poi = state.poi
+    state.distanceAndEta?.let { PoiDetailRow(Icons.Default.Directions, it) }
+    poi.phone.takeIf(String::isNotBlank)?.let {
+        PoiDetailRow(
+            Icons.Default.Phone,
+            stringResource(R.string.poi_quick_phone_value, stringResource(R.string.poi_quick_phone), it),
+            modifier = Modifier.fillMaxWidth().heightIn(min = SMapTheme.spacing.iconButtonSize)
+                .clickable(
+                    onClickLabel = stringResource(R.string.poi_quick_call),
+                    role = Role.Button,
+                    onClick = { onCall(it) }
+                )
+        )
+    }
+    poi.openingHours.takeIf(String::isNotBlank)?.let {
+        PoiDetailRow(
+            Icons.Default.LocationOn,
+            stringResource(R.string.poi_quick_hours_value, stringResource(R.string.poi_quick_opening_hours), it)
+        )
+    }
+    state.note.takeIf(String::isNotBlank)?.let {
+        Text(
+            text = stringResource(R.string.poi_quick_note_value, stringResource(R.string.poi_quick_note), it),
+            color = SMapTheme.colors.content,
+            style = SMapTheme.typography.body
+        )
     }
 }
 
@@ -181,6 +162,7 @@ private fun PoiQuickCardContent(
 private fun PoiQuickCardHeader(
     state: PoiQuickCardState,
     actions: PoiQuickCardActions,
+    onOpenSavePicker: () -> Unit,
     hazeState: HazeState?
 ) {
     val poi = state.poi
@@ -207,11 +189,9 @@ private fun PoiQuickCardHeader(
             }
         }
         LiquidGlassIconButton(
-            onClick = actions.onToggleFavorite,
-            contentDescription = stringResource(
-                if (state.isFavorite) R.string.poi_quick_unfavorite else R.string.poi_quick_favorite
-            ),
-            icon = if (state.isFavorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+            onClick = onOpenSavePicker,
+            contentDescription = stringResource(R.string.saved_place_picker_title),
+            icon = if (state.savedPlace != null) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
             hazeState = hazeState
         )
         LiquidGlassIconButton(
@@ -259,32 +239,14 @@ private fun PoiQuickCardAddressBlock(state: PoiQuickCardState) {
 }
 
 @Composable
-private fun PoiDetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+private fun PoiDetailRow(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
     Row(
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = SMapTheme.colors.mutedContent)
         Text(text, color = SMapTheme.colors.content, style = SMapTheme.typography.body)
-    }
-}
-
-@Composable
-private fun PoiActionPill(
-    modifier: Modifier,
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    hazeState: HazeState?
-) {
-    LiquidGlassPill(modifier = modifier, hazeState = hazeState) {
-        SMapButton(
-            text = text,
-            onClick = onClick,
-            variant = SMapButtonVariant.Text,
-            icon = icon,
-            compact = true
-        )
     }
 }
 
@@ -307,7 +269,8 @@ fun PoiQuickCardPreview() {
                     ),
                     note = stringResource(R.string.poi_preview_note)
                 ),
-                actions = PoiQuickCardActions({}, {}, {}, {}, {}, {})
+                actions = PoiQuickCardActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}),
+                onOpenSavePicker = {}
             )
         }
     }

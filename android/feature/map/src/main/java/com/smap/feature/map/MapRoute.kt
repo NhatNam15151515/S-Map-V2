@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -68,7 +70,10 @@ fun MapRoute(
     hazeState: HazeState? = null,
     onCameraMovingChanged: (Boolean) -> Unit = {},
     placeOverlays: MapPlaceOverlay = MapPlaceOverlay(),
-    onExploreViewportChanged: (MapViewport?) -> Unit = {}
+    onExploreViewportChanged: (MapViewport?) -> Unit = {},
+    selectedPin: PoiItem? = null,
+    scaleBarBottomPadding: Dp = 0.dp,
+    showScaleBar: Boolean = true
 ) {
     LaunchedEffect(initialCachedCamera, initialDarkMap) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
@@ -82,6 +87,7 @@ fun MapRoute(
             headingDegrees = navigationBearing ?: locationState.headingDegrees,
             puck = navigationPosition ?: locationState.location,
             viewportPois = viewportPois,
+            selectedPin = selectedPin,
             placeOverlays = placeOverlays,
             fitSearchResults = fitSearchResults,
             focus = focus,
@@ -114,6 +120,8 @@ fun MapRoute(
         onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
         onExploreViewportChanged = onExploreViewportChanged,
+        scaleBarBottomPadding = scaleBarBottomPadding,
+        showScaleBar = showScaleBar,
         onSearchResultsFitted = onSearchResultsFitted,
         onCameraSaved = { camera ->
             viewModel.saveCamera(camera)

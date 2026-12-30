@@ -43,7 +43,6 @@ import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.wallpaper.FileAppWallpaperRepository
 import com.smap.core.database.datastore.CachedMapState
 import com.smap.core.database.datastore.SpeedAlertPreferences
-import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
 import com.smap.core.designsystem.component.SMapSeasonalOverlay
@@ -52,7 +51,7 @@ import com.smap.core.designsystem.component.rememberDecodedWallpaper
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
-import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.SavedPlaceLabel
 import com.smap.feature.activity.CompletedTripSheet
 import com.smap.feature.contribution.PoiContributionViewModel
 import com.smap.feature.map.MapViewModel
@@ -86,6 +85,7 @@ private object AppRoute {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val BOOKMARK = "bookmark"
+    const val BOOKMARK_SHORTCUT = "bookmark_shortcut"
     const val SEARCH = "search"
     const val WAYPOINT_SEARCH = "waypoint_search"
     const val ROUTE_ORIGIN_SEARCH = "route_origin_search"
@@ -645,12 +645,20 @@ private fun SMapNavHost(
             BookmarkScreen(
                 model = hiltViewModel(),
                 actions = BookmarkActions(
-                    onOpenPlace = { fav ->
-                        places.select(fav.toPoiItem())
+                    onOpenPlace = { poi ->
+                        onSearchResultSelected()
+                        homeMap.onResetSearchTargetMode()
+                        places.select(poi)
                         navController.selectTab(AppRoute.HOME)
                     },
-                    onDirectionsToPlace = { fav ->
-                        onBookmarkAction(PendingBookmarkAction.DirectionsToPlace(fav.toPoiItem()))
+                    onDirectionsToPlace = { poi ->
+                        onSearchResultSelected()
+                        homeMap.onResetSearchTargetMode()
+                        onBookmarkAction(PendingBookmarkAction.DirectionsToPlace(poi))
+                    },
+                    onChooseShortcut = { label ->
+                        homeMap.search.clearSearchInput()
+                        navController.navigate("${AppRoute.BOOKMARK_SHORTCUT}/${label.storageKey}")
                     },
                     onOpenSavedRoute = { route ->
                         onBookmarkAction(PendingBookmarkAction.OpenSavedRoute(route))
@@ -660,6 +668,21 @@ private fun SMapNavHost(
                     }
                 ),
                 bottomContentPadding = bottomBarContentPadding
+            )
+        }
+        composable("${AppRoute.BOOKMARK_SHORTCUT}/{label}") { entry ->
+            val label = SavedPlaceLabel.entries.firstOrNull {
+                it.storageKey == entry.arguments?.getString("label")
+            } ?: return@composable
+            SearchRoute(
+                viewModel = homeMap.search,
+                onResultSelected = { poi ->
+                    onSearchResultSelected()
+                    homeMap.onResetSearchTargetMode()
+                    places.select(poi, preferredSaveLabel = label)
+                    navController.popBackStack(AppRoute.HOME, inclusive = false)
+                },
+                onBack = { navController.popBackStack() }
             )
         }
         composable(AppRoute.SEARCH) {
@@ -829,12 +852,3 @@ private fun SMapNavHost(
         }
     }
 }
-
-internal fun FavoritePlaceEntity.toPoiItem(): PoiItem = PoiItem(
-    poiKey = poiKey,
-    name = name,
-    nameAscii = name,
-    category = category,
-    address = address,
-    point = GeoPoint(lat = lat, lon = lon)
-)

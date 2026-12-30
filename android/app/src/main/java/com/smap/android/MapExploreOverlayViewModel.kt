@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.smap.core.data.poi.ClickedPlaceCache
 import com.smap.core.data.poi.PoiContributionRepository
 import com.smap.core.data.search.OfflineSearchService
-import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.poi.ExplorePoiZoomPolicy
@@ -25,14 +24,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 @HiltViewModel
 internal class MapExploreOverlayViewModel @Inject constructor(
     offlineSearch: OfflineSearchService,
-    favorites: FavoriteDao,
     recentPlaces: ClickedPlaceCache,
     contributions: PoiContributionRepository
 ) : ViewModel() {
@@ -67,7 +64,7 @@ internal class MapExploreOverlayViewModel @Inject constructor(
     }
 
     val uiState = combine(
-        favorites.observeAll().map { favoritesList -> favoritesList.map { it.toPoiItem() } },
+        contributions.observeSavedPlaces(),
         recentPlaces.observeRecentPlaces(),
         explorePois,
         ::mergeMapPlaces

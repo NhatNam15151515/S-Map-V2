@@ -6,7 +6,12 @@ import com.smap.core.domain.model.PoiItem
 import kotlin.math.PI
 import kotlin.math.abs
 
-data class SavedMapPlace(val poi: PoiItem, val isRecentlyViewed: Boolean)
+data class SavedMapPlace(
+    val poi: PoiItem,
+    val isRecentlyViewed: Boolean,
+    val label: SavedPlaceLabel = SavedPlaceLabel.WANT_TO_GO,
+    val note: String = ""
+)
 
 data class MapPlaceOverlay(
     val savedPlaces: List<SavedMapPlace> = emptyList(),
@@ -15,14 +20,14 @@ data class MapPlaceOverlay(
 )
 
 fun mergeMapPlaces(
-    savedPlaces: List<PoiItem>,
+    savedPlaces: List<SavedMapPlace>,
     recentPlaces: List<PoiItem>,
     explorePois: List<PoiItem>
 ): MapPlaceOverlay {
-    val saved = PlaceMatcher(savedPlaces)
+    val saved = PlaceMatcher(savedPlaces.map(SavedMapPlace::poi))
     val recent = PlaceMatcher(recentPlaces)
     return MapPlaceOverlay(
-        savedPlaces = savedPlaces.map { SavedMapPlace(it, recent.matches(it)) },
+        savedPlaces = savedPlaces.map { it.copy(isRecentlyViewed = it.isRecentlyViewed || recent.matches(it.poi)) },
         recentPlaces = recentPlaces.filterNot(saved::matches),
         explorePois = explorePois.filterNot { saved.matches(it) || recent.matches(it) }
     )

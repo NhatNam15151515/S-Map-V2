@@ -9,8 +9,8 @@
     <string name="tab_activity_description">Activity</string>
     <string name="tab_settings_description">Settings</string>
     <string name="bookmark_title">Bookmarks</string>
-    <string name="bookmark_tab_places">Saved places</string>
-    <string name="bookmark_tab_routes">Drawn routes</string>
+    <string name="bookmark_tab_places">Places</string>
+    <string name="bookmark_tab_routes">Routes</string>
     <string name="bookmark_empty_places">No saved places yet.</string>
     <string name="bookmark_empty_routes">No saved routes yet.</string>
     <string name="bookmark_search_routes_hint">Search route name, start, stop, destination…</string>

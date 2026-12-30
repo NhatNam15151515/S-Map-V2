@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,14 +42,12 @@ import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
-import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.PropertyFactory
@@ -76,8 +71,6 @@ internal fun MapLibreComposition.MapPins() {
                 Text(stringResource(R.string.map_point_index, index + 1), color = colors.surface)
             }
         }
-    } else if (camera.styleReady && uiState.viewportPois.isNotEmpty()) {
-        ViewportPoiPins(camera.map, uiState.viewportPois, callbacks.onPoiSelected) { camera.cameraFrame }
     }
 }
 
@@ -203,29 +196,6 @@ internal fun MapLibreComposition.RouteLineEffect() {
     LaunchedEffect(camera.styleReady, renderedRouteLines) {
         if (!camera.styleReady) return@LaunchedEffect
         camera.map?.style?.let { RouteLineLayers.update(it, renderedRouteLines) }
-    }
-}
-
-@Composable
-internal fun ViewportPoiPins(
-    map: MapLibreMap?,
-    pois: List<PoiItem>,
-    onPoiSelected: (PoiItem) -> Unit,
-    frame: () -> Int
-) {
-    val currentMap = map ?: return
-    val size = SMapTheme.spacing.xxl
-    pois.forEach { poi ->
-        Icon(
-            imageVector = Icons.Default.LocationOn,
-            contentDescription = poi.name.ifBlank { stringResource(R.string.map_selected_point) },
-            tint = ColorTokens.poiPin,
-            modifier = Modifier.offset {
-                frame()
-                val pixel = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
-                IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
-            }.size(size).clickable { onPoiSelected(poi) }
-        )
     }
 }
 
