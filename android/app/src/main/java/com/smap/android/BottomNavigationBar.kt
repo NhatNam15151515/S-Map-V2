@@ -4,12 +4,15 @@ package com.smap.android
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,13 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import com.smap.core.designsystem.component.LiquidGlassPill
-import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
+import com.smap.core.designsystem.component.LiquidGlassSelectionOverlay
+import com.smap.core.designsystem.component.LiquidGlassSelectionUnderlay
 import com.smap.core.designsystem.component.LiquidGlassTone
+import com.smap.core.designsystem.component.liquidGlassLensRefraction
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
+import kotlin.math.roundToInt
 
 @Composable
 internal fun SMapBottomBar(
@@ -67,52 +74,78 @@ private fun BottomBarTabs(
     val selectedIndex = tabs.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val animatedSelectedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = BOTTOM_NAV_SPRING_STIFFNESS
+        ),
         label = "bottomNavSelection"
     )
-    val colors = SMapTheme.colors
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().height(SMapTheme.spacing.iconButtonSize)
     ) {
+        val density = LocalDensity.current
         val tabWidth = maxWidth / tabs.size
-        LiquidGlassSelectionSurface(
-            selected = true,
+        val thumbWidthPx = with(density) { tabWidth.toPx() }
+        val thumbLeftPx = thumbWidthPx * animatedSelectedIndex
+        val thumbModifier = Modifier
+            .offset { IntOffset(x = thumbLeftPx.roundToInt(), y = 0) }
+            .width(tabWidth)
+            .fillMaxHeight()
+        LiquidGlassSelectionUnderlay(shape = CircleShape, modifier = thumbModifier)
+        Row(
             modifier = Modifier
-                .offset { IntOffset(x = (tabWidth * animatedSelectedIndex).roundToPx(), y = 0) }
-                .width(tabWidth)
-                .fillMaxHeight(),
-            shape = CircleShape
-        ) {}
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                .fillMaxSize()
+                .liquidGlassLensRefraction(
+                    thumbLeftPx = thumbLeftPx,
+                    thumbWidthPx = thumbWidthPx
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             tabs.forEach { tab ->
-                val selected = selectedRoute == tab.route
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) colors.selectionContent else colors.mutedContent,
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                    label = "bottomNavIconTint-${tab.route}"
+                BottomBarTabItem(
+                    tab = tab,
+                    selected = selectedRoute == tab.route,
+                    onClick = { onTabSelected(tab) }
                 )
-                val interactionSource = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .selectable(
-                            selected = selected,
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onTabSelected(tab) }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = stringResource(tab.contentDescriptionResource),
-                        tint = iconTint
-                    )
-                }
             }
         }
+        LiquidGlassSelectionOverlay(shape = CircleShape, modifier = thumbModifier)
     }
 }
+
+@Composable
+private fun RowScope.BottomBarTabItem(
+    tab: BottomTab,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = SMapTheme.colors
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) colors.selectionContent else colors.mutedContent,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "bottomNavIconTint-${tab.route}"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = stringResource(tab.contentDescriptionResource),
+            tint = iconTint
+        )
+    }
+}
+
+private const val BOTTOM_NAV_SPRING_STIFFNESS = 360f
