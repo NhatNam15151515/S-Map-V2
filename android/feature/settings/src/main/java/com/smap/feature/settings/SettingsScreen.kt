@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
-import com.smap.core.database.datastore.AppThemePreset
 import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassIconButton
@@ -125,11 +124,13 @@ private fun SeasonalThemeSection(
             style = SMapTheme.typography.label,
             color = SMapTheme.colors.mutedContent
         )
-        SMapSegmentedTabs(
-            items = AppThemePreset.entries,
+        ThemePresetGallery(
             selected = prefs.themePreset,
-            onSelect = model::themePreset,
-            label = { stringResource(themePresetLabel(it)) },
+            onSelect = model::themePreset
+        )
+        MapColorSchemeSelector(
+            selected = prefs.mapColorSchemeMode,
+            onSelect = model::mapColorSchemeMode,
             hazeState = hazeState
         )
     }
@@ -179,13 +180,6 @@ private fun seasonalEffectLabel(effect: SeasonalEffectMode): Int = when (effect)
     SeasonalEffectMode.SNOW -> R.string.seasonal_effect_snow
     SeasonalEffectMode.PEACH_BLOSSOM -> R.string.seasonal_effect_peach
     SeasonalEffectMode.APRICOT_BLOSSOM -> R.string.seasonal_effect_apricot
-}
-
-private fun themePresetLabel(preset: AppThemePreset): Int = when (preset) {
-    AppThemePreset.DEFAULT -> R.string.theme_preset_default
-    AppThemePreset.CHRISTMAS -> R.string.theme_preset_christmas
-    AppThemePreset.TET -> R.string.theme_preset_tet
-    AppThemePreset.MIDNIGHT -> R.string.theme_preset_midnight
 }
 
 @Composable

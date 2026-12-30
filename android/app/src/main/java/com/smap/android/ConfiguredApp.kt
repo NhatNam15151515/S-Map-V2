@@ -71,6 +71,7 @@ internal fun ConfiguredApp(
                     alerts = currentPrefs.speedAlerts,
                     onboardingCompleted = currentPrefs.onboardingCompleted,
                     cachedMapState = currentPrefs.cachedMapState,
+                    mapColorSchemeMode = currentPrefs.mapColorSchemeMode,
                     selectedWallpaperFileName = currentPrefs.selectedWallpaperFileName,
                     seasonalEffect = currentPrefs.seasonalEffect.toDesignEffect(),
                     tileSource = tileSource
@@ -82,6 +83,11 @@ internal fun ConfiguredApp(
 
 private fun AppThemePreset.toDesignPreset(): SMapThemePreset = when (this) {
     AppThemePreset.DEFAULT -> SMapThemePreset.DEFAULT
+    AppThemePreset.SAKURA -> SMapThemePreset.SAKURA
+    AppThemePreset.AURORA -> SMapThemePreset.AURORA
+    AppThemePreset.OCEAN -> SMapThemePreset.OCEAN
+    AppThemePreset.LAVENDER -> SMapThemePreset.LAVENDER
+    AppThemePreset.SUNSET -> SMapThemePreset.SUNSET
     AppThemePreset.CHRISTMAS -> SMapThemePreset.CHRISTMAS
     AppThemePreset.TET -> SMapThemePreset.TET
     AppThemePreset.MIDNIGHT -> SMapThemePreset.MIDNIGHT

@@ -75,8 +75,11 @@ fun MapRoute(
     scaleBarBottomPadding: Dp = 0.dp,
     showScaleBar: Boolean = true
 ) {
-    LaunchedEffect(initialCachedCamera, initialDarkMap) {
+    LaunchedEffect(initialCachedCamera) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
+    }
+    LaunchedEffect(initialDarkMap) {
+        if (initialDarkMap != null) viewModel.saveDarkMap(initialDarkMap)
     }
     val locationState by viewModel.uiState.collectAsState()
     LocationUpdates(viewModel, navigating, simulated)

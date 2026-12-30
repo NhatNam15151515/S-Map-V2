@@ -94,7 +94,14 @@
     <string name="seasonal_effect_apricot">Apricot</string>
     <string name="theme_preset_title">Accent theme</string>
     <string name="theme_preset_default">Default</string>
+    <string name="theme_preset_sakura">Sakura</string>
+    <string name="theme_preset_aurora">Aurora</string>
+    <string name="theme_preset_ocean">Ocean</string>
+    <string name="theme_preset_lavender">Lavender</string>
+    <string name="theme_preset_sunset">Sunset</string>
     <string name="theme_preset_christmas">Xmas</string>
     <string name="theme_preset_tet">Tet</string>
     <string name="theme_preset_midnight">Midnight</string>
+    <string name="map_color_scheme_title">Map appearance</string>
+    <string name="map_color_scheme_auto">Auto Day/Night</string>
 </resources>

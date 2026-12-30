@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -42,6 +43,7 @@ import com.smap.core.data.province.ProvinceCoverage
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.data.wallpaper.FileAppWallpaperRepository
 import com.smap.core.database.datastore.CachedMapState
+import com.smap.core.database.datastore.MapColorSchemeMode
 import com.smap.core.database.datastore.SpeedAlertPreferences
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LocalLiquidGlassBackdrop
@@ -50,6 +52,7 @@ import com.smap.core.designsystem.component.SeasonalEffect
 import com.smap.core.designsystem.component.rememberDecodedWallpaper
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.domain.config.NavigationConfig
+import com.smap.core.domain.map.MapDayNightPolicy
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.poi.SavedPlaceLabel
 import com.smap.feature.activity.CompletedTripSheet
@@ -79,6 +82,7 @@ import com.smap.feature.settings.WallpaperSettingsScreen
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.io.File
+import java.util.Calendar
 
 private object AppRoute {
     const val SPLASH = "splash"
@@ -118,6 +122,7 @@ internal fun SMapNavigation(
     alerts: SpeedAlertPreferences,
     onboardingCompleted: Boolean = false,
     cachedMapState: CachedMapState = CachedMapState(),
+    mapColorSchemeMode: MapColorSchemeMode = MapColorSchemeMode.AUTO,
     selectedWallpaperFileName: String? = null,
     seasonalEffect: SeasonalEffect = SeasonalEffect.NONE,
     tileSource: MultiProvinceTileSource? = null
@@ -231,12 +236,21 @@ internal fun SMapNavigation(
         },
         onNewMapSearchStarted = { restoreMapResultsAfterPoiClose = false },
         initialCachedCamera = initialCamera,
-        initialDarkMap = cachedMapState.isDarkMap,
+        initialDarkMap = when (mapColorSchemeMode) {
+            MapColorSchemeMode.LIGHT -> false
+            MapColorSchemeMode.DARK -> true
+            MapColorSchemeMode.AUTO -> MapDayNightPolicy.isNightHour(
+                Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            )
+        },
         onCameraPersisted = {
             if (activeMapState.provinceFocusPoint != null) activeMapState.clearProvinceFocus()
             pendingCameraCache = it
         },
-        onDarkMapPersisted = { isDark -> settings.cacheMapState(CachedMapState(isDarkMap = isDark)) },
+        onDarkMapPersisted = { isDark ->
+            settings.cacheMapState(CachedMapState(isDarkMap = isDark))
+            settings.mapColorSchemeMode(if (isDark) MapColorSchemeMode.DARK else MapColorSchemeMode.LIGHT)
+        },
         preferredProvince = activeMapState.preferredProvince,
         provinceFocusPoint = activeMapState.provinceFocusPoint,
         onProvinceFocusConsumed = activeMapState.clearProvinceFocus,
@@ -514,11 +528,16 @@ private fun ScaffoldBackdrop(
 ) {
     val containerSize = LocalWindowInfo.current.containerSize
     val wallpaperBitmap = rememberDecodedWallpaper(wallpaperFile, containerSize.width, containerSize.height)
+    val backdrop = SMapTheme.backdrop
     Box(
         Modifier
             .fillMaxSize()
             .hazeSource(backdropHaze)
-            .background(SMapTheme.colors.surface)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(backdrop.topStart, backdrop.center, backdrop.bottomEnd)
+                )
+            )
     ) {
         if (wallpaperBitmap != null) {
             Image(

@@ -32,4 +32,8 @@
     <string name="search_route_swap">Swap origin and destination</string>
     <string name="search_use_current_location">Your location</string>
     <string name="search_pick_on_map">Choose on map</string>
+    <string name="search_shortcut_home">Home</string>
+    <string name="search_shortcut_work">Work</string>
+    <string name="search_shortcut_not_set">Not set</string>
+    <string name="search_recently_viewed_places">Viewed recently</string>
 </resources>

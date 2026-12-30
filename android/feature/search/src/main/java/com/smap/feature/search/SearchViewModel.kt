@@ -2,12 +2,17 @@ package com.smap.feature.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.smap.core.data.poi.ClickedPlaceCache
 import com.smap.core.data.search.OfflineSearchService
+import com.smap.core.database.dao.FavoriteDao
 import com.smap.core.database.dao.RecentSearchDao
+import com.smap.core.database.db.DatabaseSchema
+import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.RecentSearchEntity
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.location.VoiceRecognitionError
 import com.smap.core.location.VoiceRecognitionState
 import com.smap.core.location.VoiceSearchRecognizer
@@ -27,7 +32,9 @@ import kotlinx.coroutines.launch
 class SearchViewModel @Inject constructor(
     private val offlineSearchService: OfflineSearchService,
     private val recentSearchDao: RecentSearchDao,
-    private val voiceSearchRecognizer: VoiceSearchRecognizer
+    private val voiceSearchRecognizer: VoiceSearchRecognizer,
+    private val favoriteDao: FavoriteDao? = null,
+    private val clickedPlaceCache: ClickedPlaceCache? = null
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(SearchUiState())
     val uiState = mutableUiState.asStateFlow()
@@ -49,6 +56,28 @@ class SearchViewModel @Inject constructor(
         }
         viewModelScope.launch {
             voiceSearchRecognizer.state.collect(::onVoiceRecognitionState)
+        }
+        favoriteDao?.let { dao ->
+            viewModelScope.launch {
+                dao.observeAll().collect { favorites ->
+                    val home = favorites
+                        .firstOrNull { it.labelType == DatabaseSchema.SAVED_LABEL_HOME }
+                        ?.toSearchPoiItem()
+                    val work = favorites
+                        .firstOrNull { it.labelType == DatabaseSchema.SAVED_LABEL_WORK }
+                        ?.toSearchPoiItem()
+                    mutableUiState.update { state ->
+                        state.copy(homePlace = home, workPlace = work)
+                    }
+                }
+            }
+        }
+        clickedPlaceCache?.let { cache ->
+            viewModelScope.launch {
+                cache.observeRecentPlaces(RECENT_PLACES_LIMIT).collect { places ->
+                    mutableUiState.update { state -> state.copy(recentPlaces = places) }
+                }
+            }
         }
     }
 
@@ -351,9 +380,19 @@ class SearchViewModel @Inject constructor(
 
     companion object {
         private const val RECENT_SEARCH_LIMIT = 8
+        private const val RECENT_PLACES_LIMIT = 6
         private const val MIN_LIVE_SEARCH_LENGTH = 2
     }
 }
+
+private fun FavoritePlaceEntity.toSearchPoiItem(): PoiItem = PoiItem(
+    poiKey = poiKey,
+    name = name,
+    nameAscii = PoiContributionOverlayHelper.stripVietnameseDiacritics(name),
+    point = GeoPoint(lat = lat, lon = lon),
+    category = category,
+    address = address
+)
 
 internal fun mapVoiceRecognitionError(error: VoiceRecognitionError): VoiceSearchStatus = when (error) {
     VoiceRecognitionError.INSUFFICIENT_PERMISSIONS -> VoiceSearchStatus.PERMISSION_DENIED

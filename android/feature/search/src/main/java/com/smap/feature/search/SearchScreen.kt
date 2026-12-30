@@ -265,7 +265,11 @@ internal fun SearchContent(
                 CircularProgressIndicator(color = SMapTheme.colors.primary)
             }
             uiState.query.isBlank() -> RecentSearchList(
+                homePlace = uiState.homePlace,
+                workPlace = uiState.workPlace,
+                recentPlaces = uiState.recentPlaces,
                 searches = uiState.recentSearches,
+                onPlaceSelected = onResultSelected,
                 onSelected = onRecentSelected,
                 onClear = onClearRecent
             )
@@ -284,39 +288,56 @@ internal fun SearchContent(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun RecentSearchList(
+    homePlace: PoiItem?,
+    workPlace: PoiItem?,
+    recentPlaces: List<PoiItem>,
     searches: List<String>,
+    onPlaceSelected: (PoiItem) -> Unit,
     onSelected: (String) -> Unit,
     onClear: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SMapTheme.spacing.md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(DesignSystemR.string.recent_searches),
-                modifier = Modifier.weight(1f),
-                color = SMapTheme.colors.content,
-                style = SMapTheme.typography.title
-            )
-            IconButton(onClick = onClear, enabled = searches.isNotEmpty()) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = stringResource(R.string.search_clear_recent_accessibility),
-                    tint = SMapTheme.colors.mutedContent
+    val hasShortcuts = homePlace != null || workPlace != null || recentPlaces.isNotEmpty()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xxs)
+    ) {
+        searchShortcutsSection(
+            homePlace = homePlace,
+            workPlace = workPlace,
+            recentPlaces = recentPlaces,
+            onPlaceSelected = onPlaceSelected
+        )
+        item(key = "recent-searches-header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SMapTheme.spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(DesignSystemR.string.recent_searches),
+                    modifier = Modifier.weight(1f),
+                    color = SMapTheme.colors.content,
+                    style = SMapTheme.typography.title
                 )
+                IconButton(onClick = onClear, enabled = searches.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = stringResource(R.string.search_clear_recent_accessibility),
+                        tint = SMapTheme.colors.mutedContent
+                    )
+                }
             }
         }
-        if (searches.isEmpty()) {
-            EmptySearchResults(message = stringResource(DesignSystemR.string.no_recent_searches))
+        if (searches.isEmpty() && !hasShortcuts) {
+            item(key = "recent-searches-empty") {
+                EmptySearchResults(message = stringResource(DesignSystemR.string.no_recent_searches))
+            }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(searches, key = { it }) { query ->
-                    SearchQueryRow(query = query, icon = Icons.Default.History) { onSelected(query) }
-                }
+            items(searches, key = { "recent-query-$it" }) { query ->
+                SearchQueryRow(query = query, icon = Icons.Default.History) { onSelected(query) }
             }
         }
     }

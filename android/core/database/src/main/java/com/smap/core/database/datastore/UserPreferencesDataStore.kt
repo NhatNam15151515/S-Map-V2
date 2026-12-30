@@ -28,9 +28,20 @@ enum class SeasonalEffectMode {
 
 enum class AppThemePreset {
     DEFAULT,
+    SAKURA,
+    AURORA,
+    OCEAN,
+    LAVENDER,
+    SUNSET,
     CHRISTMAS,
     TET,
     MIDNIGHT
+}
+
+enum class MapColorSchemeMode {
+    AUTO,
+    LIGHT,
+    DARK
 }
 
 data class CachedMapState(
@@ -54,7 +65,8 @@ data class UserPreferences(
     val cachedMapState: CachedMapState = CachedMapState(),
     val selectedWallpaperFileName: String? = null,
     val seasonalEffect: SeasonalEffectMode = SeasonalEffectMode.NONE,
-    val themePreset: AppThemePreset = AppThemePreset.DEFAULT
+    val themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    val mapColorSchemeMode: MapColorSchemeMode = MapColorSchemeMode.AUTO
 ) {
     val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
 
@@ -118,6 +130,9 @@ class UserPreferencesDataStore(
         val presetName = prefs[KEY_THEME_PRESET] ?: AppThemePreset.DEFAULT.name
         val themePreset = AppThemePreset.entries.firstOrNull { it.name == presetName }
             ?: AppThemePreset.DEFAULT
+        val mapSchemeName = prefs[KEY_MAP_COLOR_SCHEME] ?: MapColorSchemeMode.AUTO.name
+        val mapColorSchemeMode = MapColorSchemeMode.entries.firstOrNull { it.name == mapSchemeName }
+            ?: MapColorSchemeMode.AUTO
         UserPreferences(
             themeMode = theme,
             locale = prefs[KEY_LOCALE] ?: UserPreferences.DEFAULT_LOCALE,
@@ -142,7 +157,8 @@ class UserPreferencesDataStore(
             ),
             selectedWallpaperFileName = prefs[KEY_WALLPAPER_FILE],
             seasonalEffect = seasonalEffect,
-            themePreset = themePreset
+            themePreset = themePreset,
+            mapColorSchemeMode = mapColorSchemeMode
         )
     }
 
@@ -218,6 +234,7 @@ class UserPreferencesDataStore(
         val KEY_WALLPAPER_FILE = stringPreferencesKey("selected_wallpaper_file")
         val KEY_SEASONAL_EFFECT = stringPreferencesKey("seasonal_effect")
         val KEY_THEME_PRESET = stringPreferencesKey("theme_preset")
+        val KEY_MAP_COLOR_SCHEME = stringPreferencesKey("map_color_scheme")
     }
 }
 
@@ -237,4 +254,8 @@ suspend fun UserPreferencesDataStore.setSeasonalEffect(effect: SeasonalEffectMod
 
 suspend fun UserPreferencesDataStore.setThemePreset(preset: AppThemePreset) {
     dataStore.edit { it[UserPreferencesDataStore.KEY_THEME_PRESET] = preset.name }
+}
+
+suspend fun UserPreferencesDataStore.setMapColorSchemeMode(mode: MapColorSchemeMode) {
+    dataStore.edit { it[UserPreferencesDataStore.KEY_MAP_COLOR_SCHEME] = mode.name }
 }

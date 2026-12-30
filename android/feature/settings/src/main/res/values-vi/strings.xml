@@ -94,7 +94,14 @@
     <string name="seasonal_effect_apricot">Hoa mai</string>
     <string name="theme_preset_title">Màu chủ đề</string>
     <string name="theme_preset_default">Mặc định</string>
+    <string name="theme_preset_sakura">Anh Đào</string>
+    <string name="theme_preset_aurora">Cực Quang</string>
+    <string name="theme_preset_ocean">Đại Dương</string>
+    <string name="theme_preset_lavender">Oải Hương</string>
+    <string name="theme_preset_sunset">Hoàng Hôn</string>
     <string name="theme_preset_christmas">Noel</string>
     <string name="theme_preset_tet">Tết</string>
     <string name="theme_preset_midnight">Đêm</string>
+    <string name="map_color_scheme_title">Chế độ bản đồ</string>
+    <string name="map_color_scheme_auto">Tự động Ngày/Đêm</string>
 </resources>
