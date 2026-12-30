@@ -39,7 +39,6 @@ internal fun resolveEffectiveSpeedLimitKmh(
 class NavigationSpeedometerViewModel @Inject constructor(
     private val speedLimitDao: SpeedLimitContributionDao,
     private val voiceAlertSpeaker: VoiceAlertSpeaker,
-    @Suppress("UnusedPrivateProperty")
     private val authSyncManager: AuthSyncManager? = null
 ) : ViewModel() {
     private val state = MutableStateFlow(SpeedometerUiState())
@@ -107,6 +106,7 @@ class NavigationSpeedometerViewModel @Inject constructor(
                 lastPointOnSameRoad = point
             }.onSuccess {
                 state.update { it.copy(isSaving = false, lastSavedLimitKmh = limitKmh, saveFailed = false) }
+                authSyncManager?.enqueueBackgroundSync()
             }.onFailure {
                 state.update { it.copy(isSaving = false, saveFailed = true) }
             }

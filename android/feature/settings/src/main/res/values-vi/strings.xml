@@ -34,6 +34,7 @@
     <string name="contribution_action_resubmit">Chỉnh sửa &amp; Gửi lại</string>
     <string name="contribution_action_delete">Xóa</string>
     <string name="contribution_login_required">Vui lòng đăng nhập trong Cài đặt để gửi yêu cầu duyệt</string>
+    <string name="contribution_withdraw_failed">Không thể rút yêu cầu lúc này. Vui lòng kiểm tra kết nối và thử lại.</string>
     <string name="contribution_draft_saved_notice">Đã lưu bản nháp vào mục Đóng góp bản đồ</string>
     <string name="contribution_shift_distance">Dịch chuyển %1$d m</string>
     <string name="contribution_segment_length">Độ dài: %1$d m</string>

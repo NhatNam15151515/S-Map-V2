@@ -52,9 +52,13 @@ service cloud.firestore {
       allow read, write: if isOwner(userId);
     }
 
+    match /users/{userId}/draft_contributions/{draftId} {
+      allow read, write: if isOwner(userId);
+    }
+
     // S-Map V2 standardized map contributions (PLACE_ADDRESS, SPEED_LIMIT, LANE_HINT).
     // Client chỉ được ghi bản ghi của chính mình với reviewStatus = 'PENDING';
-    // không cho phép client tự duyệt (APPROVED) hoặc xóa bản ghi đã gửi.
+    // không cho phép client tự duyệt (APPROVED), chỉ cho chính chủ rút bản đang PENDING.
     match /contributions_pois/{reportId} {
       allow read: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create, update: if request.auth != null
@@ -64,7 +68,9 @@ service cloud.firestore {
         && request.resource.data.reviewStatus == 'PENDING'
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 160;
-      allow delete: if false;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && resource.data.reviewStatus == 'PENDING';
     }
 
     match /contributions_speed_limits/{reportId} {
@@ -76,7 +82,9 @@ service cloud.firestore {
         && request.resource.data.reviewStatus == 'PENDING'
         && request.resource.data.maxSpeed is number
         && request.resource.data.maxSpeed >= 10 && request.resource.data.maxSpeed <= 150;
-      allow delete: if false;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && resource.data.reviewStatus == 'PENDING';
     }
 
     match /contributions_lanes/{reportId} {
@@ -89,7 +97,9 @@ service cloud.firestore {
         && request.resource.data.lanesSpec is string
         && request.resource.data.lanesSpec.size() > 0
         && request.resource.data.lanesSpec.size() <= 120;
-      allow delete: if false;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && resource.data.reviewStatus == 'PENDING';
     }
 
     // Legacy root collections (kept for S-Map V1 compatibility).

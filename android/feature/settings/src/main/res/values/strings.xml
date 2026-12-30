@@ -34,6 +34,7 @@
     <string name="contribution_action_resubmit">Edit &amp; Resubmit</string>
     <string name="contribution_action_delete">Delete</string>
     <string name="contribution_login_required">Please sign in from Settings to submit contributions</string>
+    <string name="contribution_withdraw_failed">Could not withdraw request right now. Please check your connection and try again.</string>
     <string name="contribution_draft_saved_notice">Saved draft to Map contributions</string>
     <string name="contribution_shift_distance">Moved %1$d m</string>
     <string name="contribution_segment_length">Length: %1$d m</string>
