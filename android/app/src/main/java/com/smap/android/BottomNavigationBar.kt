@@ -4,7 +4,9 @@ package com.smap.android
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -67,7 +69,10 @@ private fun BottomBarTabs(
     val selectedIndex = tabs.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val animatedSelectedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = BOTTOM_NAV_SPRING_STIFFNESS
+        ),
         label = "bottomNavSelection"
     )
     val colors = SMapTheme.colors
@@ -116,3 +121,5 @@ private fun BottomBarTabs(
         }
     }
 }
+
+private const val BOTTOM_NAV_SPRING_STIFFNESS = 360f

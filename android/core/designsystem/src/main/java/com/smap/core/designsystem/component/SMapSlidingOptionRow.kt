@@ -4,7 +4,9 @@ package com.smap.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -146,7 +148,10 @@ private fun <T> FixedSlidingContent(
     val selectedIndex = items.indexOf(selected)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = tween(durationMillis = SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = SLIDE_SPRING_STIFFNESS
+        ),
         label = "fixedSlidingThumb"
     )
     BoxWithConstraints(
@@ -203,12 +208,18 @@ private fun <T> ScrollableSlidingContent(
     val targetBounds = boundsByIndex[selectedIndex]
     val animatedLeft by animateFloatAsState(
         targetValue = targetBounds?.left ?: 0f,
-        animationSpec = tween(durationMillis = SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = SLIDE_SPRING_STIFFNESS
+        ),
         label = "scrollableSlidingLeft"
     )
     val animatedWidth by animateFloatAsState(
         targetValue = targetBounds?.width ?: 0f,
-        animationSpec = tween(durationMillis = SLIDE_DURATION_MILLIS, easing = FastOutSlowInEasing),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = SLIDE_SPRING_STIFFNESS
+        ),
         label = "scrollableSlidingWidth"
     )
     val density = LocalDensity.current
@@ -294,6 +305,6 @@ private fun <T> ScrollableSlidingItems(
     }
 }
 
-private const val SLIDE_DURATION_MILLIS = 380
+private const val SLIDE_SPRING_STIFFNESS = 380f
 private const val LABEL_TINT_MILLIS = 260
 private val SCROLL_LEAD_DP = 48.dp
