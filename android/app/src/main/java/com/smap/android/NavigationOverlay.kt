@@ -12,7 +12,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smap.core.database.datastore.SpeedAlertPreferences
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.navigation.NavigationState
+import com.smap.core.navigation.NavigationStatus
 import com.smap.feature.map.MapViewModel
 import com.smap.feature.navigation.NavigationHud
 import com.smap.feature.navigation.NavigationHudActions
@@ -45,11 +47,19 @@ internal fun NavigationOverlay(
                 onRecenter = mapModel::requestNavigationRecenter,
                 speedometerState = speedometerState,
                 onSpeedLimitSelected = { limit, point, heading ->
+                    val guiding = state.activeRoute != null &&
+                        (state.status == NavigationStatus.NAVIGATING || state.status == NavigationStatus.REROUTING)
+                    val activeState = if (guiding) state else (freeDrive ?: state)
+                    val endPoint = activeState.resolveSpeedSegmentEndPoint()
+                    val resolvedHeading = heading
+                        ?: endPoint?.let { MapGeometryUtils.bearingDegrees(point, it) }
                     speedometerViewModel.saveManualLimit(
-                        limit,
-                        point,
-                        heading,
-                        (freeDrive ?: state).originalSpeedLimitKmh
+                        limitKmh = limit,
+                        point = point,
+                        headingDeg = resolvedHeading,
+                        originalLimit = activeState.originalSpeedLimitKmh,
+                        endPoint = endPoint,
+                        isBridge = activeState.activeBridgeGuidance != null
                     )
                 },
                 speakTurnInstruction = speedometerViewModel::speakTurnInstruction,

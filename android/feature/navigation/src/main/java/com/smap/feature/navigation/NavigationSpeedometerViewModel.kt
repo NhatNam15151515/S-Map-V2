@@ -47,7 +47,15 @@ class NavigationSpeedometerViewModel @Inject constructor(
     var activeProvinceId: String = ""
     var activeBaseDataVersion: String = ""
 
-    fun saveManualLimit(limitKmh: Int, point: GeoPoint?, headingDeg: Double?, originalLimit: Int? = null) {
+    @Suppress("LongParameterList")
+    fun saveManualLimit(
+        limitKmh: Int,
+        point: GeoPoint?,
+        headingDeg: Double?,
+        originalLimit: Int? = null,
+        endPoint: GeoPoint? = null,
+        isBridge: Boolean = false
+    ) {
         val supportedLimit = limitKmh in SUPPORTED_SPEED_LIMITS || limitKmh == originalLimit
         if (!supportedLimit || point == null) {
             state.update { it.copy(saveFailed = true) }
@@ -65,8 +73,11 @@ class NavigationSpeedometerViewModel @Inject constructor(
                         clientId = UUID.randomUUID().toString(),
                         lat = point.lat,
                         lon = point.lon,
+                        endLat = endPoint?.lat,
+                        endLon = endPoint?.lon,
                         speedLimitKmh = limitKmh,
                         headingDeg = headingDeg,
+                        isBridge = isBridge,
                         source = SpeedSource.USER_MANUAL.name.lowercase(Locale.ROOT),
                         confidence = CONFIDENCE_CERTAIN,
                         createdAtMs = now,
