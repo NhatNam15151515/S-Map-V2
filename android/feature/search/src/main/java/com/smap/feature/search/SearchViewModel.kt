@@ -105,11 +105,58 @@ class SearchViewModel @Inject constructor(
         mutableUiState.update {
             it.copy(
                 query = query,
+                activeQuickCategory = null,
                 isLoading = false,
                 isError = false,
                 results = emptyList(),
                 suggestions = emptyList()
             )
+        }
+    }
+
+    fun searchQuickCategory(categoryId: String) {
+        searchJob?.cancel()
+        if (uiState.value.activeQuickCategory == categoryId) {
+            mutableUiState.update {
+                it.copy(
+                    activeQuickCategory = null,
+                    isLoading = false,
+                    isError = false,
+                    results = emptyList()
+                )
+            }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            mutableUiState.update {
+                it.copy(
+                    query = "",
+                    activeQuickCategory = categoryId,
+                    isLoading = true,
+                    isError = false,
+                    results = emptyList(),
+                    suggestions = emptyList()
+                )
+            }
+            try {
+                val results = offlineSearchService.searchNearbyByCategory(
+                    categoryId = categoryId,
+                    center = resolveSearchLocation(),
+                    fallbackBounds = lastViewportBounds
+                )
+                ensureActive()
+                mutableUiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isError = false,
+                        results = results
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                mutableUiState.update { it.copy(isLoading = false, isError = true, results = emptyList()) }
+            }
         }
     }
 
@@ -246,6 +293,7 @@ class SearchViewModel @Inject constructor(
         mutableUiState.update {
             it.copy(
                 query = "",
+                activeQuickCategory = null,
                 isLoading = false,
                 isError = false,
                 suggestions = emptyList(),

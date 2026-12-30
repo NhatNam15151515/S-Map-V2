@@ -38,6 +38,7 @@ private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyToken
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 private val LocalSMapBridgeBanner = staticCompositionLocalOf { ColorTokens.bridgeBannerLight }
 private val LocalSMapStatusBadges = staticCompositionLocalOf { ColorTokens.statusBadgeLight }
+private val LocalSMapPreset = staticCompositionLocalOf { SMapThemePreset.DEFAULT }
 private val LocalSMapBackdrop = staticCompositionLocalOf {
     ThemePresetPalettes.resolveBackdrop(SMapThemePreset.DEFAULT, darkTheme = false)
 }
@@ -109,6 +110,11 @@ object SMapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSMapBackdrop.current
+
+    val preset: SMapThemePreset
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapPreset.current
 }
 
 @Composable
@@ -136,6 +142,7 @@ fun SMapTheme(
         LocalSMapMotion provides SMapMotion,
         LocalSMapBridgeBanner provides bridgeBanner,
         LocalSMapStatusBadges provides statusBadges,
+        LocalSMapPreset provides preset,
         LocalSMapBackdrop provides backdrop
     ) {
         val palette = if (darkTheme) darkColorScheme() else lightColorScheme()

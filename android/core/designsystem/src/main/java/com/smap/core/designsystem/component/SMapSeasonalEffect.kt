@@ -52,12 +52,30 @@ private const val PEACH_DEEP = 0xFFEC407A
 private const val APRICOT_LIGHT = 0xFFFFE082
 private const val APRICOT_MEDIUM = 0xFFFFD54F
 private const val APRICOT_DEEP = 0xFFFFB300
+private const val LAVENDER_LIGHT = 0xFFE1BEE7
+private const val LAVENDER_MEDIUM = 0xFFCE93D8
+private const val LAVENDER_DEEP = 0xFFAB47BC
+private const val STAR_MINT = 0xFF64FFDA
+private const val STAR_ICE = 0xFF80D8FF
+private const val STAR_GOLD = 0xFFFFE57F
+private const val STAR_LIGHT_TEAL = 0xFF00897B
+private const val STAR_LIGHT_BLUE = 0xFF2979FF
+private const val STAR_LIGHT_AMBER = 0xFFFFA000
+private const val STAR_TWINKLE_SPEED = 2.4f
+private const val STAR_TWINKLE_BASE = 0.45f
+private const val STAR_TWINKLE_AMPLITUDE = 0.55f
+private const val STAR_RAY_SCALE = 2.2f
+private const val STAR_STROKE_SCALE = 0.45f
+private const val STAR_CORE_SCALE = 0.65f
+private const val STAR_FLOAT_SPEED_FACTOR = 0.35f
 
 enum class SeasonalEffect {
     NONE,
     SNOW,
     PEACH_BLOSSOM,
-    APRICOT_BLOSSOM
+    APRICOT_BLOSSOM,
+    AURORA_STARS,
+    LAVENDER_PETALS
 }
 
 private data class ParticleMotion(
@@ -117,12 +135,13 @@ fun SMapSeasonalOverlay(
 
 private fun createParticles(effect: SeasonalEffect, count: Int): List<SeasonalParticle> {
     val random = Random(PARTICLE_SEED)
-    val radiusScale = if (effect == SeasonalEffect.SNOW) 1f else PETAL_SCALE
+    val radiusScale = if (effect == SeasonalEffect.SNOW || effect == SeasonalEffect.AURORA_STARS) 1f else PETAL_SCALE
+    val speedScale = if (effect == SeasonalEffect.AURORA_STARS) STAR_FLOAT_SPEED_FACTOR else 1f
     return List(count) {
         SeasonalParticle(
             origin = Offset(random.nextFloat(), random.nextFloat()),
             motion = ParticleMotion(
-                fallSpeed = MIN_FALL_SPEED + random.nextFloat() * FALL_SPEED_RANGE,
+                fallSpeed = (MIN_FALL_SPEED + random.nextFloat() * FALL_SPEED_RANGE) * speedScale,
                 sway = MIN_SWAY + random.nextFloat() * SWAY_RANGE,
                 phase = random.nextFloat() * FULL_PHASE,
                 rotation = random.nextFloat() * FULL_TURN,
@@ -149,6 +168,21 @@ private fun seasonalPalette(effect: SeasonalEffect, darkTheme: Boolean): Seasona
         listOf(Color(APRICOT_LIGHT), Color(APRICOT_MEDIUM), Color(APRICOT_DEEP)),
         Color(APRICOT_LIGHT)
     )
+    SeasonalEffect.AURORA_STARS -> if (darkTheme) {
+        SeasonalPalette(
+            listOf(Color(STAR_MINT), Color(STAR_ICE), Color(STAR_GOLD)),
+            Color(STAR_ICE)
+        )
+    } else {
+        SeasonalPalette(
+            listOf(Color(STAR_LIGHT_TEAL), Color(STAR_LIGHT_BLUE), Color(STAR_LIGHT_AMBER)),
+            Color(STAR_LIGHT_BLUE)
+        )
+    }
+    SeasonalEffect.LAVENDER_PETALS -> SeasonalPalette(
+        listOf(Color(LAVENDER_LIGHT), Color(LAVENDER_MEDIUM), Color(LAVENDER_DEEP)),
+        Color(LAVENDER_LIGHT)
+    )
     SeasonalEffect.NONE -> SeasonalPalette(emptyList(), Color.Transparent)
 }
 
@@ -162,28 +196,55 @@ private fun DrawScope.drawSeasonalParticle(
     val motion = particle.motion
     val x = particle.origin.x + seconds * HORIZONTAL_DRIFT +
         sin(seconds * WIND_FREQUENCY + motion.phase) * motion.sway
-    val y = particle.origin.y + seconds * motion.fallSpeed
+    val yOffset = if (effect == SeasonalEffect.AURORA_STARS) -seconds * motion.fallSpeed else seconds * motion.fallSpeed
+    val y = particle.origin.y + yOffset
     val center = Offset(x.mod(1f) * size.width, y.mod(1f) * size.height)
     val radius = particle.radius * density
     val alpha = particle.alpha * maxAlpha
     val color = palette.colors[particle.colorIndex.mod(palette.colors.size)]
-    if (effect == SeasonalEffect.SNOW) {
-        drawCircle(palette.halo, radius * HALO_SCALE, center, alpha = alpha * HALO_ALPHA)
-        drawCircle(color, radius, center, alpha = alpha)
-    } else {
-        withTransform({ rotate((motion.rotation + seconds * motion.spin).mod(FULL_TURN), center) }) {
-            drawOval(
-                color = palette.halo,
-                topLeft = Offset(center.x - radius * HALO_SCALE, center.y - radius * HALO_SCALE * PETAL_ASPECT),
-                size = Size(radius * 2f * HALO_SCALE, radius * 2f * HALO_SCALE * PETAL_ASPECT),
-                alpha = alpha * HALO_ALPHA
-            )
-            drawOval(
+    when (effect) {
+        SeasonalEffect.SNOW -> {
+            drawCircle(palette.halo, radius * HALO_SCALE, center, alpha = alpha * HALO_ALPHA)
+            drawCircle(color, radius, center, alpha = alpha)
+        }
+        SeasonalEffect.AURORA_STARS -> {
+            val twinkle = STAR_TWINKLE_BASE +
+                ((sin(seconds * STAR_TWINKLE_SPEED + motion.phase) + 1f) / 2f) * STAR_TWINKLE_AMPLITUDE
+            val starAlpha = (alpha * twinkle).coerceIn(0f, 1f)
+            val ray = radius * STAR_RAY_SCALE
+            val stroke = (radius * STAR_STROKE_SCALE).coerceAtLeast(1f)
+            drawCircle(palette.halo, ray, center, alpha = starAlpha * HALO_ALPHA)
+            drawLine(
                 color = color,
-                topLeft = Offset(center.x - radius, center.y - radius * PETAL_ASPECT),
-                size = Size(radius * 2f, radius * 2f * PETAL_ASPECT),
-                alpha = alpha
+                start = Offset(center.x - ray, center.y),
+                end = Offset(center.x + ray, center.y),
+                strokeWidth = stroke,
+                alpha = starAlpha
             )
+            drawLine(
+                color = color,
+                start = Offset(center.x, center.y - ray),
+                end = Offset(center.x, center.y + ray),
+                strokeWidth = stroke,
+                alpha = starAlpha
+            )
+            drawCircle(color, radius * STAR_CORE_SCALE, center, alpha = starAlpha)
+        }
+        else -> {
+            withTransform({ rotate((motion.rotation + seconds * motion.spin).mod(FULL_TURN), center) }) {
+                drawOval(
+                    color = palette.halo,
+                    topLeft = Offset(center.x - radius * HALO_SCALE, center.y - radius * HALO_SCALE * PETAL_ASPECT),
+                    size = Size(radius * 2f * HALO_SCALE, radius * 2f * HALO_SCALE * PETAL_ASPECT),
+                    alpha = alpha * HALO_ALPHA
+                )
+                drawOval(
+                    color = color,
+                    topLeft = Offset(center.x - radius, center.y - radius * PETAL_ASPECT),
+                    size = Size(radius * 2f, radius * 2f * PETAL_ASPECT),
+                    alpha = alpha
+                )
+            }
         }
     }
 }

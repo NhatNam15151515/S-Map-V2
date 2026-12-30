@@ -123,6 +123,7 @@ internal fun SMapNavigation(
     onboardingCompleted: Boolean = false,
     cachedMapState: CachedMapState = CachedMapState(),
     mapColorSchemeMode: MapColorSchemeMode = MapColorSchemeMode.AUTO,
+    tintMapWithTheme: Boolean = true,
     selectedWallpaperFileName: String? = null,
     seasonalEffect: SeasonalEffect = SeasonalEffect.NONE,
     tileSource: MultiProvinceTileSource? = null
@@ -243,6 +244,7 @@ internal fun SMapNavigation(
                 Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             )
         },
+        tintMapWithTheme = tintMapWithTheme,
         onCameraPersisted = {
             if (activeMapState.provinceFocusPoint != null) activeMapState.clearProvinceFocus()
             pendingCameraCache = it

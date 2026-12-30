@@ -23,7 +23,9 @@ enum class SeasonalEffectMode {
     NONE,
     SNOW,
     PEACH_BLOSSOM,
-    APRICOT_BLOSSOM
+    APRICOT_BLOSSOM,
+    AURORA_STARS,
+    LAVENDER_PETALS
 }
 
 enum class AppThemePreset {
@@ -66,7 +68,8 @@ data class UserPreferences(
     val selectedWallpaperFileName: String? = null,
     val seasonalEffect: SeasonalEffectMode = SeasonalEffectMode.NONE,
     val themePreset: AppThemePreset = AppThemePreset.DEFAULT,
-    val mapColorSchemeMode: MapColorSchemeMode = MapColorSchemeMode.AUTO
+    val mapColorSchemeMode: MapColorSchemeMode = MapColorSchemeMode.AUTO,
+    val tintMapWithTheme: Boolean = true
 ) {
     val speedAlertVoiceEnabled: Boolean get() = speedAlerts.voiceEnabled
 
@@ -158,7 +161,8 @@ class UserPreferencesDataStore(
             selectedWallpaperFileName = prefs[KEY_WALLPAPER_FILE],
             seasonalEffect = seasonalEffect,
             themePreset = themePreset,
-            mapColorSchemeMode = mapColorSchemeMode
+            mapColorSchemeMode = mapColorSchemeMode,
+            tintMapWithTheme = prefs[KEY_TINT_MAP_WITH_THEME] ?: true
         )
     }
 
@@ -235,6 +239,7 @@ class UserPreferencesDataStore(
         val KEY_SEASONAL_EFFECT = stringPreferencesKey("seasonal_effect")
         val KEY_THEME_PRESET = stringPreferencesKey("theme_preset")
         val KEY_MAP_COLOR_SCHEME = stringPreferencesKey("map_color_scheme")
+        val KEY_TINT_MAP_WITH_THEME = booleanPreferencesKey("tint_map_with_theme")
     }
 }
 
@@ -258,4 +263,8 @@ suspend fun UserPreferencesDataStore.setThemePreset(preset: AppThemePreset) {
 
 suspend fun UserPreferencesDataStore.setMapColorSchemeMode(mode: MapColorSchemeMode) {
     dataStore.edit { it[UserPreferencesDataStore.KEY_MAP_COLOR_SCHEME] = mode.name }
+}
+
+suspend fun UserPreferencesDataStore.setTintMapWithTheme(enabled: Boolean) {
+    dataStore.edit { it[UserPreferencesDataStore.KEY_TINT_MAP_WITH_THEME] = enabled }
 }

@@ -62,7 +62,8 @@ fun SearchRoute(
             onSubmit = onSubmit,
             onClearRecent = viewModel::clearRecentSearches,
             onBack = onBack,
-            onToggleVoiceSearch = requestVoiceSearch
+            onToggleVoiceSearch = requestVoiceSearch,
+            onQuickCategorySelected = viewModel::searchQuickCategory
         ),
         modifier = modifier
     )

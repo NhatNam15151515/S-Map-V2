@@ -69,7 +69,8 @@ data class MapUiState(
     val initialDarkMap: Boolean? = null,
     val searchResultsActive: Boolean = false,
     val placeOverlays: MapPlaceOverlay = MapPlaceOverlay(),
-    val selectedPin: PoiItem? = null
+    val selectedPin: PoiItem? = null,
+    val tintMapWithTheme: Boolean = false
 )
 
 @Composable
@@ -209,7 +210,8 @@ private fun MapLibreComposition.NativeMapView(captureBackdrop: Boolean, hazeStat
 @Composable
 private fun MapLibreComposition.MapSetupEffect() {
     val labels = placeLabels()
-    LaunchedEffect(camera.mapView, pmtilesUri, labels, uiState.replay) {
+    val themePreset = com.smap.core.designsystem.theme.SMapTheme.preset
+    LaunchedEffect(camera.mapView, pmtilesUri, labels, uiState.replay, themePreset, uiState.tintMapWithTheme) {
         val currentMapView = camera.mapView ?: return@LaunchedEffect
         if (pmtilesUri == null && !uiState.replay) {
             camera.styleReady = false
@@ -223,7 +225,15 @@ private fun MapLibreComposition.MapSetupEffect() {
             camera.map = readyMap
             camera.styleReady = false
             val styleBuilder = if (pmtilesUri != null) {
-                Style.Builder().fromJson(OfflineMapStyle.load(context, pmtilesUri, colors, camera.isDarkMap))
+                Style.Builder().fromJson(
+                    OfflineMapStyle.load(
+                        context = context,
+                        pmtilesUri = pmtilesUri,
+                        colors = colors,
+                        isDark = camera.isDarkMap,
+                        theme = MapStyleThemeConfig(themePreset, uiState.tintMapWithTheme)
+                    )
+                )
             } else {
                 Style.Builder().fromUri(
                     if (camera.isDarkMap) OPENFREEMAP_DARK_STYLE_URL else OPENFREEMAP_LIGHT_STYLE_URL

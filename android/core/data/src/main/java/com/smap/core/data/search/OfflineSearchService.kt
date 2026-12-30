@@ -6,6 +6,7 @@ import com.smap.core.data.util.NANOS_PER_MILLISECOND
 import com.smap.core.data.util.logSMapPerf
 import com.smap.core.database.sqlite.OfflineSqliteSchema
 import com.smap.core.database.sqlite.SqliteQueryCancellation
+import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
@@ -18,7 +19,10 @@ import com.smap.core.domain.poi.ParsedVietnameseQuery
 import com.smap.core.domain.poi.PoiContributionOverlayHelper
 import com.smap.core.domain.poi.PoiSearchRanker
 import com.smap.core.domain.poi.RankedPoiResult
+import com.smap.core.domain.poi.SearchCategoryCatalog
 import com.smap.core.domain.poi.VietnameseAddressParser
+import kotlin.math.cos
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -79,21 +83,67 @@ class OfflineSearchService(
         category: String? = null,
         limit: Int = OfflineSqliteSchema.DEFAULT_BOUNDS_LIMIT
     ): List<PoiItem> = withContext(Dispatchers.IO) {
-        val basePois = poiRepository.queryInBounds(bounds, category, limit)
-        val viewportPois = filterSearchPois(basePois, query = "", bounds = bounds)
-        val filtered = if (category.isNullOrBlank()) {
-            viewportPois
+        val categories = SearchCategoryCatalog.categoriesFor(category)
+        val basePois = if (categories.isEmpty()) {
+            poiRepository.queryInBounds(bounds, null, limit)
         } else {
-            viewportPois.filter { it.category.equals(category, ignoreCase = true) }
+            poiRepository.queryInBoundsByCategories(bounds, categories, limit)
         }
-        filtered.take(limit)
+        val viewportPois = filterSearchPois(basePois, query = "", bounds = bounds, categories = categories)
+        viewportPois.take(limit)
+    }
+
+    suspend fun searchNearbyByCategory(
+        categoryId: String,
+        center: GeoPoint?,
+        fallbackBounds: GeoBounds? = null,
+        limit: Int = OfflineSqliteSchema.DEFAULT_SEARCH_LIMIT
+    ): List<RankedPoiResult> = SqliteQueryCancellation.withCancellableSqlite(Dispatchers.IO) {
+        val categories = SearchCategoryCatalog.categoriesFor(categoryId)
+        if (categories.isEmpty()) return@withCancellableSqlite emptyList()
+
+        val primaryBounds = center?.let { nearbyBoundsAround(it, NEARBY_PRIMARY_RADIUS_METERS) }
+            ?: fallbackBounds
+            ?: return@withCancellableSqlite emptyList()
+        val primary = filterSearchPois(
+            poiRepository.queryInBoundsByCategories(primaryBounds, categories, limit),
+            query = "",
+            bounds = primaryBounds,
+            categories = categories
+        )
+        val candidates = if (center == null || primary.size >= NEARBY_EXPAND_THRESHOLD) {
+            primary
+        } else {
+            val expandedBounds = nearbyBoundsAround(center, NEARBY_EXPANDED_RADIUS_METERS)
+            filterSearchPois(
+                poiRepository.queryInBoundsByCategories(expandedBounds, categories, limit),
+                query = "",
+                bounds = expandedBounds,
+                categories = categories
+            )
+        }
+        val reference = center ?: fallbackBounds?.let { bounds ->
+            GeoPoint((bounds.minLat + bounds.maxLat) / 2.0, (bounds.minLon + bounds.maxLon) / 2.0)
+        }
+        candidates
+            .distinctBy(PoiItem::poiKey)
+            .map { poi ->
+                val dist = reference?.let { MapGeometryUtils.haversineMeters(it, poi.point) }
+                val score = if (dist != null) NEARBY_BASE_SCORE - dist else poi.prominence.toDouble()
+                RankedPoiResult(poi = poi, score = score, distanceMeters = dist)
+            }
+            .sortedWith(
+                compareBy<RankedPoiResult> { it.distanceMeters ?: Double.MAX_VALUE }
+                    .thenByDescending { it.poi.prominence }
+            )
+            .take(limit)
     }
 
     suspend fun searchInViewport(bounds: GeoBounds, tier: ExplorePoiZoomTier): List<PoiItem> {
         if (tier == ExplorePoiZoomTier.HIDDEN) return emptyList()
         return SqliteQueryCancellation.withCancellableSqlite(Dispatchers.IO) {
             val base = poiRepository.queryExploreInBounds(bounds, tier)
-            val merged = mergeLocalContributions(base, query = "", bounds = bounds)
+            val merged = mergeLocalContributions(contributionRepository, base, query = "", bounds = bounds)
             tier.select(merged)
         }
     }
@@ -184,20 +234,43 @@ class OfflineSearchService(
         }
     }
 
-    private suspend fun mergeLocalContributions(
-        basePois: List<PoiItem>,
-        query: String,
-        bounds: GeoBounds
-    ): List<PoiItem> {
-        val contributions = contributionRepository?.getAllContributions().orEmpty()
-        val merged = if (contributions.isEmpty()) {
-            basePois
-        } else {
-            PoiContributionOverlayHelper.applyOverlay(basePois, contributions)
-        }
-        return PoiContributionOverlayHelper.filterPois(merged, query = query, bounds = bounds)
+    private companion object {
+        const val NEARBY_PRIMARY_RADIUS_METERS = 5_000.0
+        const val NEARBY_EXPANDED_RADIUS_METERS = 15_000.0
+        const val NEARBY_EXPAND_THRESHOLD = 5
+        const val NEARBY_BASE_SCORE = 100_000.0
     }
 }
+
+private suspend fun mergeLocalContributions(
+    contributionRepository: PoiContributionRepository?,
+    basePois: List<PoiItem>,
+    query: String,
+    bounds: GeoBounds
+): List<PoiItem> {
+    val contributions = contributionRepository?.getAllContributions().orEmpty()
+    val merged = if (contributions.isEmpty()) {
+        basePois
+    } else {
+        PoiContributionOverlayHelper.applyOverlay(basePois, contributions)
+    }
+    return PoiContributionOverlayHelper.filterPois(merged, query = query, bounds = bounds)
+}
+
+private fun nearbyBoundsAround(center: GeoPoint, radiusMeters: Double): GeoBounds {
+    val latDelta = radiusMeters / METERS_PER_LAT_DEGREE
+    val lonMeters = METERS_PER_LAT_DEGREE * max(MIN_COS_LAT, cos(Math.toRadians(center.lat)))
+    val lonDelta = radiusMeters / lonMeters
+    return GeoBounds(
+        minLat = center.lat - latDelta,
+        maxLat = center.lat + latDelta,
+        minLon = center.lon - lonDelta,
+        maxLon = center.lon + lonDelta
+    )
+}
+
+private const val METERS_PER_LAT_DEGREE = 111_320.0
+private const val MIN_COS_LAT = 0.1
 
 private fun filterSearchPois(
     basePois: List<PoiItem>,

@@ -32,12 +32,43 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.smap.core.database.datastore.AppThemePreset
 import com.smap.core.database.datastore.MapColorSchemeMode
+import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import com.smap.core.designsystem.theme.SMapThemePreset
 import com.smap.core.designsystem.tokens.ThemePresetPalettes
 import dev.chrisbanes.haze.HazeState
+
+@Composable
+internal fun SeasonalEffectGallery(
+    selected: SeasonalEffectMode,
+    onSelect: (SeasonalEffectMode) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
+        contentPadding = PaddingValues(vertical = SMapTheme.spacing.xxs)
+    ) {
+        items(SeasonalEffectMode.entries, key = SeasonalEffectMode::name) { effect ->
+            val isSelected = effect == selected
+            LiquidGlassSelectionSurface(
+                selected = isSelected,
+                modifier = Modifier.selectable(
+                    selected = isSelected,
+                    role = Role.RadioButton,
+                    onClick = { onSelect(effect) }
+                )
+            ) {
+                Text(
+                    text = stringResource(seasonalEffectLabel(effect)),
+                    color = if (isSelected) SMapTheme.colors.selectionContent else SMapTheme.colors.mutedContent,
+                    style = SMapTheme.typography.label
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ThemePresetGallery(
@@ -162,6 +193,15 @@ internal fun themePresetLabel(preset: AppThemePreset): Int = when (preset) {
     AppThemePreset.CHRISTMAS -> R.string.theme_preset_christmas
     AppThemePreset.TET -> R.string.theme_preset_tet
     AppThemePreset.MIDNIGHT -> R.string.theme_preset_midnight
+}
+
+private fun seasonalEffectLabel(effect: SeasonalEffectMode): Int = when (effect) {
+    SeasonalEffectMode.NONE -> R.string.seasonal_effect_none
+    SeasonalEffectMode.SNOW -> R.string.seasonal_effect_snow
+    SeasonalEffectMode.PEACH_BLOSSOM -> R.string.seasonal_effect_peach
+    SeasonalEffectMode.APRICOT_BLOSSOM -> R.string.seasonal_effect_apricot
+    SeasonalEffectMode.AURORA_STARS -> R.string.seasonal_effect_stars
+    SeasonalEffectMode.LAVENDER_PETALS -> R.string.seasonal_effect_lavender
 }
 
 private fun mapColorSchemeLabel(mode: MapColorSchemeMode): Int = when (mode) {

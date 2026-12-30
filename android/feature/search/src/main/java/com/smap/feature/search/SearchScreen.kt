@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.smap.core.designsystem.R as DesignSystemR
 import com.smap.core.designsystem.component.LiquidGlassPill
 import com.smap.core.designsystem.component.LiquidGlassSurface
@@ -145,6 +146,17 @@ fun SearchScreen(
                 actions.onBack()
             },
             modifier = Modifier.fillMaxWidth()
+        )
+
+        SearchCategoryChips(
+            selectedCategory = uiState.activeQuickCategory,
+            onCategorySelected = { category ->
+                finishInput()
+                actions.onQuickCategorySelected(category)
+            },
+            includeAll = false,
+            horizontalContentPadding = 0.dp,
+            modifier = Modifier.padding(top = SMapTheme.spacing.xs)
         )
 
         SearchContent(
@@ -264,7 +276,7 @@ internal fun SearchContent(
             ) {
                 CircularProgressIndicator(color = SMapTheme.colors.primary)
             }
-            uiState.query.isBlank() -> RecentSearchList(
+            uiState.query.isBlank() && uiState.activeQuickCategory == null -> RecentSearchList(
                 homePlace = uiState.homePlace,
                 workPlace = uiState.workPlace,
                 recentPlaces = uiState.recentPlaces,

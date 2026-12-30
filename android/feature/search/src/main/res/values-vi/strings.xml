@@ -5,6 +5,9 @@
     <string name="search_category_food">Ăn uống</string>
     <string name="search_category_coffee">Cà phê</string>
     <string name="search_category_gas">Cây xăng</string>
+    <string name="search_category_pharmacy">Hiệu thuốc</string>
+    <string name="search_category_supermarket">Siêu thị</string>
+    <string name="search_category_parking">Bãi đỗ xe</string>
     <string name="search_category_atm">ATM</string>
     <string name="search_category_hospital">Bệnh viện</string>
     <string name="search_category_hotel">Khách sạn</string>
