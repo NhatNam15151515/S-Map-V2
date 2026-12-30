@@ -38,7 +38,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.theme.SMapTheme
+import com.smap.core.designsystem.theme.SMapThemePreset
 import com.smap.core.designsystem.tokens.ColorTokens
+import com.smap.core.designsystem.tokens.MapThemeSurfacePalettes
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
@@ -199,17 +201,35 @@ internal fun MapLibreComposition.RouteLineEffect() {
     }
 }
 
+internal data class MapStyleThemeConfig(
+    val preset: SMapThemePreset = SMapThemePreset.DEFAULT,
+    val tintMapWithTheme: Boolean = false
+)
+
 internal object OfflineMapStyle {
-    fun load(context: Context, pmtilesUri: String, colors: SMapColors, isDark: Boolean): String = build(
+    fun load(
+        context: Context,
+        pmtilesUri: String,
+        colors: SMapColors,
+        isDark: Boolean,
+        theme: MapStyleThemeConfig = MapStyleThemeConfig()
+    ): String = build(
         template = context.assets.open(if (isDark) DARK_STYLE_ASSET else LIGHT_STYLE_ASSET)
             .bufferedReader()
             .use { it.readText() },
         pmtilesUri = pmtilesUri,
         colors = colors,
-        isDark = isDark
+        isDark = isDark,
+        theme = theme
     )
 
-    fun build(template: String, pmtilesUri: String, colors: SMapColors, isDark: Boolean): String {
+    fun build(
+        template: String,
+        pmtilesUri: String,
+        colors: SMapColors,
+        isDark: Boolean,
+        theme: MapStyleThemeConfig = MapStyleThemeConfig()
+    ): String {
         val root = JSONObject(template)
         root.put("name", if (isDark) DARK_STYLE_NAME else LIGHT_STYLE_NAME)
         val hasLocalGlyphs = root.optString("glyphs").startsWith(ASSET_SCHEME_PREFIX)
@@ -226,7 +246,7 @@ internal object OfflineMapStyle {
 
         filterOfflineLayers(root, hasLocalGlyphs)
 
-        val replacements = styleReplacements(colors, isDark)
+        val replacements = styleReplacements(colors, isDark, theme.preset, theme.tintMapWithTheme)
 
         var json = root.toString()
         replacements.forEach { (token, value) -> json = json.replace(token, value) }
@@ -235,7 +255,16 @@ internal object OfflineMapStyle {
         return json
     }
 
-    private fun styleReplacements(colors: SMapColors, isDark: Boolean): Map<String, String> {
+    private fun styleReplacements(
+        colors: SMapColors,
+        isDark: Boolean,
+        themePreset: SMapThemePreset,
+        tintMapWithTheme: Boolean
+    ): Map<String, String> {
+        val themed = MapThemeSurfacePalettes.resolve(themePreset, isDark, tintMapWithTheme)
+        if (themed != null) {
+            return themedStyleReplacements(themed)
+        }
         val buildings = if (isDark) ColorTokens.buildingFootprintDark else ColorTokens.buildingFootprintLight
         return mapOf(
             "__MAP_BACKGROUND__" to if (isDark) DARK_MAP_BACKGROUND else colors.surface,
@@ -273,6 +302,44 @@ internal object OfflineMapStyle {
             "__HOUSE_NUMBER_DOT__" to colors.content
         ).mapValues { (_, color) -> color.toStyleHex() }
     }
+
+    private fun themedStyleReplacements(
+        palette: com.smap.core.designsystem.tokens.MapSurfacePalette
+    ): Map<String, String> = mapOf(
+        "__MAP_BACKGROUND__" to palette.background,
+        "__LAND_WOOD__" to palette.landWood,
+        "__LAND_GRASS__" to palette.landGrass,
+        "__LAND_SCRUB__" to palette.landWood,
+        "__LAND_WETLAND__" to palette.landGrass,
+        "__LAND_DEFAULT__" to palette.background,
+        "__LAND_RESIDENTIAL__" to palette.landResidential,
+        "__LAND_COMMERCIAL__" to palette.landCommercial,
+        "__LAND_INDUSTRIAL__" to palette.landResidential,
+        "__LAND_CEMETERY__" to palette.landGrass,
+        "__LAND_MILITARY__" to palette.landResidential,
+        "__LANDUSE_DEFAULT__" to palette.landResidential,
+        "__PARK_FILL__" to palette.parkFill,
+        "__PARK_OUTLINE__" to palette.parkOutline,
+        "__WATER_FILL__" to palette.water,
+        "__WATER_OUTLINE__" to palette.water,
+        "__WATERWAY_LINE__" to palette.water,
+        "__BOUNDARY_LINE__" to palette.labelSecondary,
+        "__AEROWAY_FILL__" to palette.landCommercial,
+        "__AEROWAY_LINE__" to palette.labelSecondary,
+        "__BUILDING_FILL__" to palette.buildingFill,
+        "__BUILDING_OUTLINE__" to palette.buildingOutline,
+        "__ROAD_CASING__" to palette.roadCasing,
+        "__ROAD_SURFACE__" to palette.roadSurface,
+        "__ROAD_SURFACE_PRIMARY__" to palette.roadSurfacePrimary,
+        "__ROAD_SURFACE_MAJOR__" to palette.roadSurfaceMajor,
+        "__LABEL_PRIMARY__" to palette.labelPrimary,
+        "__LABEL_SECONDARY__" to palette.labelSecondary,
+        "__LABEL_WATER__" to palette.labelPrimary,
+        "__LABEL_HALO__" to palette.labelHalo,
+        "__PLACE_DOT__" to palette.placeDot,
+        "__PLACE_STROKE__" to palette.labelHalo,
+        "__HOUSE_NUMBER_DOT__" to palette.labelSecondary
+    ).mapValues { (_, color) -> color.toStyleHex() }
 
     private fun filterOfflineLayers(root: JSONObject, hasLocalGlyphs: Boolean) {
         val layers = root.getJSONArray("layers")

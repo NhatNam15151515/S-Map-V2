@@ -72,6 +72,7 @@ internal fun ConfiguredApp(
                     onboardingCompleted = currentPrefs.onboardingCompleted,
                     cachedMapState = currentPrefs.cachedMapState,
                     mapColorSchemeMode = currentPrefs.mapColorSchemeMode,
+                    tintMapWithTheme = currentPrefs.tintMapWithTheme,
                     selectedWallpaperFileName = currentPrefs.selectedWallpaperFileName,
                     seasonalEffect = currentPrefs.seasonalEffect.toDesignEffect(),
                     tileSource = tileSource
@@ -98,4 +99,6 @@ private fun SeasonalEffectMode.toDesignEffect(): SeasonalEffect = when (this) {
     SeasonalEffectMode.SNOW -> SeasonalEffect.SNOW
     SeasonalEffectMode.PEACH_BLOSSOM -> SeasonalEffect.PEACH_BLOSSOM
     SeasonalEffectMode.APRICOT_BLOSSOM -> SeasonalEffect.APRICOT_BLOSSOM
+    SeasonalEffectMode.AURORA_STARS -> SeasonalEffect.AURORA_STARS
+    SeasonalEffectMode.LAVENDER_PETALS -> SeasonalEffect.LAVENDER_PETALS
 }

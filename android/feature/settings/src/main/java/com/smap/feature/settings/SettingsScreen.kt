@@ -29,12 +29,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.smap.core.database.datastore.AppThemeMode
-import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.database.datastore.UserPreferences
 import com.smap.core.designsystem.component.LiquidGlassIconButton
 import com.smap.core.designsystem.component.LiquidGlassSelectionSurface
 import com.smap.core.designsystem.component.LiquidGlassSurface
-import com.smap.core.designsystem.component.SMapSegmentedTabs
 import com.smap.core.designsystem.theme.SMapTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -112,12 +110,9 @@ private fun SeasonalThemeSection(
             style = SMapTheme.typography.label,
             color = SMapTheme.colors.mutedContent
         )
-        SMapSegmentedTabs(
-            items = SeasonalEffectMode.entries,
+        SeasonalEffectGallery(
             selected = prefs.seasonalEffect,
-            onSelect = model::seasonalEffect,
-            label = { stringResource(seasonalEffectLabel(it)) },
-            hazeState = hazeState
+            onSelect = model::seasonalEffect
         )
         Text(
             stringResource(R.string.theme_preset_title),
@@ -128,6 +123,9 @@ private fun SeasonalThemeSection(
             selected = prefs.themePreset,
             onSelect = model::themePreset
         )
+        SettingsCard(hazeState = hazeState) {
+            Toggle(R.string.tint_map_with_theme, prefs.tintMapWithTheme, model::tintMapWithTheme)
+        }
         MapColorSchemeSelector(
             selected = prefs.mapColorSchemeMode,
             onSelect = model::mapColorSchemeMode,
@@ -173,13 +171,6 @@ private fun themeLabel(mode: AppThemeMode): Int = when (mode) {
     AppThemeMode.SYSTEM -> R.string.system_theme
     AppThemeMode.LIGHT -> R.string.light
     AppThemeMode.DARK -> R.string.dark
-}
-
-private fun seasonalEffectLabel(effect: SeasonalEffectMode): Int = when (effect) {
-    SeasonalEffectMode.NONE -> R.string.seasonal_effect_none
-    SeasonalEffectMode.SNOW -> R.string.seasonal_effect_snow
-    SeasonalEffectMode.PEACH_BLOSSOM -> R.string.seasonal_effect_peach
-    SeasonalEffectMode.APRICOT_BLOSSOM -> R.string.seasonal_effect_apricot
 }
 
 @Composable

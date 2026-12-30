@@ -435,6 +435,7 @@ internal fun MapTabScreen(
                 },
                 initialCachedCamera = home.initialCachedCamera,
                 initialDarkMap = home.initialDarkMap,
+                tintMapWithTheme = home.tintMapWithTheme,
                 onCameraPersisted = home.onCameraPersisted,
                 onDarkMapPersisted = home.onDarkMapPersisted,
                 onActiveNavSearch = {
@@ -810,6 +811,7 @@ internal data class HomeMapUi(
     val onNewMapSearchStarted: () -> Unit = {},
     val initialCachedCamera: SavedCameraState? = null,
     val initialDarkMap: Boolean? = null,
+    val tintMapWithTheme: Boolean = true,
     val onCameraPersisted: (SavedCameraState) -> Unit = {},
     val onDarkMapPersisted: (Boolean) -> Unit = {},
     val preferredProvince: String? = null,

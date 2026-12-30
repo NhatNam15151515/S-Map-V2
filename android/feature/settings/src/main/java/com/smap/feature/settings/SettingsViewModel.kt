@@ -12,6 +12,7 @@ import com.smap.core.database.datastore.UserPreferencesDataStore
 import com.smap.core.database.datastore.setMapColorSchemeMode
 import com.smap.core.database.datastore.setSeasonalEffect
 import com.smap.core.database.datastore.setThemePreset
+import com.smap.core.database.datastore.setTintMapWithTheme
 import com.smap.core.sync.AuthSession
 import com.smap.core.sync.AuthSyncManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -108,6 +109,10 @@ class SettingsViewModel @Inject constructor(
 
     fun mapColorSchemeMode(value: MapColorSchemeMode) {
         viewModelScope.launch { store.setMapColorSchemeMode(value) }
+    }
+
+    fun tintMapWithTheme(enabled: Boolean) {
+        viewModelScope.launch { store.setTintMapWithTheme(enabled) }
     }
 
     fun alerts(value: Boolean) {

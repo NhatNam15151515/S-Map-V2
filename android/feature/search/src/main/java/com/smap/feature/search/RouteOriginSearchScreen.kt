@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -79,6 +80,7 @@ fun RouteSlotSearchRoute(
         actions = actions,
         onQueryChanged = viewModel::onQueryChanged,
         onSearchQuery = viewModel::search,
+        onQuickCategorySelected = viewModel::searchQuickCategory,
         onRecentSelected = viewModel::selectRecentSearch,
         onClearRecent = viewModel::clearRecentSearches,
         onToggleVoiceSearch = requestVoiceSearch,
@@ -97,65 +99,63 @@ fun RouteSlotSearchScreen(
     onRecentSelected: (String) -> Unit,
     onClearRecent: () -> Unit,
     onToggleVoiceSearch: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onQuickCategorySelected: (String) -> Unit = {}
 ) {
     DebouncedSearch(uiState.query, onSearchQuery)
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val finishInput = {
+    fun dismissAnd(action: () -> Unit) {
         focus.clearFocus()
         keyboard?.hide()
+        action()
     }
     val placeholder = stringResource(slotPlaceholderRes(mode))
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(modifier)
-            .imePadding()
-            .padding(SMapTheme.spacing.md)
-    ) {
+    Column(Modifier.fillMaxSize().then(modifier).imePadding().padding(SMapTheme.spacing.md)) {
         SearchInputBar(
             query = uiState.query,
             onQueryChanged = onQueryChanged,
-            onSearch = {
-                finishInput()
-                actions.onSubmitFullSearch(uiState.query)
-            },
+            onSearch = { dismissAnd { actions.onSubmitFullSearch(uiState.query) } },
             voiceSearch = uiState.voiceSearch,
-            onVoiceSearch = {
-                finishInput()
-                onToggleVoiceSearch()
-            },
-            onBack = {
-                finishInput()
-                actions.onBack()
-            },
+            onVoiceSearch = { dismissAnd(onToggleVoiceSearch) },
+            onBack = { dismissAnd(actions.onBack) },
             placeholder = placeholder,
             modifier = Modifier.fillMaxWidth()
         )
-
-        if (uiState.query.isBlank()) {
-            RouteQuickPickActions(
-                onUseCurrentLocation = {
-                    finishInput()
-                    actions.onUseCurrentLocation()
-                },
-                onPickOnMap = {
-                    finishInput()
-                    actions.onPickOnMap()
-                }
-            )
-        }
-
+        RouteSlotQuickControls(
+            uiState = uiState,
+            onQuickCategorySelected = { category -> dismissAnd { onQuickCategorySelected(category) } },
+            onUseCurrentLocation = { dismissAnd(actions.onUseCurrentLocation) },
+            onPickOnMap = { dismissAnd(actions.onPickOnMap) }
+        )
         SearchContent(
             uiState = uiState,
-            onResultSelected = { poi ->
-                finishInput()
-                actions.onResultSelected(poi)
-            },
+            onResultSelected = { poi -> dismissAnd { actions.onResultSelected(poi) } },
             onRecentSelected = onRecentSelected,
             onClearRecent = onClearRecent
+        )
+    }
+}
+
+@Composable
+private fun RouteSlotQuickControls(
+    uiState: SearchUiState,
+    onQuickCategorySelected: (String) -> Unit,
+    onUseCurrentLocation: () -> Unit,
+    onPickOnMap: () -> Unit
+) {
+    SearchCategoryChips(
+        selectedCategory = uiState.activeQuickCategory,
+        onCategorySelected = onQuickCategorySelected,
+        includeAll = false,
+        horizontalContentPadding = 0.dp,
+        modifier = Modifier.padding(top = SMapTheme.spacing.xs)
+    )
+    if (uiState.query.isBlank() && uiState.activeQuickCategory == null) {
+        RouteQuickPickActions(
+            onUseCurrentLocation = onUseCurrentLocation,
+            onPickOnMap = onPickOnMap
         )
     }
 }

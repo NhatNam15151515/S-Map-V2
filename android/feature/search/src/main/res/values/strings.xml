@@ -5,6 +5,9 @@
     <string name="search_category_food">Food</string>
     <string name="search_category_coffee">Coffee</string>
     <string name="search_category_gas">Gas station</string>
+    <string name="search_category_pharmacy">Pharmacy</string>
+    <string name="search_category_supermarket">Supermarket</string>
+    <string name="search_category_parking">Parking</string>
     <string name="search_category_atm">ATM</string>
     <string name="search_category_hospital">Hospital</string>
     <string name="search_category_hotel">Hotel</string>

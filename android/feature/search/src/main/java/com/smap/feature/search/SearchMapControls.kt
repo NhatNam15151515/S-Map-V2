@@ -15,7 +15,10 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.LocalGroceryStore
 import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +44,13 @@ private val SEARCH_CATEGORIES = listOf(
     SearchCategoryOption(SearchCategoryId.FOOD, R.string.search_category_food, Icons.Default.Restaurant),
     SearchCategoryOption(SearchCategoryId.COFFEE, R.string.search_category_coffee, Icons.Default.Coffee),
     SearchCategoryOption(SearchCategoryId.GAS, R.string.search_category_gas, Icons.Default.LocalGasStation),
+    SearchCategoryOption(SearchCategoryId.PHARMACY, R.string.search_category_pharmacy, Icons.Default.LocalPharmacy),
+    SearchCategoryOption(
+        SearchCategoryId.SUPERMARKET,
+        R.string.search_category_supermarket,
+        Icons.Default.LocalGroceryStore
+    ),
+    SearchCategoryOption(SearchCategoryId.PARKING, R.string.search_category_parking, Icons.Default.LocalParking),
     SearchCategoryOption(SearchCategoryId.ATM, R.string.search_category_atm, Icons.Default.AccountBalance),
     SearchCategoryOption(SearchCategoryId.HOSPITAL, R.string.search_category_hospital, Icons.Default.LocalHospital),
     SearchCategoryOption(SearchCategoryId.HOTEL, R.string.search_category_hotel, Icons.Default.Hotel)
@@ -51,24 +61,31 @@ object SearchCategoryId {
     const val FOOD = "food"
     const val COFFEE = "coffee"
     const val GAS = "gas"
+    const val PHARMACY = "pharmacy"
+    const val SUPERMARKET = "supermarket"
+    const val PARKING = "parking"
     const val ATM = "atm"
     const val HOSPITAL = "hospital"
     const val HOTEL = "hotel"
 }
 
 @Composable
+@Suppress("LongParameterList")
 fun SearchCategoryChips(
-    selectedCategory: String,
+    selectedCategory: String?,
     onCategorySelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState? = null,
+    includeAll: Boolean = true,
+    horizontalContentPadding: androidx.compose.ui.unit.Dp = SMapTheme.spacing.md
 ) {
+    val options = if (includeAll) SEARCH_CATEGORIES else SEARCH_CATEGORIES.filterNot { it.id == SearchCategoryId.ALL }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SMapTheme.spacing.xs),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = SMapTheme.spacing.md)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = horizontalContentPadding)
     ) {
-        items(SEARCH_CATEGORIES, key = SearchCategoryOption::id) { category ->
+        items(options, key = SearchCategoryOption::id) { category ->
             val selected = category.id == selectedCategory
             LiquidGlassPill(
                 modifier = Modifier.selectable(

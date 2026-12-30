@@ -92,6 +92,8 @@
     <string name="seasonal_effect_snow">Snow</string>
     <string name="seasonal_effect_peach">Peach</string>
     <string name="seasonal_effect_apricot">Apricot</string>
+    <string name="seasonal_effect_stars">Stars</string>
+    <string name="seasonal_effect_lavender">Lavender</string>
     <string name="theme_preset_title">Accent theme</string>
     <string name="theme_preset_default">Default</string>
     <string name="theme_preset_sakura">Sakura</string>
@@ -104,4 +106,5 @@
     <string name="theme_preset_midnight">Midnight</string>
     <string name="map_color_scheme_title">Map appearance</string>
     <string name="map_color_scheme_auto">Auto Day/Night</string>
+    <string name="tint_map_with_theme">Tint map surface with theme</string>
 </resources>

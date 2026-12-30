@@ -73,7 +73,8 @@ fun MapRoute(
     onExploreViewportChanged: (MapViewport?) -> Unit = {},
     selectedPin: PoiItem? = null,
     scaleBarBottomPadding: Dp = 0.dp,
-    showScaleBar: Boolean = true
+    showScaleBar: Boolean = true,
+    tintMapWithTheme: Boolean = false
 ) {
     LaunchedEffect(initialCachedCamera) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
@@ -92,6 +93,7 @@ fun MapRoute(
             viewportPois = viewportPois,
             selectedPin = selectedPin,
             placeOverlays = placeOverlays,
+            tintMapWithTheme = tintMapWithTheme,
             fitSearchResults = fitSearchResults,
             focus = focus,
             initialCenter = initialCenter,

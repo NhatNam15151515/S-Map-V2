@@ -92,6 +92,8 @@
     <string name="seasonal_effect_snow">Tuyết</string>
     <string name="seasonal_effect_peach">Hoa đào</string>
     <string name="seasonal_effect_apricot">Hoa mai</string>
+    <string name="seasonal_effect_stars">Ánh sao</string>
+    <string name="seasonal_effect_lavender">Oải hương</string>
     <string name="theme_preset_title">Màu chủ đề</string>
     <string name="theme_preset_default">Mặc định</string>
     <string name="theme_preset_sakura">Anh Đào</string>
@@ -104,4 +106,5 @@
     <string name="theme_preset_midnight">Đêm</string>
     <string name="map_color_scheme_title">Chế độ bản đồ</string>
     <string name="map_color_scheme_auto">Tự động Ngày/Đêm</string>
+    <string name="tint_map_with_theme">Đồng bộ màu bản đồ theo chủ đề</string>
 </resources>

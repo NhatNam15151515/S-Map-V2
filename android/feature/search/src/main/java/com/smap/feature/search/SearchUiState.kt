@@ -5,6 +5,7 @@ import com.smap.core.domain.poi.RankedPoiResult
 
 data class SearchUiState(
     val query: String = "",
+    val activeQuickCategory: String? = null,
     val isLoading: Boolean = false,
     val isError: Boolean = false,
     val suggestions: List<String> = emptyList(),
