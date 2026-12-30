@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmark_tab_recent">Gần đây</string>
+    <string name="bookmark_shortcut_unset">Chưa đặt — Chọn trên bản đồ hoặc tìm kiếm</string>
+    <string name="bookmark_shortcut_directions">Chỉ đường ngay</string>
+    <string name="bookmark_search_places_hint">Tìm theo tên, địa chỉ hoặc ghi chú</string>
+    <string name="bookmark_clear_search">Xóa nội dung tìm kiếm</string>
+    <string name="bookmark_filter_all">Tất cả</string>
+    <string name="bookmark_filter_favorite">Yêu thích</string>
+    <string name="bookmark_filter_want_to_go">Muốn đến</string>
+    <string name="bookmark_filter_home_and_work">Nhà &amp; Cơ quan</string>
+    <string name="bookmark_empty_filter">Không có địa điểm khớp với tìm kiếm hoặc bộ lọc.</string>
+    <string name="bookmark_empty_recent">Chưa có địa điểm nào được xem gần đây.</string>
+    <string name="bookmark_open_on_map">Mở trên bản đồ</string>
+    <string name="bookmark_remove_recent">Xóa</string>
+    <string name="bookmark_clear_recent">Xóa tất cả</string>
+    <string name="bookmark_clear_recent_title">Xóa tất cả địa điểm đã xem gần đây?</string>
+    <string name="bookmark_unnamed_place">Ghim đã thả</string>
+</resources>

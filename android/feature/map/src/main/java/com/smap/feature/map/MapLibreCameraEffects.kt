@@ -40,6 +40,16 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 
+data class MapViewport(val bounds: GeoBounds, val zoom: Double)
+
+internal fun MapLibreMap.viewport(): MapViewport {
+    val bounds = projection.visibleRegion.latLngBounds
+    return MapViewport(
+        GeoBounds(bounds.latitudeSouth, bounds.latitudeNorth, bounds.longitudeWest, bounds.longitudeEast),
+        cameraPosition.zoom
+    )
+}
+
 @Suppress("LongParameterList")
 internal class MapLibreCameraState(
     isDarkMapState: MutableState<Boolean>,
@@ -121,7 +131,8 @@ internal class MapLibreCallbacks(
     val onDarkMapChanged: (Boolean) -> Unit,
     val onActiveNavSearch: () -> Unit,
     val onMapInteraction: () -> Unit,
-    val onLocationReady: () -> Unit
+    val onLocationReady: () -> Unit,
+    val onExploreViewportChanged: (MapViewport?) -> Unit
 )
 
 @Suppress("LongParameterList")
@@ -160,8 +171,7 @@ internal class MapLibreUpdatedValues(
     val latestCameraRestored by latestCameraRestoredState
     val latestUiState by latestUiStateState
     val latestNeedsComposeProjection: Boolean
-        get() = latestUiState.viewportPois.isNotEmpty() ||
-            ((latestUiState.drawing || latestUiState.replay) && latestUiState.sketch.isNotEmpty())
+        get() = (latestUiState.drawing || latestUiState.replay) && latestUiState.sketch.isNotEmpty()
 }
 
 @Composable
@@ -210,7 +220,7 @@ internal class MapLibreComposition(
     val pmtilesUri = uiState.pmtilesUri?.takeIf(String::isNotBlank)
     val panThresholdPx = with(density) { spacing.md.toPx() }
     val searchPinHitRadiusPx = with(density) { NavigationConfig.SEARCH_RESULT_PIN_HIT_RADIUS_DP.dp.toPx() }
-    val pinCenterOffsetPx = with(density) { (spacing.xxl / 2f).toPx() }
+    val pinCenterOffsetPx = with(density) { SEARCH_PIN_CENTER_OFFSET_DP.dp.toPx() }
     val routePalette = if (camera.isDarkMap) ColorTokens.routeLineDark else ColorTokens.routeLineLight
     val renderedRouteLines = when {
         uiState.routeLines.isNotEmpty() -> uiState.routeLines

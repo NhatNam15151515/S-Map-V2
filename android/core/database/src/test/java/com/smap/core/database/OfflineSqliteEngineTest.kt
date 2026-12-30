@@ -10,6 +10,7 @@ import com.smap.core.domain.model.AddressConfidence
 import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.HazardType
 import com.smap.core.domain.model.SpeedSource
+import com.smap.core.domain.poi.ExplorePoiZoomTier
 import com.smap.core.domain.poi.VietnameseAddressParser
 import java.io.File
 import java.sql.Connection
@@ -76,6 +77,48 @@ internal class JdbcSqliteQueryExecutor(
 class OfflineSqliteEngineTest {
     @get:Rule
     val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Test
+    fun exploreFiltersAndRanksBeforeApplyingItsViewportLimit() {
+        val file = tempFolder.newFile()
+        seedBasePoiDatabase(file)
+        execAll(
+            file,
+            listOf(
+                "ALTER TABLE pois ADD COLUMN sub_category TEXT",
+                """
+                INSERT INTO pois (id, osm_id, name, name_ascii, category, lat, lon, prominence)
+                VALUES (2, 'node/hospital', 'Hospital', 'hospital', ' Hospital ', 10.78, 106.68, 2),
+                       (3, 'node/shop', 'Shop', 'shop', 'shop', 10.78, 106.68, 20),
+                       (4, 'node/prominent', 'Flagship', 'flagship', 'shop', 10.78, 106.68, 75),
+                       (5, 'node/address', 'Address', 'address', 'address', 10.78, 106.68, 100),
+                       (6, 'node/outside', 'Outside', 'outside', 'hospital', 11.0, 107.0, 100)
+                """.trimIndent(),
+                """
+                INSERT INTO pois (id, osm_id, name, name_ascii, category, sub_category, lat, lon, prominence)
+                VALUES (7, 'node/market', 'Market', 'market', 'shop', 'supermarket', 10.78, 106.68, 40)
+                """.trimIndent(),
+                "INSERT INTO poi_rtree SELECT id, lat, lat, lon, lon FROM pois WHERE id > 1"
+            )
+        )
+        SqliteOfflinePoiDataSource(JdbcSqliteQueryExecutor(file)).use { source ->
+            val bounds = GeoBounds(10.70, 10.90, 106.60, 106.90)
+            fun keys(tier: ExplorePoiZoomTier) = source.queryExploreInBounds(bounds, tier).map { it.poiKey }
+
+            assertTrue(keys(ExplorePoiZoomTier.HIDDEN).isEmpty())
+            val landmarks = source.queryExploreInBounds(bounds, ExplorePoiZoomTier.LANDMARKS)
+            assertEquals("supermarket", landmarks.first().category)
+            assertEquals(listOf("node/market", "node/hospital", "node/prominent"), keys(ExplorePoiZoomTier.LANDMARKS))
+            assertEquals(
+                listOf("node/market", "node/hospital", "node/1", "node/prominent"),
+                keys(ExplorePoiZoomTier.NEIGHBORHOOD)
+            )
+            assertEquals(
+                listOf("node/market", "node/hospital", "node/1", "node/prominent", "node/shop"),
+                keys(ExplorePoiZoomTier.STREET)
+            )
+        }
+    }
 
     @Test
     fun opensBothGenerationsAndFiltersDistrictBeforeInterpolation() {

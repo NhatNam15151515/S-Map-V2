@@ -14,11 +14,15 @@ import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiActionType
 import com.smap.core.domain.model.PoiContribution
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.SavedMapPlace
+import com.smap.core.domain.poi.SavedPlaceLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -44,6 +48,16 @@ class PoiContributionViewModelTest {
 
     @After
     fun cleanup() = Dispatchers.resetMain()
+
+    @Test
+    fun renderedPlaceOpensImmediatelyWithItsOriginalIdentity() {
+        val poi = PoiItem("saved:key", "Coffee", "coffee", point, category = "cafe")
+        model.selectMapPoint(point, MapFeatureHint(poi.name, point, osmId = poi.poiKey, mapPlace = poi))
+
+        assertEquals(poi, model.uiState.value.selected)
+        assertTrue(model.uiState.value.selectedFromMapOverlay)
+        assertFalse(model.uiState.value.isDroppedPin)
+    }
 
     @Test
     fun prefillRequestedHouseOnlyForAddressPins() {
@@ -242,7 +256,7 @@ private class TestMapPointResolver : MapPointResolver {
 private class TestPlaces : PoiContributionRepository {
     val rows = mutableMapOf<String, PoiContribution>()
     var fail = false
-    private val favorites = mutableSetOf<String>()
+    private val favorites = MutableStateFlow(emptyMap<String, SavedMapPlace>())
     override suspend fun saveContribution(contribution: PoiContribution) {
         check(!fail)
         rows[contribution.clientId] = contribution
@@ -251,9 +265,24 @@ private class TestPlaces : PoiContributionRepository {
     override suspend fun getAllContributions() = rows.values.toList()
     override fun observeContributions() = MutableStateFlow(rows.values.toList())
     override fun observeFavorites() = flowOf(emptyList<FavoritePlaceEntity>())
-    override fun observeIsFavorite(poiKey: String) = flowOf(poiKey in favorites)
+    override fun observeIsFavorite(poiKey: String) = favorites.map { poiKey in it }
     override suspend fun toggleFavorite(poi: PoiItem): Boolean {
-        if (favorites.remove(poi.poiKey)) return false
-        return favorites.add(poi.poiKey)
+        if (poi.poiKey in favorites.value) {
+            removeSavedPlace(poi)
+            return false
+        }
+        savePlace(poi, SavedPlaceLabel.WANT_TO_GO, "")
+        return true
     }
+
+    override suspend fun savePlace(poi: PoiItem, label: SavedPlaceLabel, note: String) {
+        favorites.update { it + (poi.poiKey to SavedMapPlace(poi, false, label, note)) }
+    }
+
+    override suspend fun removeSavedPlace(poi: PoiItem) {
+        favorites.update { it - poi.poiKey }
+    }
+
+    override fun observeSavedPlaces() = favorites.map { it.values.toList() }
+    override fun observeSavedPlace(poiKey: String) = favorites.map { it[poiKey] }
 }

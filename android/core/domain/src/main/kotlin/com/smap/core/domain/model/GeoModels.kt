@@ -205,5 +205,6 @@ data class MapFeatureHint(
     val address: String = "",
     val street: String = "",
     val houseNumber: String = "",
-    val osmId: String? = null
+    val osmId: String? = null,
+    val mapPlace: PoiItem? = null
 )

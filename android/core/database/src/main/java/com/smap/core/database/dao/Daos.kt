@@ -4,12 +4,13 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.entity.CustomRouteEntity
-import com.smap.core.database.entity.FavoritePlaceEntity
 import com.smap.core.database.entity.LaneContributionEntity
 import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.RecentSearchEntity
+import com.smap.core.database.entity.RecentlyViewedPlaceEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.geometry.MapGeometryUtils
@@ -41,57 +42,6 @@ interface TripDao {
 }
 
 @Dao
-interface FavoriteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(place: FavoritePlaceEntity)
-
-    @Query(
-        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}' " +
-            "ORDER BY savedAtMs DESC"
-    )
-    fun observeAll(): Flow<List<FavoritePlaceEntity>>
-
-    @Query("SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey LIMIT 1")
-    suspend fun findByKey(poiKey: String): FavoritePlaceEntity?
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
-    )
-    fun observeIsFavorite(poiKey: String): Flow<Boolean>
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE poiKey = :poiKey AND syncStatus != '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}')"
-    )
-    suspend fun existsByKey(poiKey: String): Boolean
-
-    @Query("DELETE FROM ${DatabaseSchema.TABLE_FAVORITES} WHERE poiKey = :poiKey")
-    suspend fun deleteByKey(poiKey: String)
-
-    @Query(
-        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
-            "SET syncStatus = '${DatabaseSchema.SYNC_STATUS_DELETED_PENDING}', " +
-            "isSynced = 0, updatedAtMs = :updatedAtMs WHERE poiKey = :poiKey"
-    )
-    suspend fun markDeletedPending(poiKey: String, updatedAtMs: Long)
-
-    @Query(
-        "SELECT * FROM ${DatabaseSchema.TABLE_FAVORITES} " +
-            "WHERE isSynced = 0 OR syncStatus != '${DatabaseSchema.SYNC_STATUS_SYNCED}'"
-    )
-    suspend fun getUnsynced(): List<FavoritePlaceEntity>
-
-    @Query(
-        "UPDATE ${DatabaseSchema.TABLE_FAVORITES} " +
-            "SET isSynced = 1, syncStatus = '${DatabaseSchema.SYNC_STATUS_SYNCED}' " +
-            "WHERE poiKey IN (:poiKeys)"
-    )
-    suspend fun markSynced(poiKeys: List<String>)
-}
-
-@Dao
 interface RecentSearchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: RecentSearchEntity)
@@ -107,6 +57,42 @@ interface RecentSearchDao {
 
     @Query("UPDATE ${DatabaseSchema.TABLE_RECENT_SEARCHES} SET isSynced = 1 WHERE queryKey IN (:keys)")
     suspend fun markSynced(keys: List<String>)
+}
+
+@Dao
+interface RecentlyViewedPlaceDao {
+    @Query(
+        "SELECT * FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES} " +
+            "ORDER BY viewedAtMs DESC, rowid DESC LIMIT :limit"
+    )
+    fun observeRecent(limit: Int = DatabaseSchema.RECENTLY_VIEWED_PLACES_LIMIT): Flow<List<RecentlyViewedPlaceEntity>>
+
+    @Query("SELECT * FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES} WHERE poiKey = :poiKey")
+    suspend fun findByKey(poiKey: String): RecentlyViewedPlaceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: RecentlyViewedPlaceEntity)
+
+    @Query(
+        "DELETE FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES} WHERE rowid IN (" +
+            "SELECT rowid FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES} " +
+            "ORDER BY viewedAtMs DESC, rowid DESC LIMIT -1 OFFSET :maxCount)"
+    )
+    suspend fun pruneKeepingLatest(maxCount: Int = DatabaseSchema.RECENTLY_VIEWED_PLACES_LIMIT)
+
+    @Transaction
+    suspend fun recordView(entity: RecentlyViewedPlaceEntity) {
+        val previous = findByKey(entity.poiKey)
+        val latest = previous?.takeIf { it.viewedAtMs > entity.viewedAtMs } ?: entity
+        upsert(latest.copy(viewCount = (previous?.viewCount ?: 0) + 1))
+        pruneKeepingLatest()
+    }
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES} WHERE poiKey = :poiKey")
+    suspend fun deleteByKey(poiKey: String)
+
+    @Query("DELETE FROM ${DatabaseSchema.TABLE_RECENTLY_VIEWED_PLACES}")
+    suspend fun clearAll()
 }
 
 @Dao

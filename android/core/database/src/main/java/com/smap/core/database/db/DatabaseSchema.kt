@@ -5,15 +5,23 @@ package com.smap.core.database.db
  */
 object DatabaseSchema {
     const val DATABASE_NAME: String = "smap_local.db"
-    const val DATABASE_VERSION: Int = 7
+    const val DATABASE_VERSION: Int = 9
 
     const val TABLE_TRIPS: String = "trips"
     const val TABLE_FAVORITES: String = "favorite_places"
     const val TABLE_RECENT_SEARCHES: String = "recent_searches"
+    const val TABLE_RECENTLY_VIEWED_PLACES: String = "recently_viewed_places"
+    const val RECENTLY_VIEWED_PLACES_LIMIT: Int = 150
+    const val RECENT_PLACE_SOURCE_MAP_TAP: String = "map_tap"
     const val TABLE_CUSTOM_ROUTES: String = "custom_routes"
     const val TABLE_SPEED_LIMIT_CONTRIBUTIONS: String = "speed_limit_contributions"
     const val TABLE_POI_CONTRIBUTIONS: String = "poi_contributions"
     const val TABLE_LANE_CONTRIBUTIONS: String = "lane_contributions"
+
+    const val SAVED_LABEL_WANT_TO_GO: String = "WANT_TO_GO"
+    const val SAVED_LABEL_FAVORITE: String = "FAVORITE"
+    const val SAVED_LABEL_HOME: String = "HOME"
+    const val SAVED_LABEL_WORK: String = "WORK"
 
     const val SYNC_STATUS_PENDING: String = "PENDING"
     const val SYNC_STATUS_SYNCED: String = "SYNCED"

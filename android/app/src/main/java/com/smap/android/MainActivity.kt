@@ -194,6 +194,8 @@ internal fun MapTabScreen(
     home: HomeMapUi
 ) {
     val mapModel: MapViewModel = hiltViewModel()
+    val mapExploreModel: MapExploreOverlayViewModel = hiltViewModel()
+    val mapPlaces by mapExploreModel.uiState.collectAsStateWithLifecycle()
     val speedometerModel: NavigationSpeedometerViewModel = hiltViewModel()
     val location by mapModel.uiState.collectAsState()
     val placeState by places.uiState.collectAsState()
@@ -325,6 +327,8 @@ internal fun MapTabScreen(
         !poiOverlayOpen &&
         editSession == null &&
         (canSearch || home.searchTargetMode.fromActiveNavigation)
+    val exploreTiles = home.tiles.takeIf { canSearch && !showResults && !isPickingCenterPoint }
+    LaunchedEffect(exploreTiles) { mapExploreModel.setExploreTiles(exploreTiles) }
     val activePoint = simulatedPosition ?: location.location ?: center
     val activeProvince = home.tiles?.provinceFor(activePoint, home.preferredProvince)
     val selectPoi: (PoiItem) -> Unit = { home.selectResult(places, it) }
@@ -375,7 +379,6 @@ internal fun MapTabScreen(
     var isMapCameraMoving by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMapCameraMoving provides (isMapCameraMoving || drawing.navigating)) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val focus = placeState.selected
             MapRoute(
                 pmtilesUri = pmtilesUri,
                 onCameraMovingChanged = { isMapCameraMoving = it },
@@ -391,7 +394,8 @@ internal fun MapTabScreen(
                 onMapTap = { point, hint ->
                     if (!isPickingCenterPoint && editSession == null) {
                         home.onProvinceFocusConsumed()
-                        places.selectMapPoint(point, hint, home.tiles?.provinceFor(point, activeProvince))
+                        val province = home.tiles?.provinceFor(hint?.point ?: point, activeProvince)
+                        places.selectMapPoint(point, hint, province)
                     }
                 },
                 hazeState = home.backdrop,
@@ -399,12 +403,19 @@ internal fun MapTabScreen(
                 searchResultsActive = showResults,
                 onEmptySearchMapTap = { resultsSheetCollapseRequest++ },
                 fitSearchResults = showResults && searchUiState.fitResults,
+                selectedPin = placeState.selected.takeUnless {
+                    drawing.navigating || routePreview.visible || editSession != null
+                },
+                scaleBarBottomPadding = home.bottomPadding,
+                showScaleBar = !showResults && !poiOverlayOpen && !isPickingCenterPoint,
                 onViewportChanged = home.search::onViewportChanged,
+                onExploreViewportChanged = mapExploreModel::onViewportChanged,
+                placeOverlays = mapPlaces,
                 onSearchResultsFitted = home.search::consumeFitResults,
                 viewportPois = if (drawing.navigating || routePreview.visible || editSession != null) {
                     emptyList()
                 } else {
-                    (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
+                    searchUiState.viewportResults.distinctBy(PoiItem::poiKey)
                 },
                 focus = when {
                     isPickingPoiLocation && !pendingCreateAtCenter -> placeState.draft?.point
@@ -713,6 +724,7 @@ private fun PoiContributionOverlay(
     PoiContributionRoute(
         viewModel = places,
         location = location,
+        mapShareUrl = BuildConfig.PLACE_SHARE_MAP_URL,
         directionsLabelRes = directionsLabelRes,
         isPickingLocation = isPickingLocation,
         onChangeLocation = onChangeLocation,

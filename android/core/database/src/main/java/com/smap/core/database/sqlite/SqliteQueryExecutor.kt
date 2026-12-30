@@ -8,9 +8,10 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.asContextElement
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 object SqliteQueryCancellation {
     private val activeSignal = ThreadLocal<CancellationSignal?>()
@@ -20,22 +21,22 @@ object SqliteQueryCancellation {
     suspend fun <T> withCancellableSqlite(
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         block: suspend () -> T
-    ): T {
+    ): T = coroutineScope {
         val signal = CancellationSignal()
-        return withContext(dispatcher + activeSignal.asContextElement(signal)) {
-            val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-                if (cause != null) signal.cancel()
+        suspendCancellableCoroutine { continuation ->
+            launch(dispatcher + activeSignal.asContextElement(signal)) {
+                continuation.resumeWith(runCatching { execute(block) })
             }
-            try {
-                block()
-            } catch (canceled: OperationCanceledException) {
-                throw CancellationException("SQLite query cancelled", canceled)
-            } catch (canceled: android.os.OperationCanceledException) {
-                throw CancellationException("SQLite query cancelled", canceled)
-            } finally {
-                handle?.dispose()
-            }
+            continuation.invokeOnCancellation { signal.cancel() }
         }
+    }
+
+    private suspend fun <T> execute(block: suspend () -> T): T = try {
+        block()
+    } catch (canceled: OperationCanceledException) {
+        throw CancellationException("SQLite query cancelled", canceled)
+    } catch (canceled: android.os.OperationCanceledException) {
+        throw CancellationException("SQLite query cancelled", canceled)
     }
 }
 

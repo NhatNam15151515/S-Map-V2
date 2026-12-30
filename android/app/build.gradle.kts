@@ -97,6 +97,11 @@ android {
                 buildConfigField("String", "MAP_MANIFEST_URL", buildConfigString(config.getProperty("MAP_MANIFEST_URL", "")))
                 buildConfigField(
                     "String",
+                    "PLACE_SHARE_MAP_URL",
+                    buildConfigString(config.getProperty("PLACE_SHARE_MAP_URL", "https://maps.google.com/?q="))
+                )
+                buildConfigField(
+                    "String",
                     "GOOGLE_WEB_CLIENT_ID",
                     buildConfigString(config.getProperty("GOOGLE_WEB_CLIENT_ID", ""))
                 )

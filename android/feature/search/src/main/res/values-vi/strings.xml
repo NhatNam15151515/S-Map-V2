@@ -32,4 +32,8 @@
     <string name="search_route_swap">Đảo chiều điểm đi và điểm đến</string>
     <string name="search_use_current_location">Vị trí của bạn</string>
     <string name="search_pick_on_map">Chọn trên bản đồ</string>
+    <string name="search_shortcut_home">Nhà riêng</string>
+    <string name="search_shortcut_work">Cơ quan</string>
+    <string name="search_shortcut_not_set">Chưa đặt vị trí</string>
+    <string name="search_recently_viewed_places">Đã xem gần đây</string>
 </resources>

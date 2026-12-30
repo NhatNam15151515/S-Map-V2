@@ -2,8 +2,10 @@ package com.smap.android
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.smap.core.database.dao.FavoriteDao
-import com.smap.core.database.entity.FavoritePlaceEntity
+import com.smap.core.data.poi.ClickedPlaceCache
+import com.smap.core.data.poi.PoiContributionRepository
+import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.SavedMapPlace
 import com.smap.core.domain.poi.SavedRouteFilter
 import com.smap.core.sync.AuthSyncManager
 import com.smap.feature.routing.RouteStorage
@@ -16,14 +18,25 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class BookmarkUiState(
-    val favorites: List<FavoritePlaceEntity> = emptyList(),
+internal data class BookmarkPlaceSearch(
+    val query: String = "",
+    val filter: BookmarkPlaceFilter = BookmarkPlaceFilter.ALL
+)
+
+internal data class BookmarkUiState(
+    val favorites: List<SavedMapPlace> = emptyList(),
+    val recentPlaces: List<PoiItem> = emptyList(),
     val routes: List<SavedRoute> = emptyList(),
     val routeQuery: String = "",
-    val isSyncing: Boolean = false
+    val isSyncing: Boolean = false,
+    val placeSearch: BookmarkPlaceSearch = BookmarkPlaceSearch()
 ) {
+    val filteredPlaces: List<SavedMapPlace>
+        get() = BookmarkFilter.filter(favorites, placeSearch.query, placeSearch.filter)
+
     val filteredRoutes: List<SavedRoute>
         get() = routes.filter { route ->
             SavedRouteFilter.matches(routeQuery, route.name, route.searchKeywords)
@@ -31,25 +44,27 @@ data class BookmarkUiState(
 }
 
 @HiltViewModel
-class BookmarkViewModel @Inject constructor(
-    private val favoriteDao: FavoriteDao,
+internal class BookmarkViewModel @Inject constructor(
+    private val placeRepository: PoiContributionRepository,
+    private val clickedPlaceCache: ClickedPlaceCache,
     private val routeStorage: RouteStorage,
     private val authSyncManager: AuthSyncManager
 ) : ViewModel() {
-    private val routeQuery = MutableStateFlow("")
-    private val syncing = MutableStateFlow(false)
+    private val controls = MutableStateFlow(BookmarkControls())
 
     val uiState: StateFlow<BookmarkUiState> = combine(
-        favoriteDao.observeAll(),
+        placeRepository.observeSavedPlaces(),
+        clickedPlaceCache.observeRecentPlaces(),
         routeStorage.routes,
-        routeQuery,
-        syncing
-    ) { favorites, routes, query, isSyncing ->
+        controls
+    ) { favorites, recent, routes, current ->
         BookmarkUiState(
             favorites = favorites,
+            recentPlaces = recent,
             routes = routes,
-            routeQuery = query,
-            isSyncing = isSyncing
+            routeQuery = current.routeQuery,
+            isSyncing = current.isSyncing,
+            placeSearch = current.placeSearch
         )
     }.stateIn(
         scope = viewModelScope,
@@ -58,14 +73,30 @@ class BookmarkViewModel @Inject constructor(
     )
 
     fun updateRouteQuery(query: String) {
-        routeQuery.value = query
+        controls.update { it.copy(routeQuery = query) }
     }
 
-    fun removeFavorite(poiKey: String) {
+    fun updatePlaceQuery(query: String) {
+        controls.update { it.copy(placeSearch = it.placeSearch.copy(query = query)) }
+    }
+
+    fun updatePlaceFilter(filter: BookmarkPlaceFilter) {
+        controls.update { it.copy(placeSearch = it.placeSearch.copy(filter = filter)) }
+    }
+
+    fun removeFavorite(poi: PoiItem) {
         viewModelScope.launch(Dispatchers.IO) {
-            favoriteDao.markDeletedPending(poiKey, System.currentTimeMillis())
+            placeRepository.removeSavedPlace(poi)
             authSyncManager.enqueueBackgroundSync()
         }
+    }
+
+    fun removeRecentPlace(poiKey: String) {
+        viewModelScope.launch(Dispatchers.IO) { clickedPlaceCache.deleteRecentPlace(poiKey) }
+    }
+
+    fun clearRecentPlaces() {
+        viewModelScope.launch(Dispatchers.IO) { clickedPlaceCache.clearRecentPlaces() }
     }
 
     fun renameRoute(id: String, newName: String) {
@@ -83,13 +114,13 @@ class BookmarkViewModel @Inject constructor(
     }
 
     fun syncNow() {
-        if (syncing.value) return
+        if (controls.value.isSyncing) return
+        controls.update { it.copy(isSyncing = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            syncing.value = true
             try {
                 authSyncManager.syncFirestoreNow()
             } finally {
-                syncing.value = false
+                controls.update { it.copy(isSyncing = false) }
             }
         }
     }
@@ -98,3 +129,9 @@ class BookmarkViewModel @Inject constructor(
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }
+
+private data class BookmarkControls(
+    val routeQuery: String = "",
+    val isSyncing: Boolean = false,
+    val placeSearch: BookmarkPlaceSearch = BookmarkPlaceSearch()
+)

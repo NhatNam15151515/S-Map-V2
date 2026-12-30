@@ -10,4 +10,7 @@
     <string name="map_point_index">%1$d</string>
     <string name="map_destination">Destination</string>
     <string name="map_selected_point">Selected point</string>
+    <string name="map_recently_viewed_subtitle">Viewed recently</string>
+    <string name="map_scale_meters">%1$d m</string>
+    <string name="map_scale_kilometers">%1$d km</string>
 </resources>

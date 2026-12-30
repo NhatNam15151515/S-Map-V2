@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved_place_picker_title">Choose a list</string>
+    <string name="saved_place_want_to_go">Want to go</string>
+    <string name="saved_place_favorite">Favorites</string>
+    <string name="saved_place_home">Home</string>
+    <string name="saved_place_work">Work</string>
+    <string name="saved_place_note">Personal note</string>
+    <string name="saved_place_note_hint">Optional, e.g. parking is in the next alley</string>
+    <string name="saved_place_note_value">Personal note: %1$s</string>
+    <string name="saved_place_save">Save</string>
+    <string name="saved_place_remove">Remove</string>
+    <string name="poi_save_place_failed">Couldn’t update the saved place</string>
+    <string name="poi_quick_share">Share place</string>
+    <string name="poi_quick_call">Dial phone number</string>
+    <string name="poi_quick_action_unavailable">No app is available for this action</string>
+</resources>

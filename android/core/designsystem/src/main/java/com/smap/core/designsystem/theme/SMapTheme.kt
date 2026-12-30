@@ -25,6 +25,8 @@ import com.smap.core.designsystem.tokens.SMapTypography
 import com.smap.core.designsystem.tokens.SMapTypographyTokens
 import com.smap.core.designsystem.tokens.SpacingTokens
 import com.smap.core.designsystem.tokens.StatusBadgePalette
+import com.smap.core.designsystem.tokens.ThemeBackdropPalette
+import com.smap.core.designsystem.tokens.ThemePresetPalettes
 
 private val LocalSMapColors = staticCompositionLocalOf { ColorTokens.light }
 private val LocalSMapGlass = staticCompositionLocalOf { GlassTokenValues.light }
@@ -36,9 +38,17 @@ private val LocalSMapTypography = staticCompositionLocalOf { SMapTypographyToken
 private val LocalSMapMotion = staticCompositionLocalOf { SMapMotion }
 private val LocalSMapBridgeBanner = staticCompositionLocalOf { ColorTokens.bridgeBannerLight }
 private val LocalSMapStatusBadges = staticCompositionLocalOf { ColorTokens.statusBadgeLight }
+private val LocalSMapBackdrop = staticCompositionLocalOf {
+    ThemePresetPalettes.resolveBackdrop(SMapThemePreset.DEFAULT, darkTheme = false)
+}
 
 enum class SMapThemePreset {
     DEFAULT,
+    SAKURA,
+    AURORA,
+    OCEAN,
+    LAVENDER,
+    SUNSET,
     CHRISTMAS,
     TET,
     MIDNIGHT
@@ -94,6 +104,11 @@ object SMapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSMapStatusBadges.current
+
+    val backdrop: ThemeBackdropPalette
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSMapBackdrop.current
 }
 
 @Composable
@@ -108,6 +123,7 @@ fun SMapTheme(
     val glass = if (darkTheme) GlassTokenValues.dark else GlassTokenValues.light
     val bridgeBanner = if (darkTheme) ColorTokens.bridgeBannerDark else ColorTokens.bridgeBannerLight
     val statusBadges = if (darkTheme) ColorTokens.statusBadgeDark else ColorTokens.statusBadgeLight
+    val backdrop = ThemePresetPalettes.resolveBackdrop(preset = preset, darkTheme = darkTheme)
 
     CompositionLocalProvider(
         LocalSMapColors provides colors,
@@ -119,7 +135,8 @@ fun SMapTheme(
         LocalSMapTypography provides SMapTypographyTokens,
         LocalSMapMotion provides SMapMotion,
         LocalSMapBridgeBanner provides bridgeBanner,
-        LocalSMapStatusBadges provides statusBadges
+        LocalSMapStatusBadges provides statusBadges,
+        LocalSMapBackdrop provides backdrop
     ) {
         val palette = if (darkTheme) darkColorScheme() else lightColorScheme()
         MaterialTheme(

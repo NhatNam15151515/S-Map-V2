@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmark_tab_recent">Recent</string>
+    <string name="bookmark_shortcut_unset">Not set — Choose on the map or in Search</string>
+    <string name="bookmark_shortcut_directions">Get directions now</string>
+    <string name="bookmark_search_places_hint">Search name, address or note</string>
+    <string name="bookmark_clear_search">Clear search</string>
+    <string name="bookmark_filter_all">All</string>
+    <string name="bookmark_filter_favorite">Favorites</string>
+    <string name="bookmark_filter_want_to_go">Want to go</string>
+    <string name="bookmark_filter_home_and_work">Home &amp; work</string>
+    <string name="bookmark_empty_filter">No places match your search or filter.</string>
+    <string name="bookmark_empty_recent">No recently viewed places.</string>
+    <string name="bookmark_open_on_map">Open on map</string>
+    <string name="bookmark_remove_recent">Remove</string>
+    <string name="bookmark_clear_recent">Clear all</string>
+    <string name="bookmark_clear_recent_title">Clear all recently viewed places?</string>
+    <string name="bookmark_unnamed_place">Dropped pin</string>
+</resources>

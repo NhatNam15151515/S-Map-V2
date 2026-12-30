@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.smap.core.data.province.ProvinceStorageLayout
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.AppThemePreset
+import com.smap.core.database.datastore.MapColorSchemeMode
 import com.smap.core.database.datastore.SeasonalEffectMode
 import com.smap.core.database.datastore.SpeedAlertTiming
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.database.datastore.setMapColorSchemeMode
 import com.smap.core.database.datastore.setSeasonalEffect
 import com.smap.core.database.datastore.setThemePreset
 import com.smap.core.sync.AuthSession
@@ -102,6 +104,10 @@ class SettingsViewModel @Inject constructor(
 
     fun themePreset(value: AppThemePreset) {
         viewModelScope.launch { store.setThemePreset(value) }
+    }
+
+    fun mapColorSchemeMode(value: MapColorSchemeMode) {
+        viewModelScope.launch { store.setMapColorSchemeMode(value) }
     }
 
     fun alerts(value: Boolean) {

@@ -59,7 +59,11 @@ class OfflineMapStyleTest {
         assertFalse(style.contains("__"))
         assertFalse(root.has("glyphs"))
         assertFalse(root.has("font-faces"))
-        assertTrue((0 until layers.length()).all { layers.getJSONObject(it).optString("type") != "symbol" })
+        val symbols = (0 until layers.length()).map(layers::getJSONObject).filter { it.getString("type") == "symbol" }
+        val poi = symbols.single()
+        assertEquals(BASE_POI_LAYER_ID, poi.getString("id"))
+        assertEquals("poi-marker-default", poi.getJSONObject("layout").getString("icon-image"))
+        assertFalse(poi.getJSONObject("layout").has("text-field"))
     }
 
     @Test
@@ -110,7 +114,24 @@ class OfflineMapStyleTest {
             assertEquals("line", alley.getJSONObject("layout").getString("symbol-placement"))
             assertTrue(alley.getJSONObject("layout").getInt("symbol-spacing") in ALLEY_SPACING_MIN..ALLEY_SPACING_MAX)
             assertTrue(alley.getJSONObject("paint").getDouble("text-halo-width") > 0.0)
-            assertFalse(byId.containsKey("smap-poi-markers"))
+            val poi = requireNotNull(byId[BASE_POI_LAYER_ID])
+            val layout = poi.getJSONObject("layout")
+            assertEquals(POI_MIN_ZOOM, poi.getDouble("minzoom"), 0.0)
+            assertEquals("+", layout.getJSONArray("symbol-sort-key").getString(0))
+            assertEquals(POI_SIZES, layout.getJSONArray("icon-size").toString())
+            assertEquals(POI_ANCHORS, layout.getJSONArray("text-variable-anchor").toString())
+            assertEquals(POI_RADIAL_OFFSET, layout.getDouble("text-radial-offset"), 0.0)
+            assertEquals("auto", layout.getString("text-justify"))
+            assertFalse(layout.has("text-anchor"))
+            assertEquals("center", layout.getString("icon-anchor"))
+            assertFalse(layout.getBoolean("icon-allow-overlap"))
+            assertFalse(layout.getBoolean("icon-ignore-placement"))
+            assertFalse(layout.getBoolean("text-allow-overlap"))
+            assertTrue(layout.getBoolean("text-optional"))
+            val iconMatch = layout.getJSONArray("icon-image").toString()
+            PoiMarker.entries.forEach { assertTrue(iconMatch.contains(it.id)) }
+            assertEquals("poi-marker-transit", resolvePoiIconId("bus_station"))
+            assertEquals("match", poi.getJSONObject("paint").getJSONArray("text-color").getString(0))
         }
     }
 
@@ -150,28 +171,42 @@ class OfflineMapStyleTest {
     @Test
     fun bundledOnewayArrowsUseMapAlignedIconsAndReverseRotation() {
         for (isDark in listOf(false, true)) {
-            val arrow = bundledLayers(isDark).single { it.getString("id") == "smap-road-oneway-arrow" }
-            val layout = arrow.getJSONObject("layout")
-            assertEquals(ONEWAY_MIN_ZOOM, arrow.getDouble("minzoom"), 0.0)
-            assertEquals("smap-road-oneway-arrow-icon", layout.getString("icon-image"))
-            assertEquals("line", layout.getString("symbol-placement"))
-            assertEquals(ONEWAY_SPACING, layout.getInt("symbol-spacing"))
-            assertEquals("map", layout.getString("icon-rotation-alignment"))
-            assertEquals("map", layout.getString("icon-pitch-alignment"))
-            assertFalse(layout.getBoolean("icon-keep-upright"))
-            assertTrue(layout.getBoolean("icon-allow-overlap"))
-            assertTrue(layout.getBoolean("icon-ignore-placement"))
-            assertFalse(layout.keys().asSequence().any { it.startsWith("text-") })
-            assertEquals(ONEWAY_ROTATION, layout.getJSONArray("icon-rotate").toString())
-            assertEquals(ONEWAY_SIZES, layout.getJSONArray("icon-size").toString())
-            assertEquals(ONEWAY_OPACITY, arrow.getJSONObject("paint").getDouble("icon-opacity"), 0.0)
-            val filter = arrow.getJSONArray("filter")
-            assertEquals("all", filter.getString(0))
-            assertEquals(ONEWAY_DIRECTIONS, filter.getJSONArray(1).toString())
-            val exclusions = (2 until filter.length()).map { filter.getJSONArray(it).toString() }
-            for (roadClass in listOf("path", "pedestrian", "steps")) {
-                assertTrue(exclusions.contains("[\"!=\",[\"get\",\"class\"],\"$roadClass\"]"))
-            }
+            val layers = bundledLayers(isDark).associateBy { it.getString("id") }
+            val sparse = requireNotNull(layers[ONEWAY_SPARSE_ID])
+            val dense = requireNotNull(layers[ONEWAY_DENSE_ID])
+            assertEquals(ONEWAY_SPARSE_ZOOM, sparse.getDouble("minzoom"), 0.0)
+            assertEquals(ONEWAY_DENSE_ZOOM, sparse.getDouble("maxzoom"), 0.0)
+            assertEquals(ONEWAY_DENSE_ZOOM, dense.getDouble("minzoom"), 0.0)
+            assertFalse(dense.has("maxzoom"))
+            val majorRoads = sparse.getJSONArray("filter").getJSONArray(MAJOR_ROAD_FILTER_INDEX)
+            assertEquals(MAJOR_ROAD_FILTER, majorRoads.toString())
+            assertEquals(MAJOR_ROAD_FILTER_INDEX, dense.getJSONArray("filter").length())
+            assertOnewayLayer(sparse, ONEWAY_SPARSE_SPACING, ONEWAY_SPARSE_OPACITY, ONEWAY_SPARSE_SIZES)
+            assertOnewayLayer(dense, ONEWAY_DENSE_SPACING, ONEWAY_DENSE_OPACITY, ONEWAY_DENSE_SIZES)
+        }
+    }
+
+    private fun assertOnewayLayer(arrow: JSONObject, spacing: Int, opacity: Double, sizes: String) {
+        assertEquals("transportation", arrow.getString("source-layer"))
+        val layout = arrow.getJSONObject("layout")
+        assertEquals("smap-road-oneway-arrow-icon", layout.getString("icon-image"))
+        assertEquals("line", layout.getString("symbol-placement"))
+        assertEquals(spacing, layout.getInt("symbol-spacing"))
+        assertEquals("map", layout.getString("icon-rotation-alignment"))
+        assertEquals("map", layout.getString("icon-pitch-alignment"))
+        assertFalse(layout.getBoolean("icon-keep-upright"))
+        assertTrue(layout.getBoolean("icon-allow-overlap"))
+        assertTrue(layout.getBoolean("icon-ignore-placement"))
+        assertFalse(layout.keys().asSequence().any { it.startsWith("text-") })
+        assertEquals(ONEWAY_ROTATION, layout.getJSONArray("icon-rotate").toString())
+        assertEquals(sizes, layout.getJSONArray("icon-size").toString())
+        assertEquals(opacity, arrow.getJSONObject("paint").getDouble("icon-opacity"), 0.0)
+        val filter = arrow.getJSONArray("filter")
+        assertEquals("all", filter.getString(0))
+        assertEquals(ONEWAY_DIRECTIONS, filter.getJSONArray(1).toString())
+        val exclusions = (2 until filter.length()).map { filter.getJSONArray(it).toString() }
+        for (roadClass in listOf("path", "pedestrian", "steps")) {
+            assertTrue(exclusions.contains("[\"!=\",[\"get\",\"class\"],\"$roadClass\"]"))
         }
     }
 
@@ -181,13 +216,49 @@ class OfflineMapStyleTest {
             val ids = bundledLayers(isDark).map { it.getString("id") }
             val casings = ids.indices.filter { ids[it].startsWith("smap-road-casing") }
             val surfaces = ids.indices.filter { ids[it].startsWith("smap-road-surface") }
-            val arrow = ids.indexOf("smap-road-oneway-arrow")
+            val arrow = ids.indexOf(ONEWAY_SPARSE_ID)
+            val denseArrow = ids.indexOf(ONEWAY_DENSE_ID)
+            val poi = ids.indexOf(BASE_POI_LAYER_ID)
             val labels = ids.indexOf("smap-road-labels-alley")
             assertEquals(ROAD_WIDTHS.size, casings.size)
             assertEquals(ROAD_WIDTHS.size, surfaces.size)
             assertTrue(casings.max() < surfaces.min())
             assertTrue(surfaces.max() < arrow)
-            assertTrue(arrow < labels)
+            assertTrue(arrow < denseArrow)
+            assertTrue(denseArrow < labels)
+            assertTrue(labels < poi)
+        }
+    }
+
+    @Test
+    fun bundledPoiMarkersSitAboveRoadAndHouseNumberLabelsAndBelowSovereignty() {
+        for (isDark in listOf(false, true)) {
+            val ids = bundledLayers(isDark).map { it.getString("id") }
+            val poi = ids.indexOf(BASE_POI_LAYER_ID)
+            val major = ids.indexOf("smap-road-labels-major")
+            val houses = ids.indexOf("smap-house-number-labels")
+            val sovereignty = ids.indexOf(SOVEREIGNTY_LAYER_ID)
+            assertTrue(major in 0 until poi)
+            assertTrue(houses in 0 until poi)
+            assertTrue(poi < sovereignty)
+            assertEquals(poi + 1, sovereignty)
+        }
+    }
+
+    @Test
+    fun offlineStylePreservesLocalGlyphsAndLeavesRuntimePinIdsAvailable() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (isDark in listOf(false, true)) {
+            val colors = if (isDark) ColorTokens.mapOverlayDark else ColorTokens.mapOverlayLight
+            val style = JSONObject(OfflineMapStyle.load(context, "file:/tiles.pmtiles", colors, isDark))
+            val sources = style.getJSONObject("sources")
+            val ids = bundledLayers(isDark).map { it.getString("id") }
+            assertTrue(style.getString("glyphs").startsWith("asset://"))
+            assertTrue(SOVEREIGNTY_LAYER_ID in ids)
+            assertFalse(SEARCH_RESULTS_LAYER_ID in ids)
+            assertFalse(SELECTED_PLACE_LAYER_ID in ids)
+            assertFalse(sources.has(SEARCH_RESULTS_SOURCE_ID))
+            assertFalse(sources.has(SELECTED_PLACE_SOURCE_ID))
         }
     }
 
@@ -247,11 +318,24 @@ class OfflineMapStyleTest {
         const val HIGH_ZOOM_COUNT = 3
         const val CENTERLINE_OPACITY = 0.38
         const val CASING_OPACITY = 0.92
-        const val ONEWAY_MIN_ZOOM = 15.5
-        const val ONEWAY_SPACING = 120
-        const val ONEWAY_OPACITY = 0.65
+        const val POI_MIN_ZOOM = 14.5
+        const val POI_RADIAL_OFFSET = 0.9
+        const val POI_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.65,16.5,0.82,18.5,0.96,20.5,1.05]"
+        const val POI_ANCHORS = "[\"left\",\"right\",\"top\",\"bottom\"]"
+        const val ONEWAY_SPARSE_ID = "smap-road-oneway-arrow"
+        const val ONEWAY_DENSE_ID = "smap-road-oneway-arrow-dense"
+        const val ONEWAY_SPARSE_ZOOM = 14.5
+        const val ONEWAY_DENSE_ZOOM = 17.5
+        const val ONEWAY_SPARSE_SPACING = 110
+        const val ONEWAY_DENSE_SPACING = 64
+        const val ONEWAY_SPARSE_OPACITY = 0.72
+        const val ONEWAY_DENSE_OPACITY = 0.78
+        const val MAJOR_ROAD_FILTER_INDEX = 5
+        const val MAJOR_ROAD_FILTER =
+            "[\"in\",[\"get\",\"class\"],[\"literal\",[\"motorway\",\"trunk\",\"primary\",\"secondary\",\"tertiary\"]]]"
         const val CENTERLINE_WIDTHS = "[\"interpolate\",[\"linear\"],[\"zoom\"],16,0.8,18,1.3,20,1.8]"
-        const val ONEWAY_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],15.5,0.55,17,0.72,19,0.92]"
+        const val ONEWAY_SPARSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.55,16,0.68,17.5,0.8]"
+        const val ONEWAY_DENSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],17.5,0.82,19,0.96,21,1.05]"
         const val ONEWAY_ROTATION =
             "[\"case\",[\"any\",[\"==\",[\"get\",\"oneway\"],-1],[\"==\",[\"get\",\"oneway\"],\"-1\"]],180,0]"
         const val ONEWAY_DIRECTIONS =
@@ -286,7 +370,12 @@ class OfflineMapStyleTest {
               "sources": {"smap-vietnam": {"url": "pmtiles://__PMTILES_URI__"}},
               "layers": [
                 {"type": "background", "paint": {"background-color": "__MAP_BACKGROUND__"}},
-                {"type": "symbol", "layout": {"text-field": "fixture"}}
+                {"type": "symbol", "layout": {"text-field": "fixture"}},
+                {
+                  "id": "smap-poi-markers",
+                  "type": "symbol",
+                  "layout": {"icon-image": "poi-marker-default", "text-field": "fixture"}
+                }
               ]
             }
         """

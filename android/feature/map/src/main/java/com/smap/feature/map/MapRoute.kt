@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -18,6 +20,7 @@ import com.smap.core.domain.model.GeoBounds
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.MapFeatureHint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.MapPlaceOverlay
 import com.smap.core.location.AndroidFusedLocationSource
 import dev.chrisbanes.haze.HazeState
 
@@ -65,10 +68,18 @@ fun MapRoute(
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
     hazeState: HazeState? = null,
-    onCameraMovingChanged: (Boolean) -> Unit = {}
+    onCameraMovingChanged: (Boolean) -> Unit = {},
+    placeOverlays: MapPlaceOverlay = MapPlaceOverlay(),
+    onExploreViewportChanged: (MapViewport?) -> Unit = {},
+    selectedPin: PoiItem? = null,
+    scaleBarBottomPadding: Dp = 0.dp,
+    showScaleBar: Boolean = true
 ) {
-    LaunchedEffect(initialCachedCamera, initialDarkMap) {
+    LaunchedEffect(initialCachedCamera) {
         viewModel.seedCachedState(initialCachedCamera, initialDarkMap)
+    }
+    LaunchedEffect(initialDarkMap) {
+        if (initialDarkMap != null) viewModel.saveDarkMap(initialDarkMap)
     }
     val locationState by viewModel.uiState.collectAsState()
     LocationUpdates(viewModel, navigating, simulated)
@@ -79,6 +90,8 @@ fun MapRoute(
             headingDegrees = navigationBearing ?: locationState.headingDegrees,
             puck = navigationPosition ?: locationState.location,
             viewportPois = viewportPois,
+            selectedPin = selectedPin,
+            placeOverlays = placeOverlays,
             fitSearchResults = fitSearchResults,
             focus = focus,
             initialCenter = initialCenter,
@@ -109,6 +122,9 @@ fun MapRoute(
         centerRequest = centerRequest,
         onCenterPicked = onCenterPicked,
         onViewportChanged = onViewportChanged,
+        onExploreViewportChanged = onExploreViewportChanged,
+        scaleBarBottomPadding = scaleBarBottomPadding,
+        showScaleBar = showScaleBar,
         onSearchResultsFitted = onSearchResultsFitted,
         onCameraSaved = { camera ->
             viewModel.saveCamera(camera)

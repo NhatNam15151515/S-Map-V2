@@ -4,13 +4,10 @@ package com.smap.feature.map
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Path
-import android.util.DisplayMetrics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,14 +42,12 @@ import com.smap.core.designsystem.tokens.ColorTokens
 import com.smap.core.designsystem.tokens.SMapColors
 import com.smap.core.domain.config.NavigationConfig
 import com.smap.core.domain.model.GeoPoint
-import com.smap.core.domain.model.PoiItem
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.PropertyFactory
@@ -78,8 +71,6 @@ internal fun MapLibreComposition.MapPins() {
                 Text(stringResource(R.string.map_point_index, index + 1), color = colors.surface)
             }
         }
-    } else if (camera.styleReady && uiState.viewportPois.isNotEmpty()) {
-        ViewportPoiPins(camera.map, uiState.viewportPois, callbacks.onPoiSelected) { camera.cameraFrame }
     }
 }
 
@@ -208,29 +199,6 @@ internal fun MapLibreComposition.RouteLineEffect() {
     }
 }
 
-@Composable
-internal fun ViewportPoiPins(
-    map: MapLibreMap?,
-    pois: List<PoiItem>,
-    onPoiSelected: (PoiItem) -> Unit,
-    frame: () -> Int
-) {
-    val currentMap = map ?: return
-    val size = SMapTheme.spacing.xxl
-    pois.forEach { poi ->
-        Icon(
-            imageVector = Icons.Default.LocationOn,
-            contentDescription = poi.name.ifBlank { stringResource(R.string.map_selected_point) },
-            tint = ColorTokens.poiPin,
-            modifier = Modifier.offset {
-                frame()
-                val pixel = currentMap.projection.toScreenLocation(LatLng(poi.point.lat, poi.point.lon))
-                IntOffset(pixel.x.toInt() - size.roundToPx() / 2, pixel.y.toInt() - size.roundToPx())
-            }.size(size).clickable { onPoiSelected(poi) }
-        )
-    }
-}
-
 internal object OfflineMapStyle {
     fun load(context: Context, pmtilesUri: String, colors: SMapColors, isDark: Boolean): String = build(
         template = context.assets.open(if (isDark) DARK_STYLE_ASSET else LIGHT_STYLE_ASSET)
@@ -312,9 +280,9 @@ internal object OfflineMapStyle {
             val layer = layers.getJSONObject(index)
             val needsGlyphs = layer.optString("type") == SYMBOL_LAYER_TYPE &&
                 layer.optJSONObject("layout")?.has("text-field") == true
-            val isMissingSpriteLayer = layer.optString("id") == POI_SPRITE_LAYER_ID
-            if ((!hasLocalGlyphs && needsGlyphs) || isMissingSpriteLayer) {
-                layers.remove(index)
+            if (!hasLocalGlyphs && needsGlyphs) {
+                val layout = layer.getJSONObject("layout")
+                if (layer.optString("id") == BASE_POI_LAYER_ID) layout.remove("text-field") else layers.remove(index)
             }
         }
     }
@@ -341,7 +309,6 @@ internal object OfflineMapStyle {
     private const val HTTP_SCHEME_PREFIX = "http://"
     private const val HTTPS_SCHEME_PREFIX = "https://"
     private const val SYMBOL_LAYER_TYPE = "symbol"
-    private const val POI_SPRITE_LAYER_ID = "smap-poi-markers"
     private const val DARK_STYLE_NAME = "S-Map Offline Dark"
     private const val LIGHT_STYLE_NAME = "S-Map Offline Light"
     private const val QUOTED_ROAD_CASING_OPACITY = "\"__ROAD_CASING_OPACITY__\""
@@ -353,12 +320,8 @@ internal object OfflineMapStyle {
 }
 
 internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
-    val bitmap = Bitmap.createBitmap(BaseMapArrow.SIDE, BaseMapArrow.SIDE, Bitmap.Config.ARGB_8888)
-    bitmap.density = DisplayMetrics.DENSITY_DEFAULT
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (if (isDark) BaseMapArrow.DARK_COLOR else BaseMapArrow.LIGHT_COLOR).toArgb()
         this.style = Paint.Style.STROKE
-        strokeWidth = BaseMapArrow.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -370,21 +333,29 @@ internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
         lineTo(BaseMapArrow.TIP, BaseMapArrow.CENTER)
         lineTo(BaseMapArrow.HEAD, BaseMapArrow.BOTTOM)
     }
-    android.graphics.Canvas(bitmap).drawPath(path, paint)
+    val halo = if (isDark) ColorTokens.mapArrowHaloDark else ColorTokens.mapArrowHaloLight
+    val ink = if (isDark) ColorTokens.mapRecentBadgeDark else ColorTokens.mapRecentBadgeLight
+    val bitmap = supersampledMapBitmap(BaseMapArrow.SIDE) { canvas ->
+        paint.color = halo.toArgb()
+        paint.strokeWidth = BaseMapArrow.HALO_STROKE
+        canvas.drawPath(path, paint)
+        paint.color = ink.toArgb()
+        paint.strokeWidth = BaseMapArrow.STROKE
+        canvas.drawPath(path, paint)
+    }
     style.addImage("smap-road-oneway-arrow-icon", bitmap)
 }
 
 private object BaseMapArrow {
     const val SIDE = 32
     const val STROKE = 2.5f
+    const val HALO_STROKE = 4f
     const val TAIL = 6f
     const val TIP = 26f
     const val HEAD = 19f
     const val CENTER = 16f
     const val TOP = 10f
     const val BOTTOM = 22f
-    val LIGHT_COLOR = Color(0xFF5F6368)
-    val DARK_COLOR = Color(0xFF9AA8BA)
 }
 
 internal fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {

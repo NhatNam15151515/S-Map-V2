@@ -2,9 +2,12 @@
 
 package com.smap.feature.contribution
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
 import com.smap.core.domain.model.PoiItem
+import com.smap.core.domain.poi.PlaceShareFormatter
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -22,6 +26,7 @@ import dev.chrisbanes.haze.HazeState
 fun PoiContributionRoute(
     viewModel: PoiContributionViewModel,
     location: GeoPoint?,
+    mapShareUrl: String,
     onDirections: (PoiItem) -> Unit,
     onDrawRoute: (PoiItem) -> Unit,
     directionsLabelRes: Int = R.string.poi_quick_directions,
@@ -48,13 +53,14 @@ fun PoiContributionRoute(
         )
     } else if (poi != null && draft == null) {
         val context = LocalContext.current
-        val favorite = remember(poi.poiKey) { viewModel.observeIsFavorite(poi.poiKey) }
-        val isFavorite by favorite.collectAsState(initial = false)
+        val savedPlaceFlow = remember(viewModel, poi.poiKey) { viewModel.observeSavedPlace(poi.poiKey) }
+        val savedPlace by savedPlaceFlow.collectAsState(initial = null)
         val distance = location?.let { MapGeometryUtils.haversineMeters(it, poi.point) }
+        val droppedPinTitle = stringResource(R.string.poi_dropped_pin_title)
         val titleFallback = if (poi.street.isNotBlank()) {
             stringResource(R.string.poi_near_street, poi.street)
         } else {
-            stringResource(R.string.poi_dropped_pin_title)
+            droppedPinTitle
         }
         val actionPoi = if (state.isDroppedPin && poi.name.isBlank()) {
             poi.copy(name = titleFallback, address = poi.address.ifBlank { poi.street })
@@ -64,18 +70,20 @@ fun PoiContributionRoute(
         PoiQuickCard(
             state = PoiQuickCardState(
                 poi = poi,
-                isFavorite = isFavorite,
+                savedPlace = savedPlace,
                 isLocalUpdate = poi.isCommunityOverlay,
                 isDroppedPin = state.isDroppedPin,
                 distanceAndEta = distance?.let { stringResource(R.string.poi_distance, it) },
                 note = poi.note,
                 error = state.error,
-                directionsLabelRes = directionsLabelRes
+                directionsLabelRes = directionsLabelRes,
+                preferredSaveLabel = state.preferredSaveLabel
             ),
             hazeState = hazeState,
             actions = PoiQuickCardActions(
                 onClose = { viewModel.select(null) },
-                onToggleFavorite = { viewModel.toggleFavorite(actionPoi) },
+                onSavePlace = { label, note -> viewModel.savePlace(actionPoi, label, note) },
+                onRemoveSavedPlace = { viewModel.removeSavedPlace(actionPoi) },
                 onCopyCoordinates = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText(null, it))
@@ -85,8 +93,30 @@ fun PoiContributionRoute(
                     if (state.isDroppedPin) viewModel.createFromDroppedPin(poi) else viewModel.edit(poi)
                 },
                 onDirections = { onDirections(actionPoi) },
-                onDrawRoute = { onDrawRoute(actionPoi) }
+                onDrawRoute = { onDrawRoute(actionPoi) },
+                onShare = { context.sharePlace(PlaceShareFormatter.format(poi, droppedPinTitle, mapShareUrl)) },
+                onCall = context::dialPlace
             )
         )
+    }
+}
+
+private fun Context.sharePlace(text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    startPlaceIntent(Intent.createChooser(intent, getString(R.string.poi_quick_share)))
+}
+
+private fun Context.dialPlace(phone: String) {
+    startPlaceIntent(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone.trim(), null)))
+}
+
+private fun Context.startPlaceIntent(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, R.string.poi_quick_action_unavailable, Toast.LENGTH_SHORT).show()
     }
 }

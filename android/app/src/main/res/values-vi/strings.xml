@@ -9,8 +9,8 @@
     <string name="tab_activity_description">Hoạt động</string>
     <string name="tab_settings_description">Cài đặt</string>
     <string name="bookmark_title">Đã lưu</string>
-    <string name="bookmark_tab_places">Địa điểm đã lưu</string>
-    <string name="bookmark_tab_routes">Lộ trình đã vẽ</string>
+    <string name="bookmark_tab_places">Địa điểm</string>
+    <string name="bookmark_tab_routes">Tuyến đường</string>
     <string name="bookmark_empty_places">Chưa có địa điểm nào được lưu.</string>
     <string name="bookmark_empty_routes">Chưa có lộ trình nào được lưu.</string>
     <string name="bookmark_search_routes_hint">Tìm theo tên lộ trình, điểm đầu, điểm cuối…</string>
