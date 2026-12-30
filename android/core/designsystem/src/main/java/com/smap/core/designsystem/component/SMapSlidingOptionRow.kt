@@ -148,28 +148,33 @@ private fun <T> FixedSlidingContent(
     val selectedIndex = items.indexOf(selected)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = SLIDE_SPRING_STIFFNESS
-        ),
+        animationSpec = SlideSpringSpec,
         label = "fixedSlidingThumb"
     )
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().padding(SMapTheme.spacing.xxs).selectableGroup()
     ) {
+        val density = LocalDensity.current
         val tabWidth = maxWidth / items.size
+        val thumbWidthPx = with(density) { tabWidth.toPx() }
+        val thumbLeftPx = thumbWidthPx * animatedIndex
+        val thumbModifier = Modifier
+            .offset { IntOffset(x = thumbLeftPx.roundToInt(), y = 0) }
+            .width(tabWidth)
+            .fillMaxHeight()
         if (selectedIndex >= 0) {
-            LiquidGlassSelectionSurface(
-                selected = true,
-                modifier = Modifier
-                    .offset { IntOffset(x = (tabWidth * animatedIndex).roundToPx(), y = 0) }
-                    .width(tabWidth)
-                    .fillMaxHeight(),
-                shape = thumbShape,
-                includeContentPadding = false
-            ) {}
+            LiquidGlassSelectionUnderlay(shape = thumbShape, modifier = thumbModifier)
         }
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquidGlassLensRefraction(
+                    thumbLeftPx = thumbLeftPx,
+                    thumbWidthPx = thumbWidthPx,
+                    enabled = selectedIndex >= 0
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             items.forEach { item ->
                 val isSelected = item == selected
                 val interactionSource = remember { MutableInteractionSource() }
@@ -190,6 +195,9 @@ private fun <T> FixedSlidingContent(
                 }
             }
         }
+        if (selectedIndex >= 0) {
+            LiquidGlassSelectionOverlay(shape = thumbShape, modifier = thumbModifier)
+        }
     }
 }
 
@@ -208,18 +216,12 @@ private fun <T> ScrollableSlidingContent(
     val targetBounds = boundsByIndex[selectedIndex]
     val animatedLeft by animateFloatAsState(
         targetValue = targetBounds?.left ?: 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = SLIDE_SPRING_STIFFNESS
-        ),
+        animationSpec = SlideSpringSpec,
         label = "scrollableSlidingLeft"
     )
     val animatedWidth by animateFloatAsState(
         targetValue = targetBounds?.width ?: 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = SLIDE_SPRING_STIFFNESS
-        ),
+        animationSpec = SlideSpringSpec,
         label = "scrollableSlidingWidth"
     )
     val density = LocalDensity.current
@@ -238,26 +240,30 @@ private fun <T> ScrollableSlidingContent(
             .horizontalScroll(scrollState)
             .selectableGroup()
     ) {
-        if (selectedIndex >= 0 && animatedWidth > 0f) {
-            val widthDp = with(density) { animatedWidth.toDp() }
-            LiquidGlassSelectionSurface(
-                selected = true,
-                modifier = Modifier
-                    .offset { IntOffset(x = animatedLeft.roundToInt(), y = 0) }
-                    .width(widthDp)
-                    .fillMaxHeight(),
-                shape = thumbShape,
-                includeContentPadding = false
-            ) {}
+        val showThumb = selectedIndex >= 0 && animatedWidth > 0f
+        val thumbModifier = Modifier
+            .offset { IntOffset(x = animatedLeft.roundToInt(), y = 0) }
+            .width(with(density) { animatedWidth.toDp() })
+            .fillMaxHeight()
+        if (showThumb) {
+            LiquidGlassSelectionUnderlay(shape = thumbShape, modifier = thumbModifier)
         }
         ScrollableSlidingItems(
             items = items,
             selected = selected,
             onSelect = onSelect,
             itemHorizontalPadding = itemHorizontalPadding,
+            modifier = Modifier.liquidGlassLensRefraction(
+                thumbLeftPx = animatedLeft,
+                thumbWidthPx = animatedWidth,
+                enabled = showThumb
+            ),
             onBoundsMeasured = { index, bounds -> boundsByIndex[index] = bounds },
             itemContent = itemContent
         )
+        if (showThumb) {
+            LiquidGlassSelectionOverlay(shape = thumbShape, modifier = thumbModifier)
+        }
     }
 }
 
@@ -267,11 +273,12 @@ private fun <T> ScrollableSlidingItems(
     selected: T?,
     onSelect: (T) -> Unit,
     itemHorizontalPadding: Dp,
+    modifier: Modifier = Modifier,
     onBoundsMeasured: (Int, ItemBoundsPx) -> Unit,
     itemContent: @Composable BoxScope.(item: T, selected: Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxHeight(),
+        modifier = modifier.fillMaxHeight(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEachIndexed { index, item ->
@@ -306,5 +313,9 @@ private fun <T> ScrollableSlidingItems(
 }
 
 private const val SLIDE_SPRING_STIFFNESS = 380f
+private val SlideSpringSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = SLIDE_SPRING_STIFFNESS
+)
 private const val LABEL_TINT_MILLIS = 260
 private val SCROLL_LEAD_DP = 48.dp
