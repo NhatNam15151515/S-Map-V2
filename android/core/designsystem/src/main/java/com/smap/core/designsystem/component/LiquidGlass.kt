@@ -119,10 +119,7 @@ fun LiquidGlassSelectionSurface(
                 content = content
             )
         } else {
-            Box(
-                modifier = Modifier.matchParentSize().clip(shape),
-                content = content
-            )
+            content()
         }
     }
 }
