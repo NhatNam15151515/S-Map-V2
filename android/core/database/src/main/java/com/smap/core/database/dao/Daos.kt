@@ -14,6 +14,9 @@ import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.database.entity.TripEntity
 import com.smap.core.domain.geometry.MapGeometryUtils
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.poi.ContributionTimelineCodec
+import com.smap.core.domain.poi.ContributionTimelineEvent
+import com.smap.core.domain.poi.ContributionTimelineEventType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -207,7 +210,7 @@ interface SpeedLimitContributionDao {
             dist <= DatabaseSchema.SPEED_DEDUP_RADIUS_METERS && headingClose
         }
         val toSave = if (duplicate != null) {
-            item.copy(clientId = duplicate.clientId, isSynced = false)
+            mergeSpeedLimitDuplicate(duplicate, item)
         } else {
             item
         }
@@ -321,4 +324,45 @@ interface LaneContributionDao {
         }
         upsert(toSave)
     }
+}
+
+private fun mergeSpeedLimitDuplicate(
+    duplicate: SpeedLimitContributionEntity,
+    incoming: SpeedLimitContributionEntity
+): SpeedLimitContributionEntity {
+    val isSinglePointQuickSave = incoming.endLat == null && incoming.endLon == null
+    val mergedVehicle = if (isSinglePointQuickSave && incoming.vehicleType == DatabaseSchema.VEHICLE_ALL) {
+        duplicate.vehicleType
+    } else {
+        incoming.vehicleType
+    }
+    return incoming.copy(
+        clientId = duplicate.clientId,
+        createdAtMs = duplicate.createdAtMs,
+        endLat = incoming.endLat ?: duplicate.endLat,
+        endLon = incoming.endLon ?: duplicate.endLon,
+        isBridge = if (isSinglePointQuickSave) duplicate.isBridge else incoming.isBridge,
+        vehicleType = mergedVehicle,
+        timelineJson = mergeTimelineJson(duplicate.timelineJson, incoming.timelineJson),
+        isSynced = false
+    )
+}
+
+private fun mergeTimelineJson(existingRaw: String, incomingRaw: String): String {
+    val existing = ContributionTimelineCodec.decode(existingRaw)
+    val incoming = ContributionTimelineCodec.decode(incomingRaw)
+    if (existing.isEmpty()) return incomingRaw
+    if (incoming.isEmpty()) return existingRaw
+    val appended = incoming.map { event ->
+        if (event.type == ContributionTimelineEventType.CREATED) {
+            ContributionTimelineEvent(
+                type = ContributionTimelineEventType.EDITED,
+                timestampMs = event.timestampMs,
+                note = event.note
+            )
+        } else {
+            event
+        }
+    }
+    return ContributionTimelineCodec.encode(existing + appended)
 }

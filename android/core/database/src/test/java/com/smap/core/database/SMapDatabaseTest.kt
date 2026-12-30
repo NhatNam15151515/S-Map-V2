@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.smap.core.database.datastore.AppThemeMode
 import com.smap.core.database.datastore.UserPreferencesDataStore
+import com.smap.core.database.db.DatabaseSchema
 import com.smap.core.database.db.SMapDatabase
 import com.smap.core.database.entity.CustomRouteEntity
 import com.smap.core.database.entity.FavoritePlaceEntity
@@ -14,6 +15,9 @@ import com.smap.core.database.entity.PoiContributionEntity
 import com.smap.core.database.entity.RecentSearchEntity
 import com.smap.core.database.entity.SpeedLimitContributionEntity
 import com.smap.core.database.entity.TripEntity
+import com.smap.core.domain.poi.ContributionTimelineCodec
+import com.smap.core.domain.poi.ContributionTimelineEvent
+import com.smap.core.domain.poi.ContributionTimelineEventType
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -106,6 +110,101 @@ class SMapDatabaseTest {
         assertEquals(2, all.size)
         assertTrue(all.any { it.speedLimitKmh == 60 })
         assertTrue(all.any { it.speedLimitKmh == 40 })
+    }
+
+    @Test
+    fun speedLimitDaoDedupPreservesSegmentAndTimelineOnQuickSave() = runTest {
+        val dao = db.speedLimitContributionDao()
+        val initialTimeline = ContributionTimelineCodec.encode(
+            listOf(ContributionTimelineEvent(ContributionTimelineEventType.CREATED, 100L, "70 km/h"))
+        )
+        dao.upsert(
+            SpeedLimitContributionEntity(
+                clientId = "seg-1",
+                lat = 10.7800,
+                lon = 106.6500,
+                endLat = 10.7810,
+                endLon = 106.6510,
+                speedLimitKmh = 70,
+                headingDeg = 60.0,
+                source = "user_manual",
+                confidence = 1.0,
+                createdAtMs = 100L,
+                vehicleType = DatabaseSchema.VEHICLE_CAR,
+                isBridge = true,
+                timelineJson = initialTimeline
+            )
+        )
+        val quickSaveTimeline = ContributionTimelineCodec.encode(
+            listOf(ContributionTimelineEvent(ContributionTimelineEventType.CREATED, 200L, "60 km/h"))
+        )
+        dao.upsertDeduplicated(
+            SpeedLimitContributionEntity(
+                clientId = "quick-2",
+                lat = 10.78005,
+                lon = 106.65002,
+                speedLimitKmh = 60,
+                headingDeg = 65.0,
+                source = "user_manual",
+                confidence = 1.0,
+                createdAtMs = 200L,
+                timelineJson = quickSaveTimeline
+            )
+        )
+        val saved = dao.getAll().single()
+        assertEquals("seg-1", saved.clientId)
+        assertEquals(100L, saved.createdAtMs)
+        assertEquals(60, saved.speedLimitKmh)
+        assertEquals(10.7810, saved.endLat)
+        assertEquals(106.6510, saved.endLon)
+        assertEquals(DatabaseSchema.VEHICLE_CAR, saved.vehicleType)
+        assertTrue(saved.isBridge)
+        val timeline = ContributionTimelineCodec.decode(saved.timelineJson)
+        assertEquals(2, timeline.size)
+        assertEquals(ContributionTimelineEventType.CREATED, timeline[0].type)
+        assertEquals(ContributionTimelineEventType.EDITED, timeline[1].type)
+        assertEquals("60 km/h", timeline[1].note)
+    }
+
+    @Test
+    fun speedLimitDaoDedupAllowsExplicitSegmentEdit() = runTest {
+        val dao = db.speedLimitContributionDao()
+        dao.upsert(
+            SpeedLimitContributionEntity(
+                clientId = "seg-1",
+                lat = 10.7800,
+                lon = 106.6500,
+                endLat = 10.7810,
+                endLon = 106.6510,
+                speedLimitKmh = 70,
+                headingDeg = 60.0,
+                source = "user_manual",
+                confidence = 1.0,
+                createdAtMs = 100L,
+                vehicleType = DatabaseSchema.VEHICLE_CAR,
+                isBridge = true
+            )
+        )
+        dao.upsertDeduplicated(
+            SpeedLimitContributionEntity(
+                clientId = "edit-3",
+                lat = 10.7800,
+                lon = 106.6500,
+                endLat = 10.7820,
+                endLon = 106.6520,
+                speedLimitKmh = 50,
+                headingDeg = 60.0,
+                source = "user_manual",
+                confidence = 1.0,
+                createdAtMs = 300L,
+                vehicleType = DatabaseSchema.VEHICLE_MOTORCYCLE,
+                isBridge = false
+            )
+        )
+        val edited = dao.getAll().single()
+        assertEquals(10.7820, edited.endLat)
+        assertEquals(DatabaseSchema.VEHICLE_MOTORCYCLE, edited.vehicleType)
+        assertFalse(edited.isBridge)
     }
 
     @Test

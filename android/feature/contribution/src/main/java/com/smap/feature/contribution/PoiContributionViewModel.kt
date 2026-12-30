@@ -252,6 +252,19 @@ suspend fun PoiContributionViewModel.resolveRoadAddressLabel(
     preferredProvinceCode: String? = null
 ): String? = pointResolver.resolveRoadAddressLabel(point, preferredProvinceCode)
 
+suspend fun PoiContributionViewModel.resolvePrimaryStreetName(
+    point: GeoPoint,
+    preferredProvinceCode: String? = null
+): String? {
+    val suggestions = runCatching { pointResolver.suggestAddress(point, preferredProvinceCode) }.getOrNull()
+        ?: return null
+    val combined = listOfNotNull(
+        suggestions.primaryAlley.takeIf(String::isNotBlank),
+        suggestions.primaryStreet.takeIf(String::isNotBlank)
+    ).joinToString(" ").trim()
+    return combined.takeIf(String::isNotBlank)
+}
+
 internal fun PoiContributionViewModel.loadStreetOptions(prefix: String = "", point: GeoPoint? = null) {
     viewModelScope.launch {
         val streets = runCatching { pointResolver.suggestStreets(prefix, point) }.getOrDefault(emptyList())

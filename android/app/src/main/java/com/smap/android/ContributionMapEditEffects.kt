@@ -7,13 +7,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import com.smap.core.domain.model.GeoPoint
+import com.smap.core.domain.poi.SegmentBearingCalculator
 import com.smap.feature.contribution.PoiContributionViewModel
+import com.smap.feature.contribution.resolvePrimaryStreetName
 import com.smap.feature.contribution.resolveRoadAddressLabel
 import com.smap.feature.routing.RouteDrawingViewModel
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val RAW_COORD_REGEX = Regex("^-?\\d+\\.\\d+,\\s*-?\\d+\\.\\d+$")
+private val STREET_PREFIX_REGEX = Regex("^(đường|duong|đ\\.|d\\.)\\s+", RegexOption.IGNORE_CASE)
 
 @Composable
 @Suppress("LongParameterList")
@@ -34,6 +38,7 @@ internal fun ContributionEditEffects(
     LaunchedEffect(session?.clientId, startPoint, endPoint, hasPolyline) {
         if (session != null) latestFit()
     }
+    ContributionEditAutoProjectEffect(session, tiles, activeProvince, places, onUpdateSession)
     ContributionEditLabelEffect(session, startPoint, endPoint, tiles, activeProvince, places, onUpdateSession)
     ContributionEditPolylineEffect(
         session,
@@ -46,6 +51,68 @@ internal fun ContributionEditEffects(
         onUpdateSession
     )
 }
+
+@Composable
+private fun ContributionEditAutoProjectEffect(
+    session: ContributionMapEditSession?,
+    tiles: InstalledTiles?,
+    activeProvince: String?,
+    places: PoiContributionViewModel,
+    onUpdateSession: ((ContributionMapEditSession) -> Unit)?
+) {
+    val latestSession by rememberUpdatedState(session)
+    val latestUpdate by rememberUpdatedState(onUpdateSession)
+    val pending = (session as? ContributionMapEditSession.Speed)?.pendingAutoProject == true
+    LaunchedEffect(session?.clientId, pending) {
+        val current = latestSession as? ContributionMapEditSession.Speed ?: return@LaunchedEffect
+        val update = latestUpdate ?: return@LaunchedEffect
+        if (!current.pendingAutoProject || current.endPoint != null) return@LaunchedEffect
+        val heading = current.headingDeg ?: return@LaunchedEffect
+        val projected = resolveSameStreetProjectedEndpoint(
+            start = current.startPoint,
+            headingDeg = heading,
+            tiles = tiles,
+            activeProvince = activeProvince,
+            places = places
+        )
+        val live = latestSession as? ContributionMapEditSession.Speed ?: return@LaunchedEffect
+        if (live.sameEndpointsAs(current)) {
+            update(
+                live.copy(
+                    endPoint = projected,
+                    endLabel = "",
+                    pendingAutoProject = false
+                )
+            )
+        }
+    }
+}
+
+private suspend fun resolveSameStreetProjectedEndpoint(
+    start: GeoPoint,
+    headingDeg: Double,
+    tiles: InstalledTiles?,
+    activeProvince: String?,
+    places: PoiContributionViewModel
+): GeoPoint? = withContext(Dispatchers.IO) {
+    val candidate = SegmentBearingCalculator.projectEndpoint(
+        start = start,
+        headingDeg = headingDeg,
+        distanceMeters = DEFAULT_SPEED_SEGMENT_METERS
+    )
+    val startStreet = normalizeStreetKey(
+        places.resolvePrimaryStreetName(start, tiles?.provinceFor(start, activeProvince))
+    )
+    val endStreet = normalizeStreetKey(
+        places.resolvePrimaryStreetName(candidate, tiles?.provinceFor(candidate, activeProvince))
+    )
+    if (startStreet.isNotBlank() && startStreet == endStreet) candidate else null
+}
+
+private fun normalizeStreetKey(raw: String?): String = raw.orEmpty()
+    .trim()
+    .replace(STREET_PREFIX_REGEX, "")
+    .lowercase(Locale.ROOT)
 
 @Composable
 @Suppress("LongParameterList")

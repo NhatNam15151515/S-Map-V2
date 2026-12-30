@@ -401,7 +401,7 @@ internal fun MapTabScreen(
                 fitSearchResults = showResults && searchUiState.fitResults,
                 onViewportChanged = home.search::onViewportChanged,
                 onSearchResultsFitted = home.search::consumeFitResults,
-                viewportPois = if (drawing.navigating || routePreview.visible) {
+                viewportPois = if (drawing.navigating || routePreview.visible || editSession != null) {
                     emptyList()
                 } else {
                     (listOfNotNull(focus) + searchUiState.viewportResults).distinctBy(PoiItem::poiKey)
@@ -455,6 +455,7 @@ internal fun MapTabScreen(
                     else -> emptyList()
                 },
                 routePreviewActive = routePreview.visible && editSession == null,
+                contributionEditActive = editSession != null,
                 routeFitRequest = routePreview.requestId,
                 fitBoundsPoints = editSession?.fitTargetPoints().orEmpty(),
                 fitBoundsRequest = editFitRequest,
@@ -605,14 +606,16 @@ internal fun MapTabScreen(
                 ContributionEditTopBanner(
                     session = editSession,
                     callbacks = editCallbacks,
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    hazeState = home.backdrop
                 )
                 ContributionEditDockedSheet(
                     session = editSession,
                     callbacks = editCallbacks,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = home.bottomPadding)
+                        .padding(bottom = home.bottomPadding),
+                    hazeState = home.backdrop
                 )
             }
         }
