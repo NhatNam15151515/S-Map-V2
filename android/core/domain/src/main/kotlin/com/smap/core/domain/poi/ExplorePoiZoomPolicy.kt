@@ -35,10 +35,10 @@ object ExplorePoiZoomPolicy {
     }
 }
 
-private const val LANDMARK_LIMIT = 30
-private const val NEIGHBORHOOD_LIMIT = 75
-private const val DETAILED_LIMIT = 140
-private const val STREET_LIMIT = 240
+private const val LANDMARK_LIMIT = 20
+private const val NEIGHBORHOOD_LIMIT = 45
+private const val DETAILED_LIMIT = 75
+private const val STREET_LIMIT = 100
 
 enum class ExplorePoiZoomTier(val limit: Int, val maxCategoryPriority: Int) {
     HIDDEN(0, -1),

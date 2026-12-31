@@ -248,12 +248,19 @@ private fun MapLibreComposition.MapSetupEffect() {
                 MapSearchAndSelectionLayers.install(it, labels)
                 MapPuckAndPinLayers.install(it, colors.primary.toArgb(), colors.surface.toArgb())
                 val latest = updated.latestUiState
+                MapPlaceOverlays.updateLayerVisibility(
+                    style = it,
+                    exploreVisible = latest.shouldShowExplorePlaces(),
+                    hideAllPlacesForNavigation = latest.isNavigating
+                )
                 MapPuckAndPinLayers.updatePuck(it, latest.puck, latest.headingDegrees)
                 updateNativePins(it, latest)
                 camera.styleReady = true
                 readyMap.uiSettings.isCompassEnabled = false
                 camera.positioned = true
-                if (!camera.cameraMovingRaw) callbacks.onExploreViewportChanged(readyMap.viewport())
+                if (!camera.cameraMovingRaw && !latest.isNavigating) {
+                    callbacks.onExploreViewportChanged(readyMap.viewport())
+                }
             }
         }
     }
@@ -266,7 +273,7 @@ private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
     }
     readyMap.addOnCameraMoveStartedListener { reason ->
         camera.cameraMovingRaw = true
-        callbacks.onExploreViewportChanged(null)
+        if (!updated.latestUiState.isNavigating) callbacks.onExploreViewportChanged(null)
         tapGuard.onCameraMoveStarted(
             reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
         )
@@ -289,9 +296,11 @@ private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
                 )
             )
         }
-        val viewport = readyMap.viewport()
-        callbacks.onViewportChanged(viewport.bounds)
-        callbacks.onExploreViewportChanged(viewport)
+        if (!updated.latestUiState.isNavigating) {
+            val viewport = readyMap.viewport()
+            callbacks.onViewportChanged(viewport.bounds)
+            callbacks.onExploreViewportChanged(viewport)
+        }
     }
 }
 

@@ -14,14 +14,14 @@ class ExplorePoiZoomPolicyTest {
     fun selectsTheCorrectTierAndLimitAtEveryBoundary() {
         val expected = mapOf(
             14.49 to 0,
-            14.5 to 30,
-            15.99 to 30,
-            16.0 to 75,
-            17.49 to 75,
-            17.5 to 140,
-            18.99 to 140,
-            19.0 to 240,
-            21.0 to 240
+            14.5 to 20,
+            15.99 to 20,
+            16.0 to 45,
+            17.49 to 45,
+            17.5 to 75,
+            18.99 to 75,
+            19.0 to 100,
+            21.0 to 100
         )
         expected.forEach { (zoom, limit) ->
             assertEquals("zoom $zoom", limit, ExplorePoiZoomPolicy.forZoom(zoom).limit)
@@ -51,13 +51,13 @@ class ExplorePoiZoomPolicyTest {
 
     @Test
     fun appliesLimitAfterCategoryPriorityAndProminenceOrdering() {
-        val shops = List(250) { poi("shop-$it", "shop", prominence = it) }
+        val shops = List(150) { poi("shop-$it", "shop", prominence = it) }
         val landmark = poi("school", "school")
         val selected = ExplorePoiZoomTier.STREET.select(shops + landmark)
 
-        assertEquals(240, selected.size)
+        assertEquals(100, selected.size)
         assertEquals(landmark, selected.first())
-        assertEquals("shop-249", selected[1].poiKey)
+        assertEquals("shop-149", selected[1].poiKey)
         assertFalse(ExplorePoiZoomTier.LANDMARKS.allows(poi("low", "shop", prominence = 69)))
     }
 

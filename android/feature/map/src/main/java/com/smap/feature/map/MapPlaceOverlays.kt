@@ -22,12 +22,19 @@ import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 
 internal const val BASE_POI_LAYER_ID = "smap-poi-markers"
 internal const val SOVEREIGNTY_LAYER_ID = "smap-sovereignty-layer"
+internal val NAVIGATION_HIDDEN_BASE_LAYERS: List<String> = listOf(
+    BASE_POI_LAYER_ID,
+    "smap-house-number-labels",
+    "smap-house-number-dots",
+    "smap-places"
+)
 
 internal enum class MapPlaceLayer(val id: String, val type: String, val minZoom: Float, val image: String?) {
     SAVED("smap-saved-places-layer", "saved", SAVED_MIN_ZOOM, null),
@@ -41,8 +48,14 @@ internal object MapPlaceOverlays {
     fun install(style: Style, labels: MapPlaceLabels) {
         val hasSovereigntyLayer = style.getLayer(SOVEREIGNTY_LAYER_ID) != null
         var anchor = BASE_POI_LAYER_ID.takeIf { style.getLayer(it) != null }
+        val geoJsonOptions = GeoJsonOptions()
+            .withMaxZoom(PLACE_GEOJSON_MAX_ZOOM)
+            .withBuffer(PLACE_GEOJSON_BUFFER)
+            .withTolerance(PLACE_GEOJSON_TOLERANCE)
         for (placeLayer in MapPlaceLayer.entries.asReversed()) {
-            style.addSource(GeoJsonSource(placeLayer.sourceId, FeatureCollection.fromFeatures(emptyList())))
+            style.addSource(
+                GeoJsonSource(placeLayer.sourceId, FeatureCollection.fromFeatures(emptyList()), geoJsonOptions)
+            )
             val layer = labels.symbolLayer(placeLayer)
             when {
                 hasSovereigntyLayer -> style.addLayerBelow(layer, SOVEREIGNTY_LAYER_ID)
@@ -62,9 +75,17 @@ internal object MapPlaceOverlays {
         MapPlaceLayer.entries.forEach { style.getLayerAs<SymbolLayer>(it.id)?.setFilter(filter) }
     }
 
-    fun setExploreVisible(style: Style, visible: Boolean) {
+    fun updateLayerVisibility(style: Style, exploreVisible: Boolean, hideAllPlacesForNavigation: Boolean) {
+        val baseVisibility = if (hideAllPlacesForNavigation) Property.NONE else Property.VISIBLE
+        NAVIGATION_HIDDEN_BASE_LAYERS.forEach { layerId ->
+            style.getLayer(layerId)?.setProperties(PropertyFactory.visibility(baseVisibility))
+        }
+        val savedAndRecentVisibility = if (hideAllPlacesForNavigation) Property.NONE else Property.VISIBLE
+        style.getLayer(MapPlaceLayer.SAVED.id)?.setProperties(PropertyFactory.visibility(savedAndRecentVisibility))
+        style.getLayer(MapPlaceLayer.RECENT.id)?.setProperties(PropertyFactory.visibility(savedAndRecentVisibility))
+        val effectiveExploreVisible = exploreVisible && !hideAllPlacesForNavigation
         style.getLayer(MapPlaceLayer.EXPLORE.id)?.setProperties(
-            PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE)
+            PropertyFactory.visibility(if (effectiveExploreVisible) Property.VISIBLE else Property.NONE)
         )
     }
 }
@@ -81,12 +102,14 @@ internal data class MapPlaceLabels(
             PropertyFactory.iconImage(layer.image?.let { literal(it) } ?: get(IMAGE_PROPERTY)),
             PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
             PropertyFactory.iconSize(iconSize(layer)),
+            PropertyFactory.iconPadding(PLACE_ICON_PADDING),
             PropertyFactory.iconAllowOverlap(layer == MapPlaceLayer.SAVED),
             PropertyFactory.iconIgnorePlacement(false),
             PropertyFactory.textField(label(layer)),
             PropertyFactory.textFont(arrayOf(font)),
             PropertyFactory.textSize(LABEL_SIZE),
             PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
+            PropertyFactory.textPadding(PLACE_TEXT_PADDING),
             PropertyFactory.textVariableAnchor(LABEL_ANCHORS),
             PropertyFactory.textRadialOffset(LABEL_RADIAL_OFFSET),
             PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
@@ -132,14 +155,20 @@ internal fun MapLibreComposition.MapPlaceOverlayEffect() {
     val style = (if (camera.styleReady) camera.map?.style else null) ?: return
     val places = uiState.placeOverlays
     val isDark = camera.isDarkMap
-    val exploreVisible = !uiState.drawing &&
-        !uiState.replay &&
-        !uiState.searchResultsActive &&
-        !uiState.isNavigating &&
-        !uiState.routePreviewActive &&
-        !uiState.contributionEditActive
-    LaunchedEffect(style, exploreVisible) { MapPlaceOverlays.setExploreVisible(style, exploreVisible) }
-    LaunchedEffect(style, places.explorePois, isDark) {
+    val isNavigating = uiState.isNavigating
+    val exploreVisible = uiState.shouldShowExplorePlaces()
+    LaunchedEffect(style, exploreVisible, isNavigating) {
+        MapPlaceOverlays.updateLayerVisibility(
+            style = style,
+            exploreVisible = exploreVisible,
+            hideAllPlacesForNavigation = isNavigating
+        )
+        if (!isNavigating && exploreVisible && !camera.cameraMovingRaw) {
+            camera.map?.let { callbacks.onExploreViewportChanged(it.viewport()) }
+        }
+    }
+    LaunchedEffect(style, places.explorePois, isDark, exploreVisible, isNavigating) {
+        if (!exploreVisible || isNavigating) return@LaunchedEffect
         style.setPlaces(MapPlaceLayer.EXPLORE, places.explorePois) { poi, index ->
             val color = PoiMarker.forCategory(poi.category).colors.label(isDark).toArgb()
             poi.toFeature(MapPlaceLayer.EXPLORE, index).apply {
@@ -147,12 +176,14 @@ internal fun MapLibreComposition.MapPlaceOverlayEffect() {
             }
         }
     }
-    LaunchedEffect(style, places.recentPlaces) {
+    LaunchedEffect(style, places.recentPlaces, isNavigating) {
+        if (isNavigating) return@LaunchedEffect
         style.setPlaces(MapPlaceLayer.RECENT, places.recentPlaces) { poi, index ->
             poi.toFeature(MapPlaceLayer.RECENT, index)
         }
     }
-    LaunchedEffect(style, places.savedPlaces, isDark) {
+    LaunchedEffect(style, places.savedPlaces, isDark, isNavigating) {
+        if (isNavigating) return@LaunchedEffect
         style.setPlaces(MapPlaceLayer.SAVED, places.savedPlaces) { saved, index ->
             val marker = SavedPlaceMarker.forLabel(saved.label)
             saved.poi.toFeature(MapPlaceLayer.SAVED, index, saved.isRecentlyViewed).apply {
@@ -162,6 +193,13 @@ internal fun MapLibreComposition.MapPlaceOverlayEffect() {
         }
     }
 }
+
+internal fun MapUiState.shouldShowExplorePlaces(): Boolean = !drawing &&
+    !replay &&
+    !searchResultsActive &&
+    !isNavigating &&
+    !routePreviewActive &&
+    !contributionEditActive
 
 @Composable
 internal fun MapLibreComposition.placeLabels(): MapPlaceLabels = MapPlaceLabels(
@@ -221,6 +259,11 @@ private const val LABEL_SIZE = 11.5f
 private const val LABEL_MAX_WIDTH = 12f
 private const val LABEL_RADIAL_OFFSET = 0.9f
 private const val LABEL_HALO_WIDTH = 1.45f
+private const val PLACE_ICON_PADDING = 4f
+private const val PLACE_TEXT_PADDING = 4f
+private const val PLACE_GEOJSON_MAX_ZOOM = 16
+private const val PLACE_GEOJSON_BUFFER = 32
+private const val PLACE_GEOJSON_TOLERANCE = 0.5f
 private const val SUBTITLE_SCALE = 0.85
 private const val EXPLORE_ICON_ZOOM_OUT = 14.5f
 private const val EXPLORE_ICON_ZOOM_NEIGHBORHOOD = 16.5f
@@ -235,7 +278,5 @@ private const val HEX_RADIX = 16
 private const val HEX_LENGTH = 6
 private val LABEL_ANCHORS = arrayOf(
     Property.TEXT_ANCHOR_LEFT,
-    Property.TEXT_ANCHOR_RIGHT,
-    Property.TEXT_ANCHOR_TOP,
-    Property.TEXT_ANCHOR_BOTTOM
+    Property.TEXT_ANCHOR_RIGHT
 )
