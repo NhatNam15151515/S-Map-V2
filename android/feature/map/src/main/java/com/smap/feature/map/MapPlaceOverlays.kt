@@ -27,9 +27,11 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 
+internal const val BASE_POI_MAJOR_LAYER_ID = "smap-poi-markers-major"
 internal const val BASE_POI_LAYER_ID = "smap-poi-markers"
 internal const val SOVEREIGNTY_LAYER_ID = "smap-sovereignty-layer"
 internal val NAVIGATION_HIDDEN_BASE_LAYERS: List<String> = listOf(
+    BASE_POI_MAJOR_LAYER_ID,
     BASE_POI_LAYER_ID,
     "smap-house-number-labels",
     "smap-house-number-dots",

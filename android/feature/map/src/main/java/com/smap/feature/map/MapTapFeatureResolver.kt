@@ -71,7 +71,8 @@ internal fun resolveMapFeatureHint(fallback: GeoPoint, query: (String?) -> List<
             .mapNotNull { parseFeatureHint(it, fallback, isOverlay = true) }
             .minByOrNull { MapGeometryUtils.haversineMeters(fallback, it.point) }
     }
-    return overlay ?: bestBaseHint(query(BASE_POI_LAYER_ID), fallback)
+    return overlay ?: bestBaseHint(query(BASE_POI_MAJOR_LAYER_ID), fallback)
+        ?: bestBaseHint(query(BASE_POI_LAYER_ID), fallback)
         ?: bestBaseHint(query(null).filterNot { it.hasProperty(POI_KEY_PROPERTY) }, fallback)
 }
 
