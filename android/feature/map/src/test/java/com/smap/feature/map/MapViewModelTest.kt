@@ -81,8 +81,8 @@ class MapViewModelTest {
         const val COUNTRY = 5.6
         const val CITY_ZOOM = 12.5
         const val HOME_DEFAULT = 14.0
-        const val STREET = 16.0
-        const val CLOSE_UP = 18.0
+        const val STREET = 18.0
+        const val CLOSE_UP = 19.5
         const val TEST_LATITUDE = 10.0
         const val TEST_LONGITUDE = 106.0
         const val TEST_SPEED_MPS = 2.0

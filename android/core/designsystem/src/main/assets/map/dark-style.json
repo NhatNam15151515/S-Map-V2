@@ -1337,7 +1337,9 @@
             "name"
           ]
         ],
-        "text-font": [],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": [
           "interpolate",
           [
@@ -1611,7 +1613,9 @@
             "name"
           ]
         ],
-        "text-font": [],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": [
           "step",
           [
@@ -1664,7 +1668,9 @@
             "name"
           ]
         ],
-        "text-font": [],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": [
           "interpolate",
           [
@@ -1703,7 +1709,7 @@
       "type": "symbol",
       "source": "smap-vietnam",
       "source-layer": "housenumber",
-      "minzoom": 15,
+      "minzoom": 17,
       "filter": [
         "has",
         "housenumber"
@@ -1713,7 +1719,9 @@
           "get",
           "housenumber"
         ],
-        "text-font": [],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": 8,
         "text-padding": 1,
         "text-allow-overlap": false
@@ -1841,6 +1849,7 @@
           1.05
         ],
         "icon-anchor": "center",
+        "icon-padding": 4,
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
         "text-field": [
@@ -1854,7 +1863,9 @@
             "name"
           ]
         ],
-        "text-font": [],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
         "text-size": [
           "interpolate",
           [
@@ -1873,7 +1884,7 @@
           13
         ],
         "text-max-width": 8,
-        "text-padding": 2,
+        "text-padding": 4,
         "text-optional": true,
         "text-allow-overlap": false,
         "symbol-sort-key": [
@@ -1950,9 +1961,7 @@
         ],
         "text-variable-anchor": [
           "left",
-          "right",
-          "top",
-          "bottom"
+          "right"
         ],
         "text-radial-offset": 0.9,
         "text-justify": "auto"

@@ -124,10 +124,15 @@ class OfflineMapStyleTest {
             assertEquals("auto", layout.getString("text-justify"))
             assertFalse(layout.has("text-anchor"))
             assertEquals("center", layout.getString("icon-anchor"))
+            assertTrue(layout.getDouble("icon-padding") >= POI_MIN_PADDING)
+            assertTrue(layout.getDouble("text-padding") >= POI_MIN_PADDING)
             assertFalse(layout.getBoolean("icon-allow-overlap"))
             assertFalse(layout.getBoolean("icon-ignore-placement"))
             assertFalse(layout.getBoolean("text-allow-overlap"))
             assertTrue(layout.getBoolean("text-optional"))
+            assertEquals("[\"Montserrat-Regular\"]", layout.getJSONArray("text-font").toString())
+            val houses = requireNotNull(byId["smap-house-number-labels"])
+            assertTrue(houses.getInt("minzoom") >= HOUSE_NUMBER_LABEL_MIN_ZOOM)
             val iconMatch = layout.getJSONArray("icon-image").toString()
             PoiMarker.entries.forEach { assertTrue(iconMatch.contains(it.id)) }
             assertEquals("poi-marker-transit", resolvePoiIconId("bus_station"))
@@ -279,6 +284,22 @@ class OfflineMapStyleTest {
         }
     }
 
+    @Test
+    fun navigationHiddenBaseLayersHidePlacesWhileKeepingRoadLabelsAndOnewayArrows() {
+        assertTrue(BASE_POI_LAYER_ID in NAVIGATION_HIDDEN_BASE_LAYERS)
+        assertTrue("smap-house-number-labels" in NAVIGATION_HIDDEN_BASE_LAYERS)
+        val preservedDuringNavigation = listOf(
+            ONEWAY_SPARSE_ID,
+            ONEWAY_DENSE_ID,
+            "smap-road-labels-major",
+            "smap-road-labels-secondary",
+            "smap-road-labels-alley"
+        )
+        preservedDuringNavigation.forEach { layerId ->
+            assertFalse("$layerId must stay visible during navigation", layerId in NAVIGATION_HIDDEN_BASE_LAYERS)
+        }
+    }
+
     private fun assertRoadTierWidths(byId: Map<String, JSONObject>) {
         for ((tier, widths) in ROAD_WIDTHS) {
             val surface = byId.getValue("smap-road-surface$tier").getJSONObject("paint")
@@ -311,6 +332,7 @@ class OfflineMapStyleTest {
 
     private companion object {
         const val BACKGROUND_DOT_MIN_ZOOM = 17
+        const val HOUSE_NUMBER_LABEL_MIN_ZOOM = 17
         const val HOUSE_NUMBER_DOT_MIN_ZOOM = 18
         val BACKGROUND_DOT_RADIUS_RANGE = 2.0..2.5
         val BACKGROUND_DOT_OPACITY_RANGE = 0.25..0.30
@@ -319,9 +341,10 @@ class OfflineMapStyleTest {
         const val CENTERLINE_OPACITY = 0.38
         const val CASING_OPACITY = 0.92
         const val POI_MIN_ZOOM = 14.5
+        const val POI_MIN_PADDING = 4.0
         const val POI_RADIAL_OFFSET = 0.9
         const val POI_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.65,16.5,0.82,18.5,0.96,20.5,1.05]"
-        const val POI_ANCHORS = "[\"left\",\"right\",\"top\",\"bottom\"]"
+        const val POI_ANCHORS = "[\"left\",\"right\"]"
         const val ONEWAY_SPARSE_ID = "smap-road-oneway-arrow"
         const val ONEWAY_DENSE_ID = "smap-road-oneway-arrow-dense"
         const val ONEWAY_SPARSE_ZOOM = 14.5

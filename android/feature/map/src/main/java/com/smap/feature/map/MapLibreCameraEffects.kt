@@ -309,7 +309,7 @@ internal fun MapLibreComposition.FocusCameraEffect() {
         if (camera.positioned) {
             camera.isFollowingUser = false
             camera.cameraRestored = true
-            val targetZoom = maxOf(currentMap.cameraPosition.zoom, NavigationConfig.NAVIGATION_ZOOM)
+            val targetZoom = maxOf(currentMap.cameraPosition.zoom, NavigationConfig.FOCUS_ZOOM)
             currentMap.animateCamera(
                 CameraUpdateFactory.newLatLngZoom(LatLng(point.lat, point.lon), targetZoom),
                 motion.mapCameraMillis
@@ -328,7 +328,7 @@ internal fun MapLibreComposition.FitSearchResultsEffect() {
             val points = uiState.viewportPois.map { LatLng(it.point.lat, it.point.lon) }.distinct()
             val inset = with(density) { spacing.iconButtonSize.roundToPx() }
             val camera = if (points.size == 1) {
-                CameraUpdateFactory.newLatLngZoom(points.first(), MapCameraDefaults.NAVIGATION_ZOOM)
+                CameraUpdateFactory.newLatLngZoom(points.first(), NavigationConfig.FOCUS_ZOOM)
             } else {
                 CameraUpdateFactory.newLatLngBounds(
                     LatLngBounds.Builder().includes(points).build(),
