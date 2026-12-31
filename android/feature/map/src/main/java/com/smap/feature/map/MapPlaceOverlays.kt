@@ -110,9 +110,9 @@ internal data class MapPlaceLabels(
             PropertyFactory.textSize(LABEL_SIZE),
             PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
             PropertyFactory.textPadding(PLACE_TEXT_PADDING),
-            PropertyFactory.textVariableAnchor(LABEL_ANCHORS),
-            PropertyFactory.textRadialOffset(LABEL_RADIAL_OFFSET),
-            PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
+            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_LEFT),
+            PropertyFactory.textOffset(arrayOf(LABEL_OFFSET_X, 0f)),
+            PropertyFactory.textJustify(Property.TEXT_JUSTIFY_LEFT),
             PropertyFactory.textOptional(true),
             PropertyFactory.textAllowOverlap(false),
             PropertyFactory.textColor(labelColor(layer)),
@@ -257,13 +257,13 @@ private const val RECENT_MIN_ZOOM = 13.5f
 private const val SAVED_LABEL_ZOOM = 12.5f
 private const val LABEL_SIZE = 11.5f
 private const val LABEL_MAX_WIDTH = 12f
-private const val LABEL_RADIAL_OFFSET = 0.9f
+private const val LABEL_OFFSET_X = 1.0f
 private const val LABEL_HALO_WIDTH = 1.45f
-private const val PLACE_ICON_PADDING = 4f
-private const val PLACE_TEXT_PADDING = 4f
-private const val PLACE_GEOJSON_MAX_ZOOM = 16
-private const val PLACE_GEOJSON_BUFFER = 32
-private const val PLACE_GEOJSON_TOLERANCE = 0.5f
+private const val PLACE_ICON_PADDING = 6f
+private const val PLACE_TEXT_PADDING = 5f
+private const val PLACE_GEOJSON_MAX_ZOOM = 15
+private const val PLACE_GEOJSON_BUFFER = 16
+private const val PLACE_GEOJSON_TOLERANCE = 0.75f
 private const val SUBTITLE_SCALE = 0.85
 private const val EXPLORE_ICON_ZOOM_OUT = 14.5f
 private const val EXPLORE_ICON_ZOOM_NEIGHBORHOOD = 16.5f
@@ -276,7 +276,3 @@ private const val EXPLORE_ICON_SCALE_CLOSE = 1.05f
 private const val RGB_MASK = 0xFFFFFF
 private const val HEX_RADIX = 16
 private const val HEX_LENGTH = 6
-private val LABEL_ANCHORS = arrayOf(
-    Property.TEXT_ANCHOR_LEFT,
-    Property.TEXT_ANCHOR_RIGHT
-)

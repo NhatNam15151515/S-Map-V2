@@ -113,5 +113,5 @@ private fun ScaleBar(spec: ScaleBarSpec, colors: SMapColors, modifier: Modifier)
 
 // MapLibre's world starts at 512 style pixels instead of 256 at zoom zero.
 private const val WEB_MERCATOR_ZOOM_OFFSET = 1.0
-private const val SCALE_UPDATE_INTERVAL_MS = 100L
-private const val SCALE_WIDTH_UPDATE_DP = 1f
+private const val SCALE_UPDATE_INTERVAL_MS = 280L
+private const val SCALE_WIDTH_UPDATE_DP = 4f

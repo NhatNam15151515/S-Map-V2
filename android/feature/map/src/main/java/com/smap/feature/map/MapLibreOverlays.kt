@@ -401,7 +401,7 @@ internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
         lineTo(BaseMapArrow.HEAD, BaseMapArrow.BOTTOM)
     }
     val halo = if (isDark) ColorTokens.mapArrowHaloDark else ColorTokens.mapArrowHaloLight
-    val ink = if (isDark) ColorTokens.mapRecentBadgeDark else ColorTokens.mapRecentBadgeLight
+    val ink = if (isDark) ColorTokens.mapOverlayDark.content else ColorTokens.mapOverlayLight.mutedContent
     val bitmap = supersampledMapBitmap(BaseMapArrow.SIDE) { canvas ->
         paint.color = halo.toArgb()
         paint.strokeWidth = BaseMapArrow.HALO_STROKE
@@ -415,14 +415,14 @@ internal fun installBaseMapOnewayArrowIcon(style: Style, isDark: Boolean) {
 
 private object BaseMapArrow {
     const val SIDE = 32
-    const val STROKE = 2.5f
-    const val HALO_STROKE = 4f
-    const val TAIL = 6f
-    const val TIP = 26f
+    const val STROKE = 2.8f
+    const val HALO_STROKE = 4.8f
+    const val TAIL = 5f
+    const val TIP = 27f
     const val HEAD = 19f
     const val CENTER = 16f
-    const val TOP = 10f
-    const val BOTTOM = 22f
+    const val TOP = 9.5f
+    const val BOTTOM = 22.5f
 }
 
 internal fun applyOnlineBuildingStyle(style: Style, isDark: Boolean) {

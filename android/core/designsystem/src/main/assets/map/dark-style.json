@@ -1021,7 +1021,7 @@
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 110,
+        "symbol-spacing": 88,
         "icon-image": "smap-road-oneway-arrow-icon",
         "icon-rotation-alignment": "map",
         "icon-pitch-alignment": "map",
@@ -1061,24 +1061,25 @@
             "zoom"
           ],
           14.5,
-          0.55,
+          0.58,
           16,
-          0.68,
-          17.5,
-          0.8
+          0.74,
+          18,
+          0.94,
+          21,
+          1.08
         ]
       },
       "paint": {
-        "icon-opacity": 0.72
-      },
-      "maxzoom": 17.5
+        "icon-opacity": 0.86
+      }
     },
     {
       "id": "smap-road-oneway-arrow-dense",
       "type": "symbol",
       "source": "smap-vietnam",
       "source-layer": "transportation",
-      "minzoom": 17.5,
+      "minzoom": 16,
       "filter": [
         "all",
         [
@@ -1147,11 +1148,31 @@
             "class"
           ],
           "steps"
+        ],
+        [
+          "!",
+          [
+            "in",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "literal",
+              [
+                "motorway",
+                "trunk",
+                "primary",
+                "secondary",
+                "tertiary"
+              ]
+            ]
+          ]
         ]
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 64,
+        "symbol-spacing": 72,
         "icon-image": "smap-road-oneway-arrow-icon",
         "icon-rotation-alignment": "map",
         "icon-pitch-alignment": "map",
@@ -1190,16 +1211,16 @@
           [
             "zoom"
           ],
-          17.5,
-          0.82,
-          19,
-          0.96,
+          16,
+          0.72,
+          18,
+          0.92,
           21,
-          1.05
+          1.06
         ]
       },
       "paint": {
-        "icon-opacity": 0.78
+        "icon-opacity": 0.88
       }
     },
     {
@@ -1849,7 +1870,7 @@
           1.05
         ],
         "icon-anchor": "center",
-        "icon-padding": 4,
+        "icon-padding": 6,
         "icon-allow-overlap": false,
         "icon-ignore-placement": false,
         "text-field": [
@@ -1884,7 +1905,7 @@
           13
         ],
         "text-max-width": 8,
-        "text-padding": 4,
+        "text-padding": 5,
         "text-optional": true,
         "text-allow-overlap": false,
         "symbol-sort-key": [
@@ -1959,12 +1980,12 @@
             ]
           ]
         ],
-        "text-variable-anchor": [
-          "left",
-          "right"
+        "text-anchor": "left",
+        "text-offset": [
+          1.0,
+          0
         ],
-        "text-radial-offset": 0.9,
-        "text-justify": "auto"
+        "text-justify": "left"
       },
       "paint": {
         "icon-opacity": [

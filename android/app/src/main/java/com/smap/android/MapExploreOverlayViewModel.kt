@@ -144,6 +144,6 @@ private fun GeoBounds.containsBounds(inner: GeoBounds): Boolean = minLat <= inne
     maxLon >= inner.maxLon
 
 private const val STOP_TIMEOUT_MS = 5_000L
-private const val EXPLORE_DEBOUNCE_MS = 240L
-private const val VIEWPORT_CHANGE_FRACTION = 0.12
+private const val EXPLORE_DEBOUNCE_MS = 380L
+private const val VIEWPORT_CHANGE_FRACTION = 0.15
 private const val VIEWPORT_OVERSCAN_FRACTION = 0.25
