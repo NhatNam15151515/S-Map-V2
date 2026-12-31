@@ -349,7 +349,12 @@ internal object OfflineMapStyle {
                 layer.optJSONObject("layout")?.has("text-field") == true
             if (!hasLocalGlyphs && needsGlyphs) {
                 val layout = layer.getJSONObject("layout")
-                if (layer.optString("id") == BASE_POI_LAYER_ID) layout.remove("text-field") else layers.remove(index)
+                val id = layer.optString("id")
+                if (id == BASE_POI_LAYER_ID || id == BASE_POI_MAJOR_LAYER_ID) {
+                    layout.remove("text-field")
+                } else {
+                    layers.remove(index)
+                }
             }
         }
     }

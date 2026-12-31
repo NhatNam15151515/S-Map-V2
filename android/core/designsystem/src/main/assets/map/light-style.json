@@ -296,10 +296,9 @@
       },
       "source": "smap-vietnam",
       "source-layer": "building",
-      "minzoom": 15,
+      "minzoom": 16,
       "paint": {
         "fill-color": "__BUILDING_FILL__",
-        "fill-outline-color": "__BUILDING_OUTLINE__",
         "fill-opacity": 0.9
       }
     },
@@ -1759,14 +1758,196 @@
       }
     },
     {
+      "id": "smap-poi-markers-major",
+      "type": "symbol",
+      "source": "smap-vietnam",
+      "source-layer": "poi",
+      "minzoom": 15,
+      "filter": [
+        "in",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "literal",
+          [
+            "hospital",
+            "clinic",
+            "pharmacy",
+            "school",
+            "university",
+            "park",
+            "hotel",
+            "supermarket",
+            "mall",
+            "shopping_mall",
+            "fuel",
+            "gas",
+            "bank",
+            "bus_station",
+            "station",
+            "train_station",
+            "airport"
+          ]
+        ]
+      ],
+      "layout": {
+        "icon-image": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "hospital",
+            "clinic",
+            "pharmacy"
+          ],
+          "poi-marker-hospital",
+          [
+            "school",
+            "university"
+          ],
+          "poi-marker-school",
+          "park",
+          "poi-marker-park",
+          "hotel",
+          "poi-marker-hotel",
+          "supermarket",
+          "poi-marker-supermarket",
+          [
+            "mall",
+            "shopping_mall"
+          ],
+          "poi-marker-shop",
+          [
+            "fuel",
+            "gas"
+          ],
+          "poi-marker-fuel",
+          "bank",
+          "poi-marker-bank",
+          [
+            "bus_station",
+            "station",
+            "train_station",
+            "airport"
+          ],
+          "poi-marker-transit",
+          "poi-marker-default"
+        ],
+        "icon-size": 0.85,
+        "icon-anchor": "center",
+        "icon-padding": 6,
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false,
+        "text-field": [
+          "coalesce",
+          [
+            "get",
+            "name:vi"
+          ],
+          [
+            "get",
+            "name"
+          ]
+        ],
+        "text-font": [
+          "Montserrat-Regular"
+        ],
+        "text-size": 10.5,
+        "text-max-width": 8,
+        "text-padding": 5,
+        "text-optional": true,
+        "text-allow-overlap": false,
+        "text-anchor": "left",
+        "text-offset": [
+          1.0,
+          0
+        ],
+        "text-justify": "left"
+      },
+      "paint": {
+        "text-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "hospital",
+            "clinic",
+            "pharmacy"
+          ],
+          "#B3261E",
+          "hotel",
+          "#A40E49",
+          "park",
+          "#28632B",
+          [
+            "supermarket",
+            "mall",
+            "shopping_mall",
+            "fuel",
+            "gas",
+            "bank",
+            "bus_station",
+            "station",
+            "train_station",
+            "airport"
+          ],
+          "#185ABC",
+          "#455A64"
+        ],
+        "text-halo-color": "__LABEL_HALO__",
+        "text-halo-width": 1.5
+      }
+    },
+    {
       "id": "smap-poi-markers",
       "type": "symbol",
       "source": "smap-vietnam",
       "source-layer": "poi",
-      "minzoom": 14.5,
+      "minzoom": 17.5,
       "filter": [
-        "has",
-        "class"
+        "all",
+        [
+          "has",
+          "class"
+        ],
+        [
+          "!",
+          [
+            "in",
+            [
+              "get",
+              "class"
+            ],
+            [
+              "literal",
+              [
+                "hospital",
+                "clinic",
+                "pharmacy",
+                "school",
+                "university",
+                "park",
+                "hotel",
+                "supermarket",
+                "mall",
+                "shopping_mall",
+                "fuel",
+                "gas",
+                "bank",
+                "bus_station",
+                "station",
+                "train_station",
+                "airport"
+              ]
+            ]
+          ]
+        ]
       ],
       "layout": {
         "icon-image": [
@@ -1788,56 +1969,34 @@
           ],
           "poi-marker-food",
           [
-            "hotel",
             "motel",
             "lodging",
             "hostel",
             "guest_house"
           ],
           "poi-marker-hotel",
-          [
-            "supermarket",
-            "grocery"
-          ],
+          "grocery",
           "poi-marker-supermarket",
           [
             "shop",
             "convenience",
             "convenience_store",
-            "mall",
-            "shopping_mall",
             "department_store",
             "clothes",
             "electronics",
             "bakery"
           ],
           "poi-marker-shop",
-          [
-            "fuel",
-            "gas"
-          ],
-          "poi-marker-fuel",
-          [
-            "bank",
-            "atm"
-          ],
+          "atm",
           "poi-marker-bank",
-          [
-            "hospital",
-            "pharmacy",
-            "clinic",
-            "doctors"
-          ],
+          "doctors",
           "poi-marker-hospital",
           [
-            "school",
-            "university",
             "college",
             "kindergarten"
           ],
           "poi-marker-school",
           [
-            "park",
             "pitch",
             "sports_centre",
             "garden"
@@ -1846,34 +2005,14 @@
           [
             "transit",
             "bus",
-            "bus_station",
             "bus_stop",
-            "station",
-            "train_station",
             "railway",
-            "tram_stop",
-            "airport"
+            "tram_stop"
           ],
           "poi-marker-transit",
           "poi-marker-default"
         ],
-        "icon-size": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          14.5,
-          0.65,
-          16.5,
-          0.82,
-          18.5,
-          0.96,
-          20.5,
-          1.05
-        ],
+        "icon-size": 0.9,
         "icon-anchor": "center",
         "icon-padding": 6,
         "icon-allow-overlap": false,
@@ -1892,99 +2031,11 @@
         "text-font": [
           "Montserrat-Regular"
         ],
-        "text-size": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          14.5,
-          9.5,
-          17,
-          10,
-          19,
-          11.5,
-          22,
-          13
-        ],
+        "text-size": 10.5,
         "text-max-width": 8,
         "text-padding": 5,
         "text-optional": true,
         "text-allow-overlap": false,
-        "symbol-sort-key": [
-          "+",
-          [
-            "match",
-            [
-              "get",
-              "class"
-            ],
-            [
-              "hospital",
-              "pharmacy",
-              "clinic",
-              "doctors",
-              "school",
-              "university",
-              "college",
-              "kindergarten",
-              "park",
-              "pitch",
-              "sports_centre",
-              "garden",
-              "transit",
-              "bus",
-              "bus_station",
-              "bus_stop",
-              "station",
-              "train_station",
-              "railway",
-              "tram_stop",
-              "airport"
-            ],
-            0,
-            [
-              "cafe",
-              "coffee",
-              "restaurant",
-              "fast_food",
-              "food",
-              "food_court",
-              "hotel",
-              "motel",
-              "lodging",
-              "hostel",
-              "guest_house",
-              "supermarket",
-              "grocery",
-              "fuel",
-              "gas",
-              "bank",
-              "atm"
-            ],
-            100,
-            200
-          ],
-          [
-            "min",
-            99,
-            [
-              "max",
-              0,
-              [
-                "to-number",
-                [
-                  "coalesce",
-                  ["get", "rank"],
-                  50
-                ],
-                50
-              ]
-            ]
-          ]
-        ],
         "text-anchor": "left",
         "text-offset": [
           1.0,
@@ -1993,44 +2044,13 @@
         "text-justify": "left"
       },
       "paint": {
-        "icon-opacity": [
-          "case",
-          [
-            "boolean",
-            [
-              "feature-state",
-              "selected"
-            ],
-            false
-          ],
-          0,
-          1
-        ],
-        "text-opacity": [
-          "case",
-          [
-            "boolean",
-            [
-              "feature-state",
-              "selected"
-            ],
-            false
-          ],
-          0,
-          1
-        ],
         "text-color": [
           "match",
           [
             "get",
             "class"
           ],
-          [
-            "hospital",
-            "pharmacy",
-            "clinic",
-            "doctors"
-          ],
+          "doctors",
           "#B3261E",
           [
             "cafe",
@@ -2042,7 +2062,6 @@
           ],
           "#99500D",
           [
-            "hotel",
             "motel",
             "lodging",
             "hostel",
@@ -2050,34 +2069,23 @@
           ],
           "#A40E49",
           [
-            "supermarket",
             "grocery",
             "shop",
             "convenience",
             "convenience_store",
-            "mall",
-            "shopping_mall",
             "department_store",
             "clothes",
             "electronics",
             "bakery",
-            "fuel",
-            "gas",
-            "bank",
             "atm",
             "transit",
             "bus",
-            "bus_station",
             "bus_stop",
-            "station",
-            "train_station",
             "railway",
-            "tram_stop",
-            "airport"
+            "tram_stop"
           ],
           "#185ABC",
           [
-            "park",
             "pitch",
             "sports_centre",
             "garden"

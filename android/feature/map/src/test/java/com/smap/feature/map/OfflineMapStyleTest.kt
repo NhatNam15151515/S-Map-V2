@@ -31,10 +31,7 @@ class OfflineMapStyleTest {
             assertEquals("building", building.getString("source-layer"))
             assertEquals(BUILDING_MIN_ZOOM, building.getInt("minzoom"))
             assertEquals(palette.fill.toArgb(), android.graphics.Color.parseColor(paint.getString("fill-color")))
-            assertEquals(
-                palette.outline.toArgb(),
-                android.graphics.Color.parseColor(paint.getString("fill-outline-color"))
-            )
+            assertFalse(paint.has("fill-outline-color"))
             assertFalse(palette.fill.toArgb() == colors.surface.toArgb())
         }
     }
@@ -114,11 +111,17 @@ class OfflineMapStyleTest {
             assertEquals("line", alley.getJSONObject("layout").getString("symbol-placement"))
             assertTrue(alley.getJSONObject("layout").getInt("symbol-spacing") in ALLEY_SPACING_MIN..ALLEY_SPACING_MAX)
             assertTrue(alley.getJSONObject("paint").getDouble("text-halo-width") > 0.0)
+            val majorPoi = requireNotNull(byId[BASE_POI_MAJOR_LAYER_ID])
+            val majorPoiLayout = majorPoi.getJSONObject("layout")
+            assertEquals(POI_MAJOR_MIN_ZOOM, majorPoi.getDouble("minzoom"), 0.0)
+            assertEquals("left", majorPoiLayout.getString("text-anchor"))
+            assertFalse(majorPoiLayout.has("symbol-sort-key"))
+            assertFalse(majorPoi.getJSONObject("paint").has("icon-opacity"))
+
             val poi = requireNotNull(byId[BASE_POI_LAYER_ID])
             val layout = poi.getJSONObject("layout")
             assertEquals(POI_MIN_ZOOM, poi.getDouble("minzoom"), 0.0)
-            assertEquals("+", layout.getJSONArray("symbol-sort-key").getString(0))
-            assertEquals(POI_SIZES, layout.getJSONArray("icon-size").toString())
+            assertFalse(layout.has("symbol-sort-key"))
             assertEquals("left", layout.getString("text-anchor"))
             assertEquals(POI_TEXT_OFFSET, layout.getJSONArray("text-offset").toString())
             assertEquals("left", layout.getString("text-justify"))
@@ -133,10 +136,12 @@ class OfflineMapStyleTest {
             assertEquals("[\"Montserrat-Regular\"]", layout.getJSONArray("text-font").toString())
             val houses = requireNotNull(byId["smap-house-number-labels"])
             assertTrue(houses.getInt("minzoom") >= HOUSE_NUMBER_LABEL_MIN_ZOOM)
-            val iconMatch = layout.getJSONArray("icon-image").toString()
+            val iconMatch = majorPoiLayout.getJSONArray("icon-image").toString() +
+                layout.getJSONArray("icon-image").toString()
             PoiMarker.entries.forEach { assertTrue(iconMatch.contains(it.id)) }
             assertEquals("poi-marker-transit", resolvePoiIconId("bus_station"))
             assertEquals("match", poi.getJSONObject("paint").getJSONArray("text-color").getString(0))
+            assertFalse(poi.getJSONObject("paint").has("icon-opacity"))
         }
     }
 
@@ -287,6 +292,7 @@ class OfflineMapStyleTest {
 
     @Test
     fun navigationHiddenBaseLayersHidePlacesWhileKeepingRoadLabelsAndOnewayArrows() {
+        assertTrue(BASE_POI_MAJOR_LAYER_ID in NAVIGATION_HIDDEN_BASE_LAYERS)
         assertTrue(BASE_POI_LAYER_ID in NAVIGATION_HIDDEN_BASE_LAYERS)
         assertTrue("smap-house-number-labels" in NAVIGATION_HIDDEN_BASE_LAYERS)
         val preservedDuringNavigation = listOf(
@@ -341,10 +347,10 @@ class OfflineMapStyleTest {
         const val HIGH_ZOOM_COUNT = 3
         const val CENTERLINE_OPACITY = 0.38
         const val CASING_OPACITY = 0.92
-        const val POI_MIN_ZOOM = 14.5
+        const val POI_MAJOR_MIN_ZOOM = 15.0
+        const val POI_MIN_ZOOM = 17.5
         const val POI_MIN_ICON_PADDING = 6.0
         const val POI_MIN_TEXT_PADDING = 5.0
-        const val POI_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.65,16.5,0.82,18.5,0.96,20.5,1.05]"
         const val POI_TEXT_OFFSET = "[1,0]"
         const val ONEWAY_SPARSE_ID = "smap-road-oneway-arrow"
         const val ONEWAY_DENSE_ID = "smap-road-oneway-arrow-dense"
@@ -383,7 +389,7 @@ class OfflineMapStyleTest {
             "-major" to (listOf(8.0, 11.5, 15.0, 20.0, 38.0, 62.0) to listOf(10.2, 14.0, 18.0, 23.5, 42.5, 68.5))
         )
 
-        const val BUILDING_MIN_ZOOM = 15
+        const val BUILDING_MIN_ZOOM = 16
         const val MAJOR_LABEL_MIN_ZOOM = 12
         const val SECONDARY_LABEL_MIN_ZOOM = 14
         const val ALLEY_LABEL_MIN_ZOOM = 16

@@ -15,6 +15,7 @@ class MapTapFeatureResolverTest {
         MapPlaceLayer.SAVED.id,
         MapPlaceLayer.RECENT.id,
         MapPlaceLayer.EXPLORE.id,
+        BASE_POI_MAJOR_LAYER_ID,
         BASE_POI_LAYER_ID,
         null
     )
