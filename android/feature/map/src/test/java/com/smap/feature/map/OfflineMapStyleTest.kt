@@ -119,13 +119,13 @@ class OfflineMapStyleTest {
             assertEquals(POI_MIN_ZOOM, poi.getDouble("minzoom"), 0.0)
             assertEquals("+", layout.getJSONArray("symbol-sort-key").getString(0))
             assertEquals(POI_SIZES, layout.getJSONArray("icon-size").toString())
-            assertEquals(POI_ANCHORS, layout.getJSONArray("text-variable-anchor").toString())
-            assertEquals(POI_RADIAL_OFFSET, layout.getDouble("text-radial-offset"), 0.0)
-            assertEquals("auto", layout.getString("text-justify"))
-            assertFalse(layout.has("text-anchor"))
+            assertEquals("left", layout.getString("text-anchor"))
+            assertEquals(POI_TEXT_OFFSET, layout.getJSONArray("text-offset").toString())
+            assertEquals("left", layout.getString("text-justify"))
+            assertFalse(layout.has("text-variable-anchor"))
             assertEquals("center", layout.getString("icon-anchor"))
-            assertTrue(layout.getDouble("icon-padding") >= POI_MIN_PADDING)
-            assertTrue(layout.getDouble("text-padding") >= POI_MIN_PADDING)
+            assertTrue(layout.getDouble("icon-padding") >= POI_MIN_ICON_PADDING)
+            assertTrue(layout.getDouble("text-padding") >= POI_MIN_TEXT_PADDING)
             assertFalse(layout.getBoolean("icon-allow-overlap"))
             assertFalse(layout.getBoolean("icon-ignore-placement"))
             assertFalse(layout.getBoolean("text-allow-overlap"))
@@ -180,12 +180,13 @@ class OfflineMapStyleTest {
             val sparse = requireNotNull(layers[ONEWAY_SPARSE_ID])
             val dense = requireNotNull(layers[ONEWAY_DENSE_ID])
             assertEquals(ONEWAY_SPARSE_ZOOM, sparse.getDouble("minzoom"), 0.0)
-            assertEquals(ONEWAY_DENSE_ZOOM, sparse.getDouble("maxzoom"), 0.0)
+            assertFalse(sparse.has("maxzoom"))
             assertEquals(ONEWAY_DENSE_ZOOM, dense.getDouble("minzoom"), 0.0)
             assertFalse(dense.has("maxzoom"))
             val majorRoads = sparse.getJSONArray("filter").getJSONArray(MAJOR_ROAD_FILTER_INDEX)
             assertEquals(MAJOR_ROAD_FILTER, majorRoads.toString())
-            assertEquals(MAJOR_ROAD_FILTER_INDEX, dense.getJSONArray("filter").length())
+            val minorRoadsExclusion = dense.getJSONArray("filter").getJSONArray(MAJOR_ROAD_FILTER_INDEX)
+            assertEquals(MINOR_ROAD_EXCLUSION_FILTER, minorRoadsExclusion.toString())
             assertOnewayLayer(sparse, ONEWAY_SPARSE_SPACING, ONEWAY_SPARSE_OPACITY, ONEWAY_SPARSE_SIZES)
             assertOnewayLayer(dense, ONEWAY_DENSE_SPACING, ONEWAY_DENSE_OPACITY, ONEWAY_DENSE_SIZES)
         }
@@ -341,24 +342,25 @@ class OfflineMapStyleTest {
         const val CENTERLINE_OPACITY = 0.38
         const val CASING_OPACITY = 0.92
         const val POI_MIN_ZOOM = 14.5
-        const val POI_MIN_PADDING = 4.0
-        const val POI_RADIAL_OFFSET = 0.9
+        const val POI_MIN_ICON_PADDING = 6.0
+        const val POI_MIN_TEXT_PADDING = 5.0
         const val POI_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.65,16.5,0.82,18.5,0.96,20.5,1.05]"
-        const val POI_ANCHORS = "[\"left\",\"right\"]"
+        const val POI_TEXT_OFFSET = "[1,0]"
         const val ONEWAY_SPARSE_ID = "smap-road-oneway-arrow"
         const val ONEWAY_DENSE_ID = "smap-road-oneway-arrow-dense"
         const val ONEWAY_SPARSE_ZOOM = 14.5
-        const val ONEWAY_DENSE_ZOOM = 17.5
-        const val ONEWAY_SPARSE_SPACING = 110
-        const val ONEWAY_DENSE_SPACING = 64
-        const val ONEWAY_SPARSE_OPACITY = 0.72
-        const val ONEWAY_DENSE_OPACITY = 0.78
+        const val ONEWAY_DENSE_ZOOM = 16.0
+        const val ONEWAY_SPARSE_SPACING = 88
+        const val ONEWAY_DENSE_SPACING = 72
+        const val ONEWAY_SPARSE_OPACITY = 0.86
+        const val ONEWAY_DENSE_OPACITY = 0.88
         const val MAJOR_ROAD_FILTER_INDEX = 5
         const val MAJOR_ROAD_FILTER =
             "[\"in\",[\"get\",\"class\"],[\"literal\",[\"motorway\",\"trunk\",\"primary\",\"secondary\",\"tertiary\"]]]"
+        const val MINOR_ROAD_EXCLUSION_FILTER = "[\"!\",$MAJOR_ROAD_FILTER]"
         const val CENTERLINE_WIDTHS = "[\"interpolate\",[\"linear\"],[\"zoom\"],16,0.8,18,1.3,20,1.8]"
-        const val ONEWAY_SPARSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.55,16,0.68,17.5,0.8]"
-        const val ONEWAY_DENSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],17.5,0.82,19,0.96,21,1.05]"
+        const val ONEWAY_SPARSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],14.5,0.58,16,0.74,18,0.94,21,1.08]"
+        const val ONEWAY_DENSE_SIZES = "[\"interpolate\",[\"linear\"],[\"zoom\"],16,0.72,18,0.92,21,1.06]"
         const val ONEWAY_ROTATION =
             "[\"case\",[\"any\",[\"==\",[\"get\",\"oneway\"],-1],[\"==\",[\"get\",\"oneway\"],\"-1\"]],180,0]"
         const val ONEWAY_DIRECTIONS =

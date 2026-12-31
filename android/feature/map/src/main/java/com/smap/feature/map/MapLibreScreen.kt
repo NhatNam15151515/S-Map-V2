@@ -35,6 +35,7 @@ import com.smap.core.domain.model.PoiItem
 import com.smap.core.domain.poi.MapPlaceOverlay
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -120,8 +121,8 @@ fun MapLibreScreen(
     )
     val composition = rememberMapLibreComposition(uiState, callbacks)
     val latestOnCameraMovingChanged = rememberUpdatedState(onCameraMovingChanged)
-    LaunchedEffect(composition.camera.cameraMovingRaw) {
-        val moving = composition.camera.cameraMovingRaw
+    LaunchedEffect(composition.camera.cameraMovingRaw, uiState.isNavigating) {
+        val moving = composition.camera.cameraMovingRaw || uiState.isNavigating
         if (!moving) delay(CAMERA_IDLE_DEBOUNCE_MILLIS)
         latestOnCameraMovingChanged.value(moving)
     }
@@ -268,7 +269,10 @@ private fun MapLibreComposition.MapSetupEffect() {
 
 private fun MapLibreComposition.installCameraListeners(readyMap: MapLibreMap) {
     readyMap.addOnCameraMoveListener {
-        camera.cameraBearing = readyMap.cameraPosition.bearing.toFloat()
+        val nextBearing = readyMap.cameraPosition.bearing.toFloat()
+        if (abs(nextBearing - camera.cameraBearing) >= BEARING_UPDATE_THRESHOLD_DEGREES) {
+            camera.cameraBearing = nextBearing
+        }
         if (camera.styleReady && updated.latestNeedsComposeProjection) camera.cameraFrame++
     }
     readyMap.addOnCameraMoveStartedListener { reason ->
@@ -427,5 +431,6 @@ private fun MapLibreComposition.updateNativePins(style: Style, state: MapUiState
 }
 
 private val EDIT_CONTROLS_BOTTOM_OFFSET = 220.dp
-private const val CAMERA_IDLE_DEBOUNCE_MILLIS = 120L
+private const val CAMERA_IDLE_DEBOUNCE_MILLIS = 350L
+private const val BEARING_UPDATE_THRESHOLD_DEGREES = 0.5f
 private const val MAP_MAX_FPS = 120
